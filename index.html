@@ -252,6 +252,16 @@ body.privacy .priv-hero,body.privacy [data-priv][aria-pressed="true"]{background
 .ih-add{margin:6px 0 0;position:relative}
 .ih-add .results{margin-top:6px;background:var(--surface)}
 @media (max-width:760px){.ih{padding:4px 14px 12px}.ih-row{grid-template-columns:auto minmax(0,1fr) 96px auto;gap:8px}.ih-v{grid-column:2/4;text-align:left;font-size:13px;color:var(--ink-2)}.ih-row [data-ihx]{grid-row:1;grid-column:4}}
+.mv-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 28px}
+.mv-col{min-width:0}
+.mv-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.mv-col .eyebrow+.mv-row{border-top:0}
+.mv-row .nm{min-width:0}.mv-row .nm b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:550}.mv-row .nm small{display:block;color:var(--ink-3);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mv-row .r{display:grid;justify-items:end;flex:none}.mv-row .r small{font-size:12px}
+.live-dot{width:8px;height:8px;border-radius:50%;background:var(--pos);box-shadow:0 0 0 0 rgba(16,185,129,.5);animation:livepulse 2s infinite}
+@keyframes livepulse{0%{box-shadow:0 0 0 0 rgba(16,185,129,.45)}70%{box-shadow:0 0 0 8px rgba(16,185,129,0)}100%{box-shadow:0 0 0 0 rgba(16,185,129,0)}}
+@media (prefers-reduced-motion:reduce){.live-dot{animation:none}}
+@media (max-width:760px){.mv-grid{grid-template-columns:1fr;gap:14px}}
 .ov-custom{display:flex;justify-content:center;padding:4px 0 8px}
 .quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .quick button{all:unset;box-sizing:border-box;display:grid;gap:8px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);cursor:pointer;transition:transform .12s,border-color .12s}
@@ -1801,9 +1811,38 @@ function bindPosEditor(root, a, {onValue, redraw, prevAmt}) {
   inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("button", res)?.click(); } if (e.key === "Escape" && !res.hidden) { e.stopPropagation(); e.preventDefault(); res.hidden = true; } });
 }
 /* Overview layout: the blocks below the hero can be hidden and reordered (synced with the data). */
-const OV_BLOCKS = [["kpis", "Kennzahlen", "Seit Stichtag, Jahresbeginn, 12 Monate, Ø pro Monat"], ["month", "Dieser Monat", "Einkommen, Lieferando, letzte Bewertung"],
+const OV_BLOCKS = [["kpis", "Kennzahlen", "Seit Stichtag, Jahresbeginn, 12 Monate, Ø pro Monat"], ["movers", "Heute live", "Größte Gewinner und Verlierer deiner Live-Positionen"], ["month", "Dieser Monat", "Einkommen, Lieferando, letzte Bewertung"],
   ["chart", "Entwicklung & Aufteilung", "Verlauf und Verteilung"], ["periods", "Zeitraumvergleich & Struktur", "Tabellen"], ["providers", "Anbieter & Veränderungen", "Nach Plattform, größte Bewegungen"]];
-const ovLayout = () => { const saved = (DB.ui ||= {}).ov || []; return [...saved.filter(x => OV_BLOCKS.some(b => b[0] === x.k)), ...OV_BLOCKS.filter(b => !saved.some(x => x.k === b[0])).map(b => ({k: b[0], on: true}))]; };
+const ovLayout = () => {
+  const saved = (DB.ui ||= {}).ov || [], L = saved.filter(x => OV_BLOCKS.some(b => b[0] === x.k)).map(x => ({...x}));
+  OV_BLOCKS.forEach((b, i) => { if (L.some(x => x.k === b[0])) return; const prev = OV_BLOCKS.slice(0, i).map(z => z[0]).reverse().find(k => L.some(x => x.k === k)); L.splice(prev ? L.findIndex(x => x.k === prev) + 1 : 0, 0, {k: b[0], on: true}); });
+  return L;
+};
+/** Today's movers among live positions: same security on several platforms counts once. */
+function todayMovers() {
+  const by = new Map();
+  allHoldings().filter(({a}) => isLive(a)).forEach(({h, a}) => {
+    const x = hVal(h); if (x.value == null || x.change == null || !x.fresh || !x.qty) return;
+    const k = hKey(h), d = x.value - x.value / (1 + x.change);
+    const m = by.get(k) || {h, name: h.name || h.symbol, value: 0, delta: 0, change: x.change, plats: new Set()};
+    m.value += x.value; m.delta += d; m.plats.add(a.provider || a.name); by.set(k, m);
+  });
+  const all = [...by.values()], tot = all.reduce((t, m) => t + m.delta, 0), val = all.reduce((t, m) => t + m.value, 0);
+  return {all, tot, val, up: all.filter(m => m.delta > 0.005).sort((x, y) => y.delta - x.delta), down: all.filter(m => m.delta < -0.005).sort((x, y) => x.delta - y.delta)};
+}
+function paintMovers() {
+  const el = $("#ov-movers"); if (!el) return;
+  const M = todayMovers(), n = 4;
+  if (!allHoldings().some(({a}) => isLive(a))) { el.innerHTML = `<div class="card-h"><h2>Heute live</h2></div><div class="card-b"><p class="sub" style="margin:0">Sobald du Positionen mit Live-Kurs erfasst hast (Aktien, ETFs, Krypto, Gold), siehst du hier täglich deine größten Gewinner und Verlierer.</p></div>`; return; }
+  const row = m => `<div class="mv-row"><span class="nm with-logo">${holdingLogo(m.h)}<span><b>${esc(m.name)}</b><small>${esc([...m.plats].join(", "))} · ${eur0(m.value)}</small></span></span>
+      <span class="r"><b class="num ${cls(m.delta)}">${sEur(m.delta)}</b><small class="num ${cls(m.change)}">${pct(m.change)}</small></span></div>`;
+  const col = (title, list, empty) => `<div class="mv-col"><div class="eyebrow">${title}</div>${list.length ? list.slice(0, n).map(row).join("") : `<p class="muted" style="margin:8px 0 0;font-size:13px">${empty}</p>`}</div>`;
+  el.innerHTML = `<div class="card-h"><h2 class="inl" style="gap:8px"><span class="live-dot" aria-hidden="true"></span>Heute live</h2>
+      <span class="inl" style="gap:10px"><span class="num ${cls(M.tot)}" data-mv-tot style="font-weight:700">${M.all.length ? sEur(M.tot) + " · " + pct(M.val - M.tot ? M.tot / (M.val - M.tot) : 0) : ""}</span><span class="muted" style="font-size:12.5px">${quotesAt ? "Stand " + quotesAt.toLocaleTimeString(LOCALE, {hour: "2-digit", minute: "2-digit"}) : "Kurse werden geladen …"}</span></span></div>
+    <div class="card-b">${M.all.length ? `<div class="mv-grid">${col("Größte Gewinner", M.up, "Heute noch keine Gewinner.")}${col("Größte Verlierer", M.down, "Heute noch keine Verlierer.")}</div>
+      <p class="hint" style="margin:12px 0 0">${M.up.length} im Plus, ${M.down.length} im Minus · Veränderung seit gestern (Börsen) bzw. 24 Stunden (Krypto) · aktualisiert sich alle 5 Minuten</p>`
+      : `<p class="sub" style="margin:0">${quotesAt ? "Für deine Positionen gibt es gerade keine Tagesveränderung." : "Die Live-Kurse werden geladen …"}</p>`}</div>`;
+}
 function applyOvLayout(v) {
   const secs = [...v.querySelectorAll(":scope > section:not(.hero)")];
   if (secs.length !== OV_BLOCKS.length) return;
@@ -2063,6 +2102,7 @@ VIEWS.uebersicht = v => {
       ${kpi("12 Monate", y1 ? sEur0(tot - total(y1)) : "–", y1 ? `<span class="${cls(tot - total(y1))}">${pct(tot / total(y1) - 1)}</span> <span class="muted">ggü. ${fmtDate(y1.date)}</span>` : '<span class="muted">noch kein Jahr erfasst</span>', I.chartColumn)}
       ${kpi("Ø Zuwachs pro Monat", G ? sEur0(G.perMonth) : "–", G ? `<span class="muted">Wachstum ${pct(G.cagr).replace("+", "")} p. a. seit ${fmtDate(S[0].date)}</span>` : "", I.layers)}
     </section>
+    <section class="card" id="ov-movers"></section>
     <section class="kpis three" id="ov-month"></section>
     <section class="grid-2">
       <div class="card">
@@ -2199,7 +2239,7 @@ VIEWS.uebersicht = v => {
     el.innerHTML = `<span class="chip live ${cls(lt - tot)}" title="Letzte Bewertung, ${est.n} Konto/Konten mit aktuellen Kursen neu bewertet">Heute live ${eur0(lt)} (${sEur0(lt - tot)})</span>`;
   };
   const paintNew = () => { const el = $("#ov-nm"); if (!el) return; const h = newMoneyMsg(); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; bindNewMoney(el, () => { paintNew(); paintLive(); }); } };
-  paintLive(); paintNew(); onQuotes = () => { paintLive(); paintNew(); };
+  paintLive(); paintNew(); paintMovers(); onQuotes = () => { paintLive(); paintNew(); paintMovers(); };
   $("#btn-q")?.addEventListener("click", () => refreshQuotes(false));
   if (!countedUp && !reduced() && !PRIV) {
     countedUp = true;
@@ -4476,7 +4516,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v34";
+const APP_VERSION = "tracky-v35";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
