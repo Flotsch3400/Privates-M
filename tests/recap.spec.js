@@ -1,0 +1,48 @@
+const {test, expect} = require("@playwright/test");
+const {openWithDemo} = require("./helpers");
+
+test("Monatsrückblick: Hinweis auf der Übersicht, durchtippen, schließen", async ({page}) => {
+  const errors = await openWithDemo(page);
+  const M = await page.evaluate(() => recapDefault());
+  expect(M < (await page.evaluate(() => todayISO())).slice(0, 7)).toBe(true);
+  const banner = page.locator(".recap-banner");
+  await expect(banner).toBeVisible();
+  await banner.click();
+  const story = page.locator("#story");
+  await expect(story).toBeVisible();
+  await expect(story.locator(".st-hero")).toBeVisible();
+  const n = await story.locator(".st-prog span").count();
+  expect(n).toBeGreaterThanOrEqual(3);
+  // next slide: net worth counts up to the value at month end
+  await story.locator(".st-nav.next").click();
+  const want = await page.evaluate(M => eur(total(recapData(M).s1)), M);
+  await expect(story.locator(".st-big")).toHaveText(want, {timeout: 4000});
+  // back and forth with the keyboard
+  await page.keyboard.press("ArrowLeft");
+  await expect(story.locator(".st-hero")).toBeVisible();
+  for (let i = 0; i < n - 1; i++) await page.keyboard.press("ArrowRight");
+  await expect(story.locator("[data-again]")).toBeVisible();
+  await story.locator(".st-slide [data-close]").click();
+  await expect(page.locator("#story")).toHaveCount(0);
+  // seen → banner gone, button in the header stays
+  await page.reload();
+  await expect(page.locator(".hero-total")).toBeVisible();
+  await expect(page.locator(".recap-banner")).toHaveCount(0);
+  await page.click("#ov-recap");
+  await expect(page.locator("#story")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#story")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("Monatsrückblick: Monat wechseln und Rekord-Folie", async ({page}) => {
+  const errors = await openWithDemo(page);
+  const ms = await page.evaluate(() => recapMonths());
+  await page.evaluate(() => openRecap(recapMonths().at(-1)));
+  await page.click(`#story [data-month="${ms.at(-2)}"]`);
+  await expect(page.locator(`#story [data-month="${ms.at(-2)}"]`)).toHaveClass(/on/);
+  // the demo's latest valuation is an all-time high → a record slide exists
+  const hasRecord = await page.evaluate(() => recapSlides(recapData(recapMonths().at(-1))).some(s => s.bg === "gold"));
+  expect(hasRecord).toBe(true);
+  expect(errors).toEqual([]);
+});
