@@ -95,7 +95,8 @@ test("Wischgeste: Bestellung nach links wischen entfernt sie, Rückgängig holt 
   await page.evaluate(() => { DB.income.orders.push({id: "sw1", date: todayISO(), restaurant: "Wischpizza", own: 10, serviceRate: .025, serviceCap: .89, discount: .1, participants: []}); save(true); });
   await page.goto("./#lieferando");
   const row = page.locator('#lf-orders [data-o="sw1"]');
-  await row.scrollIntoViewIfNeeded();
+  await row.evaluate(e => e.scrollIntoView({block: "center", behavior: "instant"}));   // not under the + button
+  await page.waitForTimeout(300);
   const b = await row.boundingBox(), y = b.y + b.height / 2, x = b.x + b.width - 30;
   const cdp = await context.newCDPSession(page);
   const touch = (type, px) => cdp.send("Input.dispatchTouchEvent", {type, touchPoints: type === "touchEnd" ? [] : [{x: px, y}]});
@@ -110,10 +111,33 @@ test("Wischgeste: Bestellung nach links wischen entfernt sie, Rückgängig holt 
   await page.click(".toast-undo");
   await expect(page.locator('#lf-orders [data-o="sw1"]')).toBeVisible();
   // pull to refresh on the overview
-  await page.goto("./#uebersicht"); await page.waitForTimeout(200);
+  await page.goto("./#uebersicht"); await page.evaluate(() => scrollTo({top: 0, behavior: "instant"})); await page.waitForTimeout(200);
   const pull = (type, py) => cdp.send("Input.dispatchTouchEvent", {type, touchPoints: type === "touchEnd" ? [] : [{x: 200, y: py}]});
   await pull("touchStart", 300); for (const d of [30, 70, 110, 130]) await pull("touchMove", 300 + d);
   await expect(page.locator(".ptr")).toHaveClass(/armed/);
   await pull("touchEnd");
+  expect(errors).toEqual([]);
+});
+
+test("Lieferando: orange Akzente, Kopfbereich mit Animation und Story zum Durchtippen", async ({page}) => {
+  const errors = await openWithDemo(page);
+  await page.evaluate(() => { const d = todayISO(); DB.income.orders.push(
+    {id: "s1", date: d, restaurant: "Testpizza", own: 12, fee: 2, serviceRate: .025, serviceCap: .89, discount: .1, participants: [{code: "AA", food: 14}, {code: "BB", food: 11}]},
+    {id: "s2", date: d, restaurant: "Testburger", own: 10, fee: 0, serviceRate: .025, serviceCap: .89, discount: .1, participants: [{code: "AA", food: 9}]}); save(true); });
+  await page.goto("./#lieferando");
+  expect(await page.evaluate(() => getComputedStyle(document.body).getPropertyValue("--brand").trim().toUpperCase())).toBe("#FF8000");
+  await expect(page.locator("#lf-h-n")).toHaveText("2 Bestellungen");
+  await expect(page.locator(".lf-hero-a")).toBeVisible();
+  await page.click("#lf-story");
+  const story = page.locator("#story");
+  await expect(story.locator(".st-hero")).toBeVisible();
+  const n = await story.locator(".st-prog span").count();
+  for (let i = 0; i < n - 1; i++) await page.keyboard.press("ArrowRight");
+  await expect(story.locator("[data-lfshare]")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#story")).toHaveCount(0);
+  // leaving the page brings the green back
+  await page.goto("./#uebersicht");
+  expect(await page.evaluate(() => getComputedStyle(document.body).getPropertyValue("--brand").trim().toUpperCase())).toBe("#10B981");
   expect(errors).toEqual([]);
 });

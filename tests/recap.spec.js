@@ -66,3 +66,13 @@ test("Rückblick: Jahresrückblick, neue Folien und Bild zum Teilen (ohne Beträ
   expect(file.suggestedFilename()).toBe(`tracky-rueckblick-${Y}.png`);
   expect(errors).toEqual([]);
 });
+
+test("Nach dem Speichern einer Bewertung: Rückblick direkt ansehen", async ({page}) => {
+  const errors = await openWithDemo(page, "bewertung");
+  await page.click('#v-mode [data-v="plat"]');
+  await page.click("#v-save");
+  await expect(page.locator(".toast-undo")).toHaveText("▶ Ansehen", {timeout: 6000});
+  await page.click(".toast-undo");
+  await expect(page.locator("#story .st-hero")).toBeVisible();
+  expect(errors).toEqual([]);
+});
