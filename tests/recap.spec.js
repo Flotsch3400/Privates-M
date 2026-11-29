@@ -46,3 +46,23 @@ test("Monatsrückblick: Monat wechseln und Rekord-Folie", async ({page}) => {
   expect(hasRecord).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test("Rückblick: Jahresrückblick, neue Folien und Bild zum Teilen (ohne Beträge)", async ({page}) => {
+  const errors = await openWithDemo(page);
+  const Y = await page.evaluate(() => recapYears().at(-1));
+  await page.evaluate(Y => openRecap(Y), Y);
+  await expect(page.locator("#story .st-hero")).toContainText(Y);
+  const kinds = await page.evaluate(() => { const R = recapData(recapMonths().at(-1)); DB.plan.milestones = [100000]; return recapSlides(recapData(recapMonths().at(-1))).map(s => s.bg); });
+  expect(kinds).toEqual(expect.arrayContaining(["rank", "goal"]));
+  // highlights without amounts contain no euro values
+  const hl = await page.evaluate(() => recapHighlights(recapData(recapMonths().at(-1)), false).join(" "));
+  expect(hl).not.toMatch(/€/);
+  // last slide → share image (downloaded where sharing is not available)
+  const n = await page.locator("#story .st-prog span").count();
+  for (let i = 0; i < n - 1; i++) await page.keyboard.press("ArrowRight");
+  const dl = page.waitForEvent("download");
+  await page.click("#story [data-share]");
+  const file = await dl;
+  expect(file.suggestedFilename()).toBe(`tracky-rueckblick-${Y}.png`);
+  expect(errors).toEqual([]);
+});
