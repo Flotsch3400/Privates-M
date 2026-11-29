@@ -75,3 +75,35 @@ test("Kontoseite: große Bereiche starten zugeklappt, Fenster schließt animiert
   await expect(page.locator("dialog")).toBeHidden();
   expect(await page.evaluate(() => dlg.open)).toBe(false);
 });
+
+test("iPhone: Nebenaktionen hinter ⋯, Kennzahlen als eine wischbare Reihe", async ({page}, info) => {
+  test.skip(info.project.name !== "iphone", "nur am Handy");
+  const errors = await openWithDemo(page, "konten");
+  await expect(page.locator("#k-tr")).toBeHidden();
+  const tops = await page.$$eval("#k-kpis .kpi", els => els.map(e => Math.round(e.getBoundingClientRect().top)));
+  expect(new Set(tops).size).toBe(1);
+  await page.click(".sec-more");
+  const list = page.locator("dialog .sec-list");
+  await expect(list).toContainText("Umbuchung");
+  await expect(list).toContainText("Archivierte anzeigen");
+  await list.getByText("Umbuchung").click();
+  await expect(page.locator("dialog h2")).toHaveText("Umbuchung");
+  expect(errors).toEqual([]);
+});
+
+test("Desktop: alle Aktionen direkt sichtbar, kein ⋯", async ({page}, info) => {
+  test.skip(info.project.name !== "desktop", "nur am Desktop");
+  await openWithDemo(page, "konten");
+  await expect(page.locator("#k-tr")).toBeVisible();
+  await expect(page.locator(".sec-more")).toBeHidden();
+});
+
+test("iPhone: Schnellerfassung bei Einkommen ist eine wischbare Reihe in Bildschirmbreite", async ({page}, info) => {
+  test.skip(info.project.name !== "iphone", "nur am Handy");
+  await openWithDemo(page, "einkommen");
+  const r = await page.$eval(".head>.quick", q => ({w: q.getBoundingClientRect().width, sw: q.scrollWidth, vw: innerWidth}));
+  expect(r.w).toBeLessThanOrEqual(r.vw + 1);
+  expect(r.sw).toBeGreaterThan(r.w);   // more buttons to swipe to
+  await page.click('[data-new="sonstiges"]');
+  await expect(page.locator("dialog[open]")).toBeVisible();
+});

@@ -9,7 +9,8 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"></noscript>
 <link rel="icon" type="image/svg+xml" href="branding/favicon.svg">
 <link rel="apple-touch-icon" href="branding/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Tracky">
@@ -87,7 +88,7 @@ a.link{color:var(--brand-ink);text-decoration:none;font-weight:500} a.link:hover
 .dot{width:7px;height:7px;border-radius:50%;background:var(--ink-3);margin-top:5px;flex:none}
 .dot.ok{background:var(--brand)} .dot.warn{background:#F59E0B}
 main{min-width:0;padding-block:28px 80px;padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px))}
-.wrap{max-width:1200px;margin:0 auto;display:grid;gap:20px}
+.wrap{max-width:1200px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
 .tabbar,.mobile-top{display:none}
 
 /* ---------- type ---------- */
@@ -326,15 +327,21 @@ body.story-open{overflow:hidden}
 @keyframes livepulse{0%{box-shadow:0 0 0 0 rgba(16,185,129,.45)}70%{box-shadow:0 0 0 8px rgba(16,185,129,0)}100%{box-shadow:0 0 0 0 rgba(16,185,129,0)}}
 @media (prefers-reduced-motion:reduce){.live-dot{animation:none}}
 @media (max-width:760px){.mv-grid{grid-template-columns:1fr;gap:14px}}
+.sec-more{display:none}
+.menu-only{display:none!important}
+.sec-list{display:grid;gap:4px}
+.sec-list button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;padding:13px 12px;border-radius:12px;cursor:pointer;font-weight:550}
+.sec-list button:active,.sec-list button:hover{background:var(--surface-2)}
+.sec-list .ic{width:18px;height:18px;color:var(--ink-3)}
 .ov-custom{display:flex;justify-content:center;padding:4px 0 8px}
-.quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.quick button{all:unset;box-sizing:border-box;display:grid;gap:8px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);cursor:pointer;transition:transform .12s,border-color .12s}
-.quick button:active{transform:scale(.97);background:var(--surface-2)}
-.quick button:hover{border-color:var(--brand)}
-.quick .qi{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:var(--brand-soft);color:var(--brand-ink)}
-.quick .qi .ic{width:19px;height:19px}
-.quick b{font-size:14.5px}
-.quick small{color:var(--ink-3);font-size:12px;margin-top:-4px}
+.qa-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.qa-grid button{all:unset;box-sizing:border-box;display:grid;gap:8px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);cursor:pointer;transition:transform .12s,border-color .12s}
+.qa-grid button:active{transform:scale(.97);background:var(--surface-2)}
+.qa-grid button:hover{border-color:var(--brand)}
+.qa-grid .qi{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:var(--brand-soft);color:var(--brand-ink)}
+.qa-grid .qi .ic{width:19px;height:19px}
+.qa-grid b{font-size:14.5px}
+.qa-grid small{color:var(--ink-3);font-size:12px;margin-top:-4px}
 .pos-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:10px 0;border-top:1px solid var(--line)}
 .pos-row:first-child{border-top:0}
 .pos-row .nm{font-weight:550;display:flex;align-items:center;gap:10px;min-width:0}
@@ -620,8 +627,16 @@ dialog.palette{width:min(640px,calc(100vw - 32px));margin-top:12vh;margin-bottom
   .tabbar a[aria-current="page"]{color:var(--nav-active-ink);background:var(--nav-active)}
   .tabbar .ic{width:20px;height:20px}
   .hero{grid-template-columns:minmax(0,1fr)}
-  .kpis{gap:10px}
-  .kpis.three{grid-template-columns:minmax(0,1fr)}
+  .kpis:not(.flat){display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin-inline:-16px;padding:2px 16px 6px;scroll-padding-inline:16px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .kpis:not(.flat)::-webkit-scrollbar{display:none}
+  .kpis:not(.flat)>.kpi{flex:0 0 44%;scroll-snap-align:start}
+  .kpis.three:not(.flat)>.kpi{flex-basis:44%}
+  .kpi .d{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  [data-more],[data-more-hide]{display:none!important}
+  .sec-more{display:inline-flex!important}
+  .head>.quick{display:flex;flex-wrap:nowrap;gap:8px;overflow-x:auto;margin-inline:-16px;padding:2px 16px 4px;scrollbar-width:none;flex:0 0 calc(100% + 32px);min-width:0;max-width:calc(100% + 32px)}
+  .head>.quick::-webkit-scrollbar{display:none}
+  .head>.quick .btn{flex:none}
   .kpi{padding:14px}
   .kpi .v{font-size:18px}
   .chart{height:240px}
@@ -1446,8 +1461,9 @@ const CCYS = ["EUR", "USD", "GBP", "CHF"];
 const cashTxt = h => h.ccy && h.ccy !== "EUR" ? `${fmtN.format(h.qty)} ${h.ccy}` : "";
 const MARKET = {
   /** items: holdings ({type, symbol, chain, address}). Returns {quotes: {key: quote}, errors: {key: text}}. */
-  async quotes(items) {
-    const quotes = {}, errors = {}, resolved = {};
+  async quotes(items, onPart) {
+    // every price is handed out the moment it arrives, so the pages fill in step by step
+    const quotes = onPart ? new Proxy({}, {set(o, k, v) { o[k] = v; try { onPart(k, v); } catch {} return true; }}) : {}, errors = {}, resolved = {};
     const uniq = new Map(items.filter(h => h.type !== "cash").map(h => [hKey(h), h]));
     // exchange rates for amounts held in a foreign currency
     await Promise.all([...new Set(items.filter(h => h.type === "cash" && h.ccy && h.ccy !== "EUR").map(h => h.ccy))].map(async c => {
@@ -1589,7 +1605,9 @@ async function refreshQuotes(silent) {
   setLiveStatus("busy"); $$("[data-refresh]").forEach(b => b.classList.add("spin"));
   quoteBusy = (async () => {
     try {
-      const j = await MARKET.quotes(items);
+      let partT = null;
+      const j = await MARKET.quotes(items, (k, q) => { QUOTES[k] = q; if (!partT) partT = setTimeout(() => { partT = null; if (quoteBusy) onQuotes(); }, 250); });
+      clearTimeout(partT);
       Object.assign(QUOTES, j.quotes); QERR = j.errors;
       const res = Object.entries(j.resolved || {});
       if (res.length) allHoldings(true).forEach(({h}) => { const r = j.resolved[hKey(h)]; if (r) Object.entries(r).forEach(([f, v]) => { if (h[f] == null || h[f] === "") h[f] = v; }); });
@@ -1806,7 +1824,7 @@ function quickDialog() {
     ["umbuchung", "<b style='font-size:18px'>⇄</b>", "Umbuchung", "Geld zwischen Konten", () => transferDialog({}, () => go(true))],
   ];
   openDlg(`<div class="dlg-h"><h2>Schnell erfassen</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
-    <div class="dlg-b"><div class="quick">${acts.map(([k, ic, l, sub]) => `<button type="button" data-qa="${k}"><span class="qi">${ic}</span><b>${esc(l)}</b><small>${esc(sub)}</small></button>`).join("")}</div></div>`);
+    <div class="dlg-b"><div class="qa-grid">${acts.map(([k, ic, l, sub]) => `<button type="button" data-qa="${k}"><span class="qi">${ic}</span><b>${esc(l)}</b><small>${esc(sub)}</small></button>`).join("")}</div></div>`);
   $$("[data-qa]", dlg).forEach(b => b.onclick = () => acts.find(x => x[0] === b.dataset.qa)[4]());
 }
 /* ================= Monthly recap: story-style, tap through ================= */
@@ -2067,6 +2085,17 @@ function ovDialog(v) {
   };
   draw();
 }
+/** Phone: actions marked data-more leave the header and live behind a ⋯ button (one tap away, less clutter). */
+function overflowMenu(v) {
+  const acts = $(".head .actions", v) || $(".head", v); if (!acts || !$("[data-more]", v)) return;
+  acts.insertAdjacentHTML("beforeend", `<button class="btn icon sec-more" type="button" aria-label="Weitere Aktionen" aria-haspopup="dialog" title="Weitere Aktionen"><b style="font-size:18px;line-height:1">⋯</b></button>`);
+  $(".sec-more", acts).onclick = () => {
+    const items = $$("[data-more]", v);
+    openDlg(`<div class="dlg-h"><h2>Weitere Aktionen</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+      <div class="dlg-b"><div class="sec-list">${items.map((el, i) => `<button type="button" data-si="${i}">${el.querySelector("svg")?.outerHTML || ""}<span>${esc(el.dataset.more || el.textContent.trim())}</span></button>`).join("")}</div></div>`);
+    $$("[data-si]", dlg).forEach(b => b.onclick = () => { const el = items[+b.dataset.si]; dlg.close(); setTimeout(() => el.click(), 0); });
+  };
+}
 /** Long page introductions fold away behind a small ⓘ next to the title (remembered per page). */
 function collapseIntro(v) {
   const p = $(".head > div > p", v), h1 = p?.parentElement.querySelector("h1");
@@ -2090,6 +2119,7 @@ function go(keep) {
   animateCharts = !reduced() && !keep; clearTimeout(go.t); go.t = setTimeout(() => animateCharts = false, 900);
   VIEWS[route](v);
   collapseIntro(v);
+  overflowMenu(v);
   if (route === "uebersicht") applyOvLayout(v);
   issuesBar();
   if (!keep) { v.classList.remove("enter"); void v.offsetWidth; v.classList.add("enter"); }
@@ -3644,7 +3674,7 @@ VIEWS.verlauf = v => {
   if (!S.length) { v.innerHTML = `<div class="head"><h1>Verlauf</h1></div><div class="card empty" style="display:grid;justify-items:center;gap:8px"><div data-lottie="growth" style="width:140px;height:140px"></div>Noch keine Bewertungen. <a href="#bewertung">Erste Bewertung erfassen</a></div>`; playEmpties(v); return; }
   const expanded = new Set(store.get("hist-open", []));
   v.innerHTML = `<div class="head"><div><h1>Verlauf</h1><p>${S.length} Bewertungen von ${fmtDate(S.at(-1).date)} bis ${fmtDate(S[0].date)}. Klick auf eine Kategorie, um die einzelnen Konten zu sehen, oder auf das Stift-Symbol, um eine Bewertung zu ändern.</p></div>
-    <button class="btn" type="button" id="h-recap">▶ Monatsrückblick</button><button class="btn" type="button" id="h-csv">${I.download} Als CSV für Excel</button></div>
+    <button class="btn" type="button" id="h-recap">▶ Monatsrückblick</button><button class="btn" type="button" id="h-csv" data-more="Als CSV für Excel">${I.download} Als CSV für Excel</button></div>
     <div class="card"><div class="tbl-wrap"><table class="matrix" id="mx"></table></div></div>`;
   const ctAll = S.map(catTotals);
   const render = () => {
@@ -3727,12 +3757,12 @@ function setAuto(a, on, done) {
 }
 VIEWS.konten = v => {
   v.innerHTML = `<div class="head"><div><h1>Vermögen</h1><p>Alles an einem Ort: Plattformen (z. B. Trade Republic), darin Kategorien (Aktien, Krypto …) und darin Positionen. <b>Automatisch</b> heißt: der Wert kommt aus den Positionen mit Live-Kurs. <b>Händisch</b> heißt: du trägst einen Betrag bei der Bewertung ein. Umstellen kannst du das mit dem Schalter.</p></div>
-    <div class="actions"><button class="btn icon" type="button" id="k-q" data-refresh aria-label="Kurse aktualisieren" title="Kurse aktualisieren">${I.refresh}</button><button class="btn" type="button" id="k-tr">⇄ Umbuchung</button><button class="btn" type="button" id="k-imp">${I.paste} Depot einfügen</button><button class="btn primary" type="button" id="k-add">${I.plus} Plattform hinzufügen</button></div></div>
+    <div class="actions"><button class="btn icon" type="button" id="k-q" data-refresh aria-label="Kurse aktualisieren" title="Kurse aktualisieren">${I.refresh}</button><button class="btn" type="button" id="k-tr" data-more="Umbuchung zwischen Konten">⇄ Umbuchung</button><button class="btn" type="button" id="k-imp" data-more="Depot einfügen">${I.paste} Depot einfügen</button><button class="btn primary" type="button" id="k-add">${I.plus} Plattform hinzufügen</button></div></div>
     <div id="k-nm"></div>
     <section class="kpis" id="k-kpis"></section>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><div class="seg" id="k-mode"><button type="button" data-v="plat">Nach Plattform</button><button type="button" data-v="cat">Nach Kategorie</button></div>
-      <div class="seg" id="k-filter"><button type="button" data-v="active">Aktiv</button><button type="button" data-v="all">Inkl. archiviert</button></div>
-      <button class="btn ghost sm" type="button" id="k-all"></button><button class="btn ghost sm" type="button" id="k-cat">Kategorien bearbeiten</button></div>
+      <div class="seg" id="k-filter" data-more-hide><button type="button" data-v="active">Aktiv</button><button type="button" data-v="all">Inkl. archiviert</button></div>
+      <button class="btn ghost sm" type="button" id="k-all"></button><button class="btn ghost sm" type="button" id="k-cat" data-more="Kategorien bearbeiten">Kategorien bearbeiten</button><button class="menu-only" type="button" id="k-arch" data-more></button></div>
     <p class="k-legend"><span class="mode auto">${I.refresh} Automatisch</span> Wert aus Positionen mit Live-Kurs <span class="mode man">${I.pencil} Händisch</span> Wert trägst du bei der Bewertung ein</p>
     <div id="k-list" style="display:grid;gap:14px"></div>`;
   let filter = store.get("k-filter", "active"), mode = store.get("k-mode", "plat");
@@ -3767,6 +3797,7 @@ VIEWS.konten = v => {
     kpis();
     $("#k-nm").innerHTML = newMoneyMsg(); bindNewMoney($("#k-nm"), render);
     $$("#k-filter button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === filter));
+    $("#k-arch").dataset.more = filter === "all" ? "Archivierte ausblenden" : "Archivierte anzeigen";
     $$("#k-mode button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === mode));
     const byVal = (x, y) => accNow(y) - accNow(x);
     let keys = [];
@@ -3804,6 +3835,7 @@ VIEWS.konten = v => {
     });
   };
   $$("#k-filter button").forEach(b => b.onclick = () => { filter = b.dataset.v; store.set("k-filter", filter); render(); });
+  $("#k-arch").onclick = () => { filter = filter === "all" ? "active" : "all"; store.set("k-filter", filter); render(); };
   $$("#k-mode button").forEach(b => b.onclick = () => { mode = b.dataset.v; store.set("k-mode", mode); render(); });
   $("#k-add").onclick = () => accountDialog(null, a => { render(); if (a) platformDialog(platKey(a), render, a.id); });
   $("#k-q").onclick = () => refreshQuotes(false);
@@ -4717,7 +4749,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v36";
+const APP_VERSION = "tracky-v38";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
@@ -4748,7 +4780,11 @@ const Updater = {
     if (saveTimer) save(true);   // never lose the last change
     try {
       if (clear && "caches" in window) { const keys = await caches.keys(); await Promise.all(keys.map(k => caches.delete(k))); }
-      await swReg?.update();
+      else if (swReg && this.latest && "caches" in window) {
+        // the new service worker fetches the new version in the background – wait (max. 8 s) until it is ready
+        await swReg.update().catch(() => {});
+        for (let t = 0; t < 27 && !(await caches.has(this.latest) && !swReg.installing && !swReg.waiting); t++) await new Promise(r => setTimeout(r, 300));
+      }
     } catch {}
     location.replace(location.pathname + "?v=" + encodeURIComponent(this.latest || Date.now()) + location.hash);
   },
@@ -4769,6 +4805,7 @@ $("#fab").onclick = quickDialog;
   await loadData();
   go(); setLiveStatus();
   Updater.check(true);
+  (window.requestIdleCallback || (f => setTimeout(f, 2500)))(() => loadLottie());   // animations ready before they are needed
   if (Sync.on()) { Sync.status("", "Sync wird geprüft …"); Sync.pull(); }
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Sync.on()) Sync.pull(); });
   setInterval(() => { if (document.visibilityState === "visible" && Sync.on()) Sync.pull(); }, 2 * 60 * 1000);
