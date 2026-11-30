@@ -414,6 +414,8 @@ body.t-lf .card-h h2::before{content:"";display:inline-block;width:4px;height:16
 .treemap{position:relative;width:100%;border-radius:14px;overflow:hidden}
 .tm{position:absolute;border-radius:10px;overflow:hidden;cursor:pointer;color:#fff;background:linear-gradient(135deg,color-mix(in srgb,var(--c) 88%,#fff),color-mix(in srgb,var(--c) 92%,#000));
   animation:tmIn .6s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i) * .03s);transition:filter .15s,transform .15s}
+.tm{box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+.tm-tag{position:absolute;top:7px;right:7px;font-size:10px;font-weight:800;letter-spacing:.04em;padding:2px 6px;border-radius:6px;background:var(--g);color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);z-index:1}
 .tm:hover,.tm:focus-visible{filter:brightness(1.08) saturate(1.1);outline:none;box-shadow:inset 0 0 0 2px rgba(255,255,255,.7)}
 .tm .in{position:absolute;inset:8px 9px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;text-shadow:0 1px 2px rgba(0,0,0,.25)}
 .tm .in .logo{margin-bottom:auto;box-shadow:0 2px 8px rgba(0,0,0,.18)}
@@ -1331,7 +1333,7 @@ const KNOWN_DOMAINS = {
   "kucoin": "kucoin.com", "crypto.com": "crypto.com", "bitfinex": "bitfinex.com", "mexc": "mexc.com", "metamask": "metamask.io", "trust wallet": "trustwallet.com",
   "ledger": "ledger.com", "plutus": "plutus.it", "curve": "curve.com", "advanzia": "advanzia.com", "paylife": "paylife.at", "tf bank": "tfbank.at", "tfbank": "tfbank.at",
   "amazon": "amazon.de", "paysafecard": "paysafecard.com", "ether.fi": "ether.fi", "nexo": "nexo.com", "wirkaufens": "wirkaufens.at", "willhaben": "willhaben.at", "lieferando": "lieferando.at",
-  "wirex": "wirexapp.com", "minipay": "minipay.opera.com", "ebay": "ebay.at", "kleinanzeigen": "kleinanzeigen.de", "vinted": "vinted.at",
+  "wirex": "wirexapp.com", "wpay": "wpay.io", "wirex pay": "wpay.io", "minipay": "minipay.opera.com", "ebay": "ebay.at", "kleinanzeigen": "kleinanzeigen.de", "vinted": "vinted.at",
 };
 const favicon = d => `https://www.google.com/s2/favicons?domain=${encodeURIComponent(d)}&sz=64`;
 function guessDomain(name) {
@@ -1703,6 +1705,19 @@ const allHoldings = (incArchived = false) => DB.accounts.filter(a => incArchived
 const coinItem = a => a.coin?.wallet ? null : a.coin ? {type: "crypto", symbol: a.coin.id, src: a.coin.src || (isAddr(a.coin.id) ? "dex" : "cg")} : null;
 const coinKey = a => { const it = coinItem(a); return it ? hKey(it) : ""; };
 const suggestions = () => DB.accounts.filter(a => !a.archived && a.coin && a.cat === "krypto" && !a.holdings.length && !a.manual);
+/** Coins priced by ticker (Binance/Coinbase) come without a picture – look it up once on CoinGecko. */
+const coinLogoTried = new Set();
+async function fillCoinLogos() {
+  const todo = allHoldings(true).filter(({h}) => h.type === "crypto" && !h.logo && h.src !== "dex" && !isAddr(h.symbol || "") && !coinLogoTried.has((h.ticker || h.symbol || "").toLowerCase()));
+  for (const {h} of todo.slice(0, 6)) {
+    const q = (h.ticker || h.symbol || "").toLowerCase(); coinLogoTried.add(q);
+    try {
+      const j = await getJSON(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(q)}`, {}, 6000);
+      const c = (j.coins || []).find(c => c.id === q || (c.symbol || "").toLowerCase() === q || (h.ticker && (c.symbol || "").toLowerCase() === h.ticker.toLowerCase()));
+      if (c?.large || c?.thumb) { h.logo = c.large || c.thumb; save(false, true); onQuotes(); }
+    } catch { break; }
+  }
+}
 async function refreshQuotes(silent) {
   const items = [...allHoldings().map(x => x.h), ...suggestions().map(coinItem).filter(Boolean)];
   if (!items.length) { setLiveStatus(); return; }
@@ -1717,6 +1732,7 @@ async function refreshQuotes(silent) {
       const res = Object.entries(j.resolved || {});
       if (res.length) allHoldings(true).forEach(({h}) => { const r = j.resolved[hKey(h)]; if (r) Object.entries(r).forEach(([f, v]) => { if (h[f] == null || h[f] === "") h[f] = v; }); });
       allHoldings(true).forEach(({h}) => { const q = j.quotes[hKey(h)]; if (q?.logo && h.type === "crypto" && h.logo !== q.logo) h.logo = q.logo; });
+      fillCoinLogos();
       DB.accounts.forEach(a => { if (a.coin && !a.coinLogo) { const q = j.quotes[coinKey(a)]; if (q?.logo) a.coinLogo = q.logo; } });
       if (Object.keys(j.quotes).length) {
         quotesAt = new Date();
@@ -3103,6 +3119,39 @@ function donutSVG(slices, totalV, centerLabel) {
     const seg = `<circle data-k="${esc(x.k)}" cx="90" cy="90" r="${R}" fill="none" stroke="${x.color}" stroke-width="${SW}" stroke-dasharray="${Math.max(0.01, len - GAP)} ${C}" stroke-dashoffset="${-off}" style="transition:opacity .15s;cursor:pointer"><title>${esc(x.label)}: ${eur0(x.v)} (${fmtPs.format(x.v / totalV)})</title></circle>`;
     off += len; return seg; }).join("")}</svg><div class="center"><b class="num" data-cv>${eur0(totalV)}</b><span data-cl>${esc(centerLabel)}</span></div>`;
 }
+/* Logo colours: measured from the logos once (they cannot be read in the browser – no CORS); other logos are measured on the fly where allowed. */
+const BRAND_COLORS = {"21shares.com":"#FF6A6A","a1.group":"#EC1309","abc.xyz":"#EE161E","advanzia.com":"#00164A","allianz.com":"#003580","amazon.com":"#FF6200","amazon.de":"#FF6200","americanexpress.com":"#016FCF","amundi.com":"#0A1C49","apple.com":"#1F2937","asml.com":"#0E228B","bankaustria.at":"#DA1F13","basf.com":"#1F2937","bawag.at":"#980101","binance.com":"#F1BA0A","bitfinex.com":"#03C698","bitpanda.com":"#0F3D35","blackrock.com":"#1F2937","bmwgroup.com":"#035970","bybit.com":"#1F2937","byd.com":"#D60B18","coca-colacompany.com":"#1F2937","coinbase.com":"#0050FF","comdirect.de":"#FDF500","consorsbank.de":"#36A9C4","crypto.com":"#00144B","curve.com":"#1F2937","dad.at":"#C869A9","degiro.com":"#009EDE","deka.de":"#ED0101","deutsche-boerse.com":"#000093","disney.com":"#1F2937","dkb.de":"#148EEC","doco.com":"#1F2937","easybank.at":"#83B714","ebay.at":"#E93237","erstebank.at":"#2870ED","erstegroup.com":"#2870ED","ether.fi":"#1F2937","etoro.com":"#6DFB8A","flatex.at":"#EE7327","fortinet.com":"#DA291C","franklintempleton.com":"#1F2937","george.sparkasse.at":"#2870ED","globalxetfs.eu":"#FF5400","hp.com":"#0249D8","ing.de":"#FF6200","invesco.com":"#0207D1","ishares.com":"#1F2937","jnj.com":"#EA0903","jpmorganchase.com":"#764323","kleinanzeigen.de":"#B5E941","komatsu.jp":"#2D308C","kraken.com":"#7433F5","kucoin.com":"#00B37C","ledger.com":"#1F2937","lenovo.com":"#E21C18","lieferando.at":"#FF8000","loreal.com":"#1F2937","lufthansagroup.com":"#1A3381","lvmh.com":"#1F2937","magnumicecream.com":"#C99750","mastercard.com":"#F79816","mcdonalds.com":"#FEBB0C","mercedes-benz.com":"#1F2937","meta.com":"#0476EE","metamask.io":"#FE8856","mexc.com":"#0057FF","mi.com":"#FF6800","microsoft.com":"#F25022","moodys.com":"#091163","munichre.com":"#185889","n26.com":"#078076","nebius.com":"#DAFE32","netflix.com":"#B3050F","nexo.com":"#1F2937","nike.com":"#1F2937","novonordisk.com":"#000091","nvidia.com":"#74B700","okx.com":"#1F2937","omv.com":"#1EFF5A","paylife.at":"#133271","paypal.com":"#002890","paysafecard.com":"#0035C1","pg.com":"#0361BD","plutus.it":"#3003EA","pluxeegroup.com":"#00EB5E","raiffeisen.at":"#FDF214","rbinternational.com":"#FDE600","revolut.com":"#1F2937","rheinmetall.com":"#007EC1","robinhood.com":"#CCFE00","santander.at":"#EB0101","sap.com":"#0070F3","scalable.capital":"#28ECD0","se.com":"#00962F","siemens.com":"#009898","sparkasse.at":"#2870ED","ssga.com":"#0317FF","take2games.com":"#1F2937","telekom.com":"#E30074","tencent.com":"#0052D9","tesla.com":"#CA0000","tfbank.at":"#CC8362","traderepublic.com":"#1F2937","trustwallet.com":"#0402FF","tsmc.com":"#EB2229","ubs.com":"#1F2937","unilever.com":"#727DD9","vaneck.com":"#16458E","vanguard.com":"#C70413","verbund.com":"#034A8B","vinted.at":"#00727F","visa.com":"#1434CB","vivid.money":"#7D33F6","voestalpine.com":"#0081B3","volkswagen-group.com":"#1F2937","wienerberger.com":"#1F2937","willhaben.at":"#13ADFE","wirexapp.com":"#FCCE6D","wirkaufens.at":"#FECA08","wisdomtree.eu":"#0047BB","wise.com":"#87EA5C","wpay.io":"#13C9A5","xtrackers.com":"#EE8449"};
+const COIN_COLORS = {bitcoin: "#F7931A", btc: "#F7931A", ethereum: "#627EEA", eth: "#627EEA", solana: "#9945FF", sol: "#9945FF", "usd-coin": "#2775CA", usdc: "#2775CA", tether: "#26A17B", usdt: "#26A17B",
+  binancecoin: "#F3BA2F", bnb: "#F3BA2F", ripple: "#23292F", xrp: "#23292F", cardano: "#0033AD", ada: "#0033AD", dogecoin: "#C2A633", doge: "#C2A633", polkadot: "#E6007A", dot: "#E6007A",
+  "avalanche-2": "#E84142", avax: "#E84142", chainlink: "#2A5ADA", link: "#2A5ADA", "matic-network": "#8247E5", "polygon-ecosystem-token": "#8247E5", pol: "#8247E5", litecoin: "#345D9D", ltc: "#345D9D",
+  tron: "#EB0029", trx: "#EB0029", "pax-gold": "#D4A82A", paxg: "#D4A82A", wpay: "#13C9A5", "wirex": "#13C9A5", dai: "#F5AC37", "euro-coin": "#2775CA", eurc: "#2775CA", "shiba-inu": "#E42D04", shib: "#E42D04",
+  uniswap: "#FF007A", uni: "#FF007A", "the-open-network": "#0098EA", ton: "#0098EA", stellar: "#14B6E7", xlm: "#14B6E7", cosmos: "#2E3148", atom: "#2E3148", near: "#1F2937", arbitrum: "#28A0F0", arb: "#28A0F0",
+  optimism: "#FF0420", op: "#FF0420", sui: "#4DA2FF", aptos: "#1F2937", "render-token": "#E62B1E", injective: "#00A3FF", pepe: "#4C9540", "ether-fi": "#5D3FD3", algorand: "#1F2937", algo: "#1F2937"};
+const LOGO_COLOR = (() => { try { return store.get("logo-colors", {}); } catch { return {}; } })();
+function logoColorOf(h) {
+  if (h.type === "crypto" || h.type === "wallet") { const id = (h.type === "wallet" ? CHAINS[h.chain]?.coin : h.symbol || "").toLowerCase(), tk = (h.ticker || "").toLowerCase(); return COIN_COLORS[id] || COIN_COLORS[tk] || LOGO_COLOR[h.logo || QUOTES[hKey(h)]?.logo] || null; }
+  if (h.type === "stock") { const d = secDomain(h); return (d && BRAND_COLORS[d]) || LOGO_COLOR[h.logo] || null; }
+  return null;
+}
+/** Measures a logo's main colour when its server allows it; remembered, then the treemap is redrawn. */
+const logoTried = new Set();
+function learnLogoColor(url, done) {
+  if (!url || url in LOGO_COLOR || logoTried.has(url)) return; logoTried.add(url);
+  const img = new Image(); img.crossOrigin = "anonymous"; img.referrerPolicy = "no-referrer";
+  img.onload = () => { try {
+    const c = Object.assign(document.createElement("canvas"), {width: 40, height: 40}), g = c.getContext("2d"); g.drawImage(img, 0, 0, 40, 40);
+    const d = g.getImageData(0, 0, 40, 40).data, bins = {}; let n = 0, dark = 0;
+    for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 140) continue; n++; const r = d[i], gg = d[i + 1], b = d[i + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), v = mx / 255, s = mx ? (mx - mn) / mx : 0;
+      if (s > .28 && v > .22) { let hh = 0; if (mx !== mn) hh = mx === r ? ((gg - b) / (mx - mn)) % 6 : mx === gg ? (b - r) / (mx - mn) + 2 : (r - gg) / (mx - mn) + 4; const k = Math.round(hh * 4) + ":" + Math.round(s * 4) + ":" + Math.round(v * 4); (bins[k] ||= []).push([r, gg, b]); }
+      else if (v < .35) dark++; }
+    const best = Object.values(bins).sort((a, b) => b.length - a.length)[0];
+    LOGO_COLOR[url] = best && best.length >= Math.max(10, n * .08) ? "#" + [0, 1, 2].map(j => Math.round(best.reduce((t, p) => t + p[j], 0) / best.length).toString(16).padStart(2, "0")).join("") : dark > n * .08 ? "#1F2937" : null;
+  } catch { LOGO_COLOR[url] = null; } store.set("logo-colors", LOGO_COLOR); done?.(); };
+  img.onerror = () => { LOGO_COLOR[url] = null; store.set("logo-colors", LOGO_COLOR); };
+  img.src = url;
+}
+/** White or dark text, whichever reads better on the colour. */
+const textOn = hex => { const n = parseInt(hex.slice(1), 16), [r, g, b] = [n >> 16, n >> 8 & 255, n & 255].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b > .42 ? "#111827" : "#fff"; };
 /* ---------- Mix of a category: single shares vs ETFs, metals, coin groups – as split bar and treemap ---------- */
 const ETF_RE = /\b(ETFs?|UCITS|iShares|Vanguard|Xtrackers|Amundi|SPDR|Lyxor|WisdomTree|Invesco|VanEck|HSBC|Franklin|Fonds?|Fund|Index|MSCI|FTSE|S&P|STOXX|Nasdaq[- ]100|Core|Dist|Acc|Thes|Aussch)\b/i;
 function stockKind(h) {
@@ -3130,7 +3179,7 @@ function ozOf(h, value) {
 }
 const STABLE = /^(usd-coin|tether|dai|first-digital-usd|euro-coin|stasis-eurs|paypal-usd|ethena-usde|usdc|usdt|eurc|eurs|pyusd|fdusd|tusd)$/i;
 const MIX = {
-  wertpapiere: {title: "Einzelaktien & ETFs", groups: {etf: ["ETFs & Fonds", "#0EA5E9"], aktie: ["Einzelaktien", "#8B5CF6"], sonst: ["ETCs & Sonstige", "#94A3B8"]}, of: stockKind},
+  wertpapiere: {title: "Einzelaktien & ETFs", tags: {etf: "ETF", aktie: "Aktie", sonst: "ETC"}, groups: {etf: ["ETFs & Fonds", "#0EA5E9"], aktie: ["Einzelaktien", "#8B5CF6"], sonst: ["ETCs & Sonstige", "#94A3B8"]}, of: stockKind},
   edelmetalle: {title: "Nach Metall", groups: {XAU: ["Gold", "#EAB308"], XAG: ["Silber", "#94A3B8"], XPT: ["Platin", "#64748B"], XPD: ["Palladium", "#A8A29E"], sonst: ["Sonstige", "#57534E"]}, of: h => metalOf(h) || "sonst"},
   krypto: {title: "Nach Coin", groups: {btc: ["Bitcoin", "#F7931A"], eth: ["Ethereum", "#627EEA"], stable: ["Stablecoins", "#26A17B"], alt: ["Altcoins", "#A855F7"]},
     of: h => { const id = (h.type === "wallet" ? CHAINS[h.chain]?.coin : h.symbol || "").toLowerCase(), tk = (h.ticker || "").toLowerCase(); return id === "bitcoin" || tk === "btc" ? "btc" : id === "ethereum" || tk === "eth" ? "eth" : STABLE.test(id) || STABLE.test(tk) ? "stable" : "alt"; }},
@@ -3153,7 +3202,7 @@ function drawMix(key) {
         <span class="r"><b class="num">${fmtPs.format(x.v / tot)}</b><small class="num">${eur0(x.v)}${Math.abs(x.day) >= .5 ? ` · <span class="${cls(x.day)}">${sEur0(x.day)}</span>` : ""}</small></span></div>`).join("")}</div>
       <div class="treemap" id="cv-tm" role="list" aria-label="Positionen nach Wert"></div>
     </div>`;
-  TM = {items, tot, groups: Object.fromEntries(groups.map(x => [x.g, x]))};
+  TM = {items, tot, groups: Object.fromEntries(groups.map(x => [x.g, x])), tags: M.tags || null};
   drawTreemap(true);
 }
 /** Squarified treemap (Bruls et al.): rectangles keep close to squares so names and logos fit. */
@@ -3177,10 +3226,12 @@ function drawTreemap(animate) {
   const shown = TM.items.slice(0, 24), restV = TM.items.slice(24).reduce((t, x) => t + x.value, 0);
   const vals = [...shown.map(x => x.value), ...(restV ? [restV] : [])], R = squarify(vals, 0, 0, W, H), G = 2;
   box.innerHTML = R.map((r, i) => {
-    const it = shown[i], rest = !it, col = rest ? "#64748B" : TM.groups[it.g].color, share = (rest ? restV : it.value) / TM.tot;
+    const it = shown[i], rest = !it, gcol = rest ? "#64748B" : TM.groups[it.g].color, lc = !rest && !(it.h.type === "metal" || it.etc) ? logoColorOf(it.h) : null, col = lc || gcol, share = (rest ? restV : it.value) / TM.tot;
+    if (!rest && !lc && it.h.type === "crypto") learnLogoColor(it.h.logo || QUOTES[hKey(it.h)]?.logo, () => drawTreemap());
     const big = r.w > 92 && r.h > 64, mid = r.w > 58 && r.h > 38;
     const tip = rest ? `${TM.items.length - 24} weitere · ${eur0(restV)}` : `${it.name} · ${eur0(it.value)} · ${fmtPs.format(share)} · ${[...it.plats].join(", ")}`;
-    return `<div class="tm" role="listitem" tabindex="0" title="${esc(tip)}" aria-label="${esc(tip)}" style="left:${r.x + G / 2}px;top:${r.y + G / 2}px;width:${Math.max(0, r.w - G)}px;height:${Math.max(0, r.h - G)}px;--c:${col};--i:${i}${animate ? "" : ";animation:none"}">
+    return `<div class="tm" role="listitem" tabindex="0" title="${esc(tip)}" aria-label="${esc(tip)}" style="left:${r.x + G / 2}px;top:${r.y + G / 2}px;width:${Math.max(0, r.w - G)}px;height:${Math.max(0, r.h - G)}px;--c:${col};--g:${gcol};color:${textOn(col)};--i:${i}${animate ? "" : ";animation:none"}">
+      ${lc && TM.tags && r.w > 50 && r.h > 30 ? `<span class="tm-tag">${esc(TM.tags[it.g] || "")}</span>` : ""}
       ${mid ? `<div class="in">${big && !rest ? (it.etc ? holdingLogo({type: "metal", symbol: it.g}) : holdingLogo(it.h)) : ""}<b>${esc(rest ? `+${TM.items.length - 24} weitere` : it.name)}</b><small class="num">${it?.etc ? "ETC · " : ""}${fmtPs.format(share)}${big ? ` · ${eur0(rest ? restV : it.value)}` : ""}</small></div>` : ""}</div>`;
   }).join("");
   $$(".tm", box).forEach((t, i) => t.onclick = () => { const it = shown[i]; if (!it) return; const r = allHoldings().find(z => hKey(z.h) === it.k); if (r) holdingDialog(r.a, r.h, () => go(true)); });
@@ -5132,7 +5183,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v42";
+const APP_VERSION = "tracky-v43";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));

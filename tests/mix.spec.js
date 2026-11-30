@@ -68,3 +68,33 @@ test("Edelmetall-ETCs zählen zu ihrem Metall (Unzen über den Spotpreis)", asyn
   expect(await page.evaluate(() => [stockKind({type: "stock", name: "iShares Physical Silver"}), stockKind({type: "stock", name: "iShares Core MSCI World"})])).toEqual(["sonst", "etf"]);
   expect(errors).toEqual([]);
 });
+
+test("Kacheln haben die Farbe ihres Logos, die Gruppe steht als kleines Etikett dran", async ({page}) => {
+  const errors = await openWithDemo(page);
+  await page.evaluate(() => {
+    const d = accById("depot"); delete d.manual;
+    d.holdings = [
+      {id: "m1", type: "stock", symbol: "US5949181045", isin: "US5949181045", name: "Microsoft", qty: 10, lastPrice: 400, ov: {type: "STOCK", id: "1"}},
+      {id: "m2", type: "stock", symbol: "IE00BK5BQT80", isin: "IE00BK5BQT80", name: "Vanguard FTSE All-World UCITS ETF", qty: 30, lastPrice: 120, ov: {type: "FUND", id: "2"}},
+      {id: "m3", type: "stock", symbol: "XX0000000001", name: "Unbekannte AG", qty: 10, lastPrice: 50}];
+    save(true);
+  });
+  await page.goto("./#aktien");
+  const tiles = page.locator("#cv-mix .tm");
+  await expect(tiles).toHaveCount(3);
+  const info = await tiles.evaluateAll(t => t.map(e => [e.title.split(" · ")[0], e.style.getPropertyValue("--c"), e.querySelector(".tm-tag")?.textContent || ""]));
+  const by = Object.fromEntries(info.map(([n, c, t]) => [n, [c, t]]));
+  expect(by["Microsoft"]).toEqual([await page.evaluate(() => BRAND_COLORS["microsoft.com"]), "Aktie"]);
+  expect(by["Vanguard FTSE All-World UCITS ETF"]).toEqual([await page.evaluate(() => BRAND_COLORS["vanguard.com"]), "ETF"]);
+  expect(by["Unbekannte AG"][0]).toBe("#8B5CF6");   // no logo colour known → colour of its group, no extra tag
+  expect(errors).toEqual([]);
+});
+
+test("Coin ohne Bild (z. B. WPAY über Binance) bekommt sein Logo von CoinGecko", async ({page}) => {
+  const errors = await openWithDemo(page);
+  await page.route(/api\.coingecko\.com\/api\/v3\/search\?query=wpay/, r => r.fulfill({json: {coins: [{id: "wpay", symbol: "WPAY", name: "WPAY", large: "https://img.test/wpay.png"}]}}));
+  await page.evaluate(async () => { DB.accounts.push({id: "wx-k", name: "Wirex One", provider: "Wirex One", cat: "krypto", archived: false, holdings: [{id: "w1", type: "crypto", symbol: "WPAY", ticker: "WPAY", name: "WPAY", qty: 100}]}); save(true); await fillCoinLogos(); });
+  expect(await page.evaluate(() => accById("wx-k").holdings[0].logo)).toBe("https://img.test/wpay.png");
+  expect(await page.evaluate(() => [guessDomain("Wirex One"), logoColorOf(accById("wx-k").holdings[0])])).toEqual(["wirexapp.com", "#13C9A5"]);
+  expect(errors).toEqual([]);
+});
