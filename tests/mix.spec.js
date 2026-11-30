@@ -47,3 +47,24 @@ test("Edelmetalle: eigene Seite mit Aufteilung nach Metall in Unzen und Gramm", 
   expect(await page.evaluate(() => NAV.some(n => n[0] === "edelmetalle" && !n[6]))).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test("Edelmetall-ETCs zählen zu ihrem Metall (Unzen über den Spotpreis)", async ({page}) => {
+  const errors = await openWithDemo(page);
+  await page.evaluate(() => {
+    DB.lastQuotes["metal:XAU"] = {priceEur: 2500, at: new Date().toISOString()};
+    DB.lastQuotes["metal:XAG"] = {priceEur: 30, at: new Date().toISOString()};
+    accById("gold").holdings.push(
+      {id: "e1", type: "stock", symbol: "DE000A1E0HR8", isin: "DE000A1E0HR8", name: "Xtrackers Physical Gold EUR", qty: 10, lastPrice: 250},   // 2.500 € ≈ 1 oz
+      {id: "e2", type: "stock", symbol: "IE00B4NCWG09", isin: "IE00B4NCWG09", name: "iShares Physical Silver", qty: 30, lastPrice: 30});      // 900 € ≈ 30 oz
+    save(true);
+  });
+  await page.goto("./#edelmetalle");
+  const mix = page.locator("#cv-mix");
+  await expect(mix.locator(".mix-g").filter({hasText: "Gold"})).toContainText("2 Positionen");
+  await expect(mix.locator(".mix-g").filter({hasText: "Gold"})).toContainText("≈");
+  await expect(mix.locator(".mix-g").filter({hasText: "Silber"})).toContainText("≈ 30 oz");
+  await expect(mix.locator(".mix-g")).toHaveCount(2);   // no "Sonstige" left
+  // on the shares page they are ETCs, not ETFs
+  expect(await page.evaluate(() => [stockKind({type: "stock", name: "iShares Physical Silver"}), stockKind({type: "stock", name: "iShares Core MSCI World"})])).toEqual(["sonst", "etf"]);
+  expect(errors).toEqual([]);
+});

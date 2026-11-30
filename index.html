@@ -3110,14 +3110,28 @@ function stockKind(h) {
   if (t === "STOCK") return "aktie";
   if (t === "FUND") return "etf";
   if (t || h.type !== "stock") return "sonst";
+  if (/physical|physisch|\bETC\b|xetra-gold|euwax gold|bullion/i.test(h.name || "") && metalOf(h)) return "sonst";   // gold/silver ETCs are no funds
   if (ETF_RE.test(h.name || "")) return "etf";
   if (/^(IE|LU)[A-Z0-9]{10}$/.test(h.isin || h.symbol || "")) return "etf";
   return "aktie";
 }
+/** Which precious metal a holding stands for: coins and bars directly, ETCs/ETFs like "Xtrackers Physical Gold" by name. */
+function metalOf(h) {
+  if (h.type === "metal") return METALS[h.symbol] ? h.symbol : null;
+  const n = `${h.name || ""} ${h.ticker || ""}`;
+  return /palladium/i.test(n) ? "XPD" : /platin/i.test(n) ? "XPT" : /silver|silber/i.test(n) ? "XAG" : /gold/i.test(n) ? "XAU" : null;
+}
+/** Fine ounces a holding represents: the quantity for coins and bars, value ÷ spot price for ETCs. */
+function ozOf(h, value) {
+  const m = metalOf(h); if (!m) return null;
+  if (h.type === "metal") return +h.qty || 0;
+  const k = "metal:" + m, spot = QUOTES[k]?.priceEur ?? DB.lastQuotes[k]?.priceEur;
+  return spot && value ? value / spot : null;
+}
 const STABLE = /^(usd-coin|tether|dai|first-digital-usd|euro-coin|stasis-eurs|paypal-usd|ethena-usde|usdc|usdt|eurc|eurs|pyusd|fdusd|tusd)$/i;
 const MIX = {
   wertpapiere: {title: "Einzelaktien & ETFs", groups: {etf: ["ETFs & Fonds", "#0EA5E9"], aktie: ["Einzelaktien", "#8B5CF6"], sonst: ["ETCs & Sonstige", "#94A3B8"]}, of: stockKind},
-  edelmetalle: {title: "Nach Metall", groups: {XAU: ["Gold", "#EAB308"], XAG: ["Silber", "#94A3B8"], XPT: ["Platin", "#64748B"], XPD: ["Palladium", "#A8A29E"], sonst: ["Sonstige", "#57534E"]}, of: h => h.type === "metal" && METALS[h.symbol] ? h.symbol : "sonst"},
+  edelmetalle: {title: "Nach Metall", groups: {XAU: ["Gold", "#EAB308"], XAG: ["Silber", "#94A3B8"], XPT: ["Platin", "#64748B"], XPD: ["Palladium", "#A8A29E"], sonst: ["Sonstige", "#57534E"]}, of: h => metalOf(h) || "sonst"},
   krypto: {title: "Nach Coin", groups: {btc: ["Bitcoin", "#F7931A"], eth: ["Ethereum", "#627EEA"], stable: ["Stablecoins", "#26A17B"], alt: ["Altcoins", "#A855F7"]},
     of: h => { const id = (h.type === "wallet" ? CHAINS[h.chain]?.coin : h.symbol || "").toLowerCase(), tk = (h.ticker || "").toLowerCase(); return id === "bitcoin" || tk === "btc" ? "btc" : id === "ethereum" || tk === "eth" ? "eth" : STABLE.test(id) || STABLE.test(tk) ? "stable" : "alt"; }},
 };
@@ -3128,14 +3142,14 @@ function drawMix(key) {
   if (!rows.length) { el.hidden = true; TM = null; return; }
   // same position on several platforms → one tile
   const by = new Map();
-  rows.forEach(r => { const k = hKey(r.h), x = by.get(k) || {k, h: r.h, name: r.h.name || r.h.symbol, value: 0, qty: 0, day: 0, g: M.of(r.h), plats: new Set()}; x.value += r.value; x.qty += r.qty || 0; x.day += r.change != null ? r.value - r.value / (1 + r.change) : 0; x.plats.add(r.a.provider || r.a.name); by.set(k, x); });
+  rows.forEach(r => { const k = hKey(r.h), x = by.get(k) || {k, h: r.h, name: r.h.name || r.h.symbol, value: 0, qty: 0, day: 0, g: M.of(r.h), plats: new Set()}; x.value += r.value; x.qty += key === "edelmetalle" ? ozOf(r.h, r.value) || 0 : r.qty || 0; if (key === "edelmetalle" && r.h.type !== "metal" && metalOf(r.h)) x.etc = true; x.day += r.change != null ? r.value - r.value / (1 + r.change) : 0; x.plats.add(r.a.provider || r.a.name); by.set(k, x); });
   const items = [...by.values()].sort((a, b) => b.value - a.value), tot = items.reduce((t, x) => t + x.value, 0);
   const groups = Object.entries(M.groups).map(([g, [label, color]]) => { const its = items.filter(x => x.g === g); return {g, label, color, items: its, v: its.reduce((t, x) => t + x.value, 0), day: its.reduce((t, x) => t + x.day, 0), qty: its.reduce((t, x) => t + x.qty, 0)}; }).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
   el.hidden = false;
   el.innerHTML = `<div class="card-h"><h2>${M.title}</h2><span class="muted" style="font-size:12.5px">${items.length} Position${items.length === 1 ? "" : "en"} · live</span></div>
     <div class="card-b">
       <div class="mix-bar" role="img" aria-label="${esc(groups.map(x => `${x.label} ${fmtPs.format(x.v / tot)}`).join(", "))}">${groups.map((x, i) => `<span style="--w:${x.v / tot * 100}%;background:${x.color};--i:${i}"></span>`).join("")}</div>
-      <div class="mix-groups">${groups.map(x => `<div class="mix-g" style="--c:${x.color}"><span class="dot"></span><span class="t"><b>${esc(x.label)}</b><small>${x.items.length} Position${x.items.length === 1 ? "" : "en"}${key === "edelmetalle" && x.g !== "sonst" ? ` · ${qtyTxt(+x.qty.toFixed(3))} oz · ${PRIV ? "•••" : fmtQ.format(Math.round(x.qty * OZ_G))} g` : ""}</small></span>
+      <div class="mix-groups">${groups.map(x => `<div class="mix-g" style="--c:${x.color}"><span class="dot"></span><span class="t"><b>${esc(x.label)}</b><small>${x.items.length} Position${x.items.length === 1 ? "" : "en"}${key === "edelmetalle" && x.g !== "sonst" && x.qty ? ` · ${x.items.some(i => i.etc) ? "≈ " : ""}${qtyTxt(+x.qty.toFixed(3))} oz · ${PRIV ? "•••" : fmtQ.format(Math.round(x.qty * OZ_G))} g` : ""}</small></span>
         <span class="r"><b class="num">${fmtPs.format(x.v / tot)}</b><small class="num">${eur0(x.v)}${Math.abs(x.day) >= .5 ? ` · <span class="${cls(x.day)}">${sEur0(x.day)}</span>` : ""}</small></span></div>`).join("")}</div>
       <div class="treemap" id="cv-tm" role="list" aria-label="Positionen nach Wert"></div>
     </div>`;
@@ -3167,7 +3181,7 @@ function drawTreemap(animate) {
     const big = r.w > 92 && r.h > 64, mid = r.w > 58 && r.h > 38;
     const tip = rest ? `${TM.items.length - 24} weitere · ${eur0(restV)}` : `${it.name} · ${eur0(it.value)} · ${fmtPs.format(share)} · ${[...it.plats].join(", ")}`;
     return `<div class="tm" role="listitem" tabindex="0" title="${esc(tip)}" aria-label="${esc(tip)}" style="left:${r.x + G / 2}px;top:${r.y + G / 2}px;width:${Math.max(0, r.w - G)}px;height:${Math.max(0, r.h - G)}px;--c:${col};--i:${i}${animate ? "" : ";animation:none"}">
-      ${mid ? `<div class="in">${big && !rest ? holdingLogo(it.h) : ""}<b>${esc(rest ? `+${TM.items.length - 24} weitere` : it.name)}</b><small class="num">${fmtPs.format(share)}${big ? ` · ${eur0(rest ? restV : it.value)}` : ""}</small></div>` : ""}</div>`;
+      ${mid ? `<div class="in">${big && !rest ? (it.etc ? holdingLogo({type: "metal", symbol: it.g}) : holdingLogo(it.h)) : ""}<b>${esc(rest ? `+${TM.items.length - 24} weitere` : it.name)}</b><small class="num">${it?.etc ? "ETC · " : ""}${fmtPs.format(share)}${big ? ` · ${eur0(rest ? restV : it.value)}` : ""}</small></div>` : ""}</div>`;
   }).join("");
   $$(".tm", box).forEach((t, i) => t.onclick = () => { const it = shown[i]; if (!it) return; const r = allHoldings().find(z => hKey(z.h) === it.k); if (r) holdingDialog(r.a, r.h, () => go(true)); });
 }
@@ -5118,7 +5132,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v41";
+const APP_VERSION = "tracky-v42";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
