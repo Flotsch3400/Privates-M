@@ -1,0 +1,49 @@
+const {test, expect} = require("@playwright/test");
+const {openWithDemo} = require("./helpers");
+
+test("Aktien: Aufteilung Einzelaktien vs. ETFs mit Kachelgrafik", async ({page}) => {
+  const errors = await openWithDemo(page);
+  await page.evaluate(() => {
+    const d = accById("depot");
+    d.holdings = [
+      {id: "a1", type: "stock", symbol: "IE00B4L5Y983", isin: "IE00B4L5Y983", name: "iShares Core MSCI World UCITS ETF", qty: 100, lastPrice: 100},   // 10.000 ETF
+      {id: "a2", type: "stock", symbol: "US0378331005", isin: "US0378331005", name: "Apple", qty: 20, lastPrice: 200, ov: {type: "STOCK", id: "1"}},  // 4.000 stock
+      {id: "a3", type: "stock", symbol: "DE0007164600", isin: "DE0007164600", name: "SAP", qty: 10, lastPrice: 100},                                    // 1.000 stock
+      {id: "a4", type: "stock", symbol: "DE000A0S9GB0", isin: "DE000A0S9GB0", name: "Xetra-Gold", qty: 10, lastPrice: 100, ov: {type: "DERIVATIVE", id: "2"}}]; // 1.000 other
+    delete d.manual; save(true);
+  });
+  await page.goto("./#aktien");
+  const mix = page.locator("#cv-mix");
+  await expect(mix).toBeVisible();
+  const g = mix.locator(".mix-g");
+  await expect(g.nth(0)).toContainText("ETFs & Fonds");
+  await expect(g.nth(0)).toContainText("62,5 %");
+  await expect(g.nth(1)).toContainText("Einzelaktien");
+  await expect(g.nth(1)).toContainText("31,3 %");
+  await expect(g.nth(2)).toContainText("ETCs & Sonstige");
+  // treemap: one tile per position, the biggest one first and largest
+  const tiles = mix.locator(".tm");
+  await expect(tiles).toHaveCount(4);
+  const areas = await tiles.evaluateAll(t => t.map(e => e.offsetWidth * e.offsetHeight));
+  expect(areas[0]).toBeGreaterThan(areas[1]);
+  await expect(tiles.first()).toHaveAttribute("title", /MSCI World/);
+  // tap a tile → the position opens
+  await tiles.nth(1).click();
+  await expect(page.locator("dialog h2")).toContainText("Position bearbeiten");
+  expect(errors).toEqual([]);
+});
+
+test("Edelmetalle: eigene Seite mit Aufteilung nach Metall in Unzen und Gramm", async ({page}) => {
+  const errors = await openWithDemo(page);
+  await page.evaluate(() => { accById("gold").holdings.push({id: "ag1", type: "metal", symbol: "XAG", name: "Silber", qty: 10, lastPrice: 30}); save(true); });
+  await page.goto("./#edelmetalle");
+  await expect(page.locator(".hero .eyebrow")).toContainText("Edelmetalle");
+  const mix = page.locator("#cv-mix");
+  await expect(mix.locator("h2")).toHaveText("Nach Metall");
+  await expect(mix.locator(".mix-g").filter({hasText: "Gold"})).toContainText("oz");
+  await expect(mix.locator(".mix-g").filter({hasText: "Silber"})).toContainText("311 g");
+  await expect(page.locator("#cv-pos-card")).toContainText("Silber");
+  // reachable from the menu
+  expect(await page.evaluate(() => NAV.some(n => n[0] === "edelmetalle" && !n[6]))).toBe(true);
+  expect(errors).toEqual([]);
+});

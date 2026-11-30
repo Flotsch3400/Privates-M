@@ -404,6 +404,23 @@ body.t-lf .card-h h2::before{content:"";display:inline-block;width:4px;height:16
 .st-h .st-code{font-size:.8em!important;vertical-align:.1em}
 .st-btn{border:0;border-radius:999px;padding:12px 18px;font:inherit;font-weight:700;cursor:pointer;background:rgba(255,255,255,.18);color:#fff}
 .st-btn.primary{background:#fff;color:#1e1b4b}
+.mix-bar{display:flex;gap:3px;height:14px;border-radius:8px;overflow:hidden;background:var(--surface-2)}
+.mix-bar span{width:var(--w);animation:stGrow .9s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i) * .08s)}
+.mix-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:14px 0 16px}
+.mix-g{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 10%,transparent),transparent 70%)}
+.mix-g .dot{width:12px;height:12px;border-radius:4px;background:var(--c);flex:none}
+.mix-g .t{flex:1;min-width:0}.mix-g .t b{display:block;font-size:14px}.mix-g .t small{color:var(--ink-3);font-size:12px}
+.mix-g .r{display:grid;justify-items:end}.mix-g .r b{font-size:17px}.mix-g .r small{color:var(--ink-3);font-size:12px}
+.treemap{position:relative;width:100%;border-radius:14px;overflow:hidden}
+.tm{position:absolute;border-radius:10px;overflow:hidden;cursor:pointer;color:#fff;background:linear-gradient(135deg,color-mix(in srgb,var(--c) 88%,#fff),color-mix(in srgb,var(--c) 92%,#000));
+  animation:tmIn .6s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i) * .03s);transition:filter .15s,transform .15s}
+.tm:hover,.tm:focus-visible{filter:brightness(1.08) saturate(1.1);outline:none;box-shadow:inset 0 0 0 2px rgba(255,255,255,.7)}
+.tm .in{position:absolute;inset:8px 9px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;text-shadow:0 1px 2px rgba(0,0,0,.25)}
+.tm .in .logo{margin-bottom:auto;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.tm b{font-size:13px;font-weight:700;line-height:1.15;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.tm small{font-size:11.5px;opacity:.92}
+@keyframes tmIn{from{opacity:0;transform:scale(.85)}}
+@media (prefers-reduced-motion:reduce){.tm,.mix-bar span{animation:none}}
 .mv-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 28px}
 .mv-col{min-width:0}
 .mv-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
@@ -988,6 +1005,7 @@ const NAV = [
   ["konten", "Vermögen", I.wallet, "Vermögen", "Vermögen", true],
   ["aktien", "Aktien & ETFs", I.trendingUp, "Aktien", "Vermögen", false],
   ["krypto", "Krypto", I.bitcoin, "Krypto", "Vermögen", false],
+  ["edelmetalle", "Edelmetalle", I.coins, "Edelmetalle", "Vermögen", false],
   ["einkommen", "Einkommen", I.banknote, "Einkommen", "Vermögen", true],
   ["lieferando", "Lieferando", `<span class="lf-ic" aria-hidden="true">${I.utensils}<img src="https://www.google.com/s2/favicons?domain=lieferando.at&sz=64" alt="" referrerpolicy="no-referrer" onload="this.classList.add('ok')" onerror="this.remove()"></span>`, "Lieferando", "Vermögen", true],
   ["planung", "Ziele & Planung", I.target, "Ziele", "Vermögen", false],
@@ -1884,7 +1902,7 @@ function swipeRow(el, onRemove) {
   ind.innerHTML = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>`;
   document.addEventListener("DOMContentLoaded", () => document.body.append(ind));
   let y0 = null, dy = 0;
-  const ok = () => ["uebersicht", "konten", "aktien", "krypto", "depot"].includes(route) && !dlg.open && window.scrollY <= 0 && !document.body.classList.contains("locked");
+  const ok = () => ["uebersicht", "konten", "aktien", "krypto", "edelmetalle", "depot"].includes(route) && !dlg.open && window.scrollY <= 0 && !document.body.classList.contains("locked");
   document.addEventListener("touchstart", e => { y0 = ok() ? e.touches[0].clientY : null; dy = 0; }, {passive: true});
   document.addEventListener("touchmove", e => {
     if (y0 == null) return; dy = e.touches[0].clientY - y0;
@@ -3085,9 +3103,77 @@ function donutSVG(slices, totalV, centerLabel) {
     const seg = `<circle data-k="${esc(x.k)}" cx="90" cy="90" r="${R}" fill="none" stroke="${x.color}" stroke-width="${SW}" stroke-dasharray="${Math.max(0.01, len - GAP)} ${C}" stroke-dashoffset="${-off}" style="transition:opacity .15s;cursor:pointer"><title>${esc(x.label)}: ${eur0(x.v)} (${fmtPs.format(x.v / totalV)})</title></circle>`;
     off += len; return seg; }).join("")}</svg><div class="center"><b class="num" data-cv>${eur0(totalV)}</b><span data-cl>${esc(centerLabel)}</span></div>`;
 }
+/* ---------- Mix of a category: single shares vs ETFs, metals, coin groups – as split bar and treemap ---------- */
+const ETF_RE = /\b(ETFs?|UCITS|iShares|Vanguard|Xtrackers|Amundi|SPDR|Lyxor|WisdomTree|Invesco|VanEck|HSBC|Franklin|Fonds?|Fund|Index|MSCI|FTSE|S&P|STOXX|Nasdaq[- ]100|Core|Dist|Acc|Thes|Aussch)\b/i;
+function stockKind(h) {
+  const t = h.ov?.type;
+  if (t === "STOCK") return "aktie";
+  if (t === "FUND") return "etf";
+  if (t || h.type !== "stock") return "sonst";
+  if (ETF_RE.test(h.name || "")) return "etf";
+  if (/^(IE|LU)[A-Z0-9]{10}$/.test(h.isin || h.symbol || "")) return "etf";
+  return "aktie";
+}
+const STABLE = /^(usd-coin|tether|dai|first-digital-usd|euro-coin|stasis-eurs|paypal-usd|ethena-usde|usdc|usdt|eurc|eurs|pyusd|fdusd|tusd)$/i;
+const MIX = {
+  wertpapiere: {title: "Einzelaktien & ETFs", groups: {etf: ["ETFs & Fonds", "#0EA5E9"], aktie: ["Einzelaktien", "#8B5CF6"], sonst: ["ETCs & Sonstige", "#94A3B8"]}, of: stockKind},
+  edelmetalle: {title: "Nach Metall", groups: {XAU: ["Gold", "#EAB308"], XAG: ["Silber", "#94A3B8"], XPT: ["Platin", "#64748B"], XPD: ["Palladium", "#A8A29E"], sonst: ["Sonstige", "#57534E"]}, of: h => h.type === "metal" && METALS[h.symbol] ? h.symbol : "sonst"},
+  krypto: {title: "Nach Coin", groups: {btc: ["Bitcoin", "#F7931A"], eth: ["Ethereum", "#627EEA"], stable: ["Stablecoins", "#26A17B"], alt: ["Altcoins", "#A855F7"]},
+    of: h => { const id = (h.type === "wallet" ? CHAINS[h.chain]?.coin : h.symbol || "").toLowerCase(), tk = (h.ticker || "").toLowerCase(); return id === "bitcoin" || tk === "btc" ? "btc" : id === "ethereum" || tk === "eth" ? "eth" : STABLE.test(id) || STABLE.test(tk) ? "stable" : "alt"; }},
+};
+let TM = null;   // last treemap input, redrawn on resize
+function drawMix(key) {
+  const el = $("#cv-mix"), M = MIX[key]; if (!el || !M) return;
+  const rows = DB.accounts.filter(a => a.cat === key && !a.archived && !a.manual).flatMap(a => a.holdings.map(h => ({a, h, ...hVal(h)}))).filter(r => r.value > 0.005);
+  if (!rows.length) { el.hidden = true; TM = null; return; }
+  // same position on several platforms → one tile
+  const by = new Map();
+  rows.forEach(r => { const k = hKey(r.h), x = by.get(k) || {k, h: r.h, name: r.h.name || r.h.symbol, value: 0, qty: 0, day: 0, g: M.of(r.h), plats: new Set()}; x.value += r.value; x.qty += r.qty || 0; x.day += r.change != null ? r.value - r.value / (1 + r.change) : 0; x.plats.add(r.a.provider || r.a.name); by.set(k, x); });
+  const items = [...by.values()].sort((a, b) => b.value - a.value), tot = items.reduce((t, x) => t + x.value, 0);
+  const groups = Object.entries(M.groups).map(([g, [label, color]]) => { const its = items.filter(x => x.g === g); return {g, label, color, items: its, v: its.reduce((t, x) => t + x.value, 0), day: its.reduce((t, x) => t + x.day, 0), qty: its.reduce((t, x) => t + x.qty, 0)}; }).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
+  el.hidden = false;
+  el.innerHTML = `<div class="card-h"><h2>${M.title}</h2><span class="muted" style="font-size:12.5px">${items.length} Position${items.length === 1 ? "" : "en"} · live</span></div>
+    <div class="card-b">
+      <div class="mix-bar" role="img" aria-label="${esc(groups.map(x => `${x.label} ${fmtPs.format(x.v / tot)}`).join(", "))}">${groups.map((x, i) => `<span style="--w:${x.v / tot * 100}%;background:${x.color};--i:${i}"></span>`).join("")}</div>
+      <div class="mix-groups">${groups.map(x => `<div class="mix-g" style="--c:${x.color}"><span class="dot"></span><span class="t"><b>${esc(x.label)}</b><small>${x.items.length} Position${x.items.length === 1 ? "" : "en"}${key === "edelmetalle" && x.g !== "sonst" ? ` · ${qtyTxt(+x.qty.toFixed(3))} oz · ${PRIV ? "•••" : fmtQ.format(Math.round(x.qty * OZ_G))} g` : ""}</small></span>
+        <span class="r"><b class="num">${fmtPs.format(x.v / tot)}</b><small class="num">${eur0(x.v)}${Math.abs(x.day) >= .5 ? ` · <span class="${cls(x.day)}">${sEur0(x.day)}</span>` : ""}</small></span></div>`).join("")}</div>
+      <div class="treemap" id="cv-tm" role="list" aria-label="Positionen nach Wert"></div>
+    </div>`;
+  TM = {items, tot, groups: Object.fromEntries(groups.map(x => [x.g, x]))};
+  drawTreemap(true);
+}
+/** Squarified treemap (Bruls et al.): rectangles keep close to squares so names and logos fit. */
+function squarify(vals, x, y, w, h) {
+  const out = [], total = vals.reduce((t, v) => t + v, 0); if (!total) return out;
+  const scale = (w * h) / total; let items = vals.map((v, i) => ({i, a: v * scale}));
+  const worst = (row, side) => { const s = row.reduce((t, r) => t + r.a, 0), mx = Math.max(...row.map(r => r.a)), mn = Math.min(...row.map(r => r.a)); return Math.max(side * side * mx / (s * s), (s * s) / (side * side * mn)); };
+  while (items.length) {
+    const side = Math.min(w, h); let row = [items[0]], k = 1;
+    while (k < items.length && worst([...row, items[k]], side) <= worst(row, side)) row.push(items[k++]);
+    const s = row.reduce((t, r) => t + r.a, 0), thick = s / side; let off = 0;
+    row.forEach(r => { const len = r.a / thick; out[r.i] = w >= h ? {x, y: y + off, w: thick, h: len} : {x: x + off, y, w: len, h: thick}; off += len; });
+    if (w >= h) { x += thick; w -= thick; } else { y += thick; h -= thick; }
+    items = items.slice(k);
+  }
+  return out;
+}
+function drawTreemap(animate) {
+  const box = $("#cv-tm"); if (!box || !TM) return;
+  const W = box.clientWidth, H = W < 560 ? Math.max(240, Math.min(340, W * .85)) : 340; box.style.height = H + "px";
+  const shown = TM.items.slice(0, 24), restV = TM.items.slice(24).reduce((t, x) => t + x.value, 0);
+  const vals = [...shown.map(x => x.value), ...(restV ? [restV] : [])], R = squarify(vals, 0, 0, W, H), G = 2;
+  box.innerHTML = R.map((r, i) => {
+    const it = shown[i], rest = !it, col = rest ? "#64748B" : TM.groups[it.g].color, share = (rest ? restV : it.value) / TM.tot;
+    const big = r.w > 92 && r.h > 64, mid = r.w > 58 && r.h > 38;
+    const tip = rest ? `${TM.items.length - 24} weitere · ${eur0(restV)}` : `${it.name} · ${eur0(it.value)} · ${fmtPs.format(share)} · ${[...it.plats].join(", ")}`;
+    return `<div class="tm" role="listitem" tabindex="0" title="${esc(tip)}" aria-label="${esc(tip)}" style="left:${r.x + G / 2}px;top:${r.y + G / 2}px;width:${Math.max(0, r.w - G)}px;height:${Math.max(0, r.h - G)}px;--c:${col};--i:${i}${animate ? "" : ";animation:none"}">
+      ${mid ? `<div class="in">${big && !rest ? holdingLogo(it.h) : ""}<b>${esc(rest ? `+${TM.items.length - 24} weitere` : it.name)}</b><small class="num">${fmtPs.format(share)}${big ? ` · ${eur0(rest ? restV : it.value)}` : ""}</small></div>` : ""}</div>`;
+  }).join("");
+  $$(".tm", box).forEach((t, i) => t.onclick = () => { const it = shown[i]; if (!it) return; const r = allHoldings().find(z => hKey(z.h) === it.k); if (r) holdingDialog(r.a, r.h, () => go(true)); });
+}
 function catView(v, key) {
   const S = DB.snapshots, label = catLabel(key), color = catColor(key);
-  const intro = key === "krypto" ? "Alle Coins, Wallets und Krypto-Börsen auf einen Blick." : "Alle Depots, Aktien, ETFs und Fonds auf einen Blick.";
+  const intro = key === "krypto" ? "Alle Coins, Wallets und Krypto-Börsen auf einen Blick." : key === "edelmetalle" ? "Gold, Silber, Platin und Palladium – Münzen und Barren mit Live-Kurs, in Feinunzen und Gramm." : "Alle Depots, Aktien, ETFs und Fonds auf einen Blick.";
   if (!S.length) { v.innerHTML = `<div class="head"><div><h1>${esc(label)}</h1><p>${intro}</p></div></div><div class="card empty" style="display:grid;justify-items:center;gap:8px"><div data-lottie="growth" style="width:140px;height:140px"></div>Noch keine Bewertung vorhanden. <a class="link" href="#bewertung">Erste Bewertung erfassen</a></div>`; playEmpties(v); return; }
   const L = latest(), P = S.at(-2), net = total(L);
   const at = s => s ? catTotals(s)[key] || 0 : null;
@@ -3095,7 +3181,7 @@ function catView(v, key) {
   const ytd = [...S].reverse().find(s => s.date < L.date.slice(0, 4) + "-01-01"), y1 = snapAtOrBefore(addMonths(L.date, -12));
   const peak = Math.max(...series), target = DB.plan?.targets?.[key];
   const accs = DB.accounts.filter(a => a.cat === key && (!a.archived || L.values[a.id]));
-  const holdType = key === "krypto" ? "crypto" : "stock";
+  const holdType = key === "krypto" ? "crypto" : key === "edelmetalle" ? "metal" : "stock";
 
   v.innerHTML = `
     <section class="hero">
@@ -3129,6 +3215,7 @@ function catView(v, key) {
         <div class="card-b"><div class="donut-wrap"><div class="donut" id="cv-donut"></div><div id="cv-legend"></div></div></div>
       </div>
     </section>
+    <section class="card" id="cv-mix" hidden></section>
     <section class="card" id="cv-pos-card"></section>
     <section class="card"><div class="card-h"><h2>Konten</h2><a class="btn ghost sm" href="#konten">Zu Vermögen</a></div><div class="tbl-wrap" style="margin-top:8px"><table id="cv-accs"></table></div></section>`;
 
@@ -3190,7 +3277,7 @@ function catView(v, key) {
           <span class="nm with-logo">${holdingLogo(r.h, "lg")}<span><b>${esc(r.h.name || r.h.symbol)}</b><small>${esc(r.a.name)}${r.h.symbol && r.h.type !== "wallet" ? " · " + esc(isAddr(r.h.symbol) ? r.h.symbol.slice(0, 6) + "…" : r.h.symbol) : ""}</small></span></span>
           <span class="hide-sm num">${qtyTxt(r.qty)}</span><span class="hide-sm num">${r.price != null ? fmtPx(r.price) + " €" : "–"}</span>
           <span class="hide-sm num ${cls(r.change || 0)}">${r.change != null ? pct(r.change) : '<span class="muted">–</span>'}</span><span class="num">${r.value != null ? eur(r.value) : "–"}${plLine(r)}</span></div>`).join("") + "</div>"
-        : `<div class="card-b"><p class="sub" style="margin:0">${key === "krypto" ? "Noch keine Coins mit Live-Kurs." : "Noch keine Aktien oder ETFs mit Live-Kurs. Füge deine Depot-Positionen hinzu oder kopiere die Bestandsliste aus dem Onlinebanking."}</p></div>`) +
+        : `<div class="card-b"><p class="sub" style="margin:0">${key === "krypto" ? "Noch keine Coins mit Live-Kurs." : key === "edelmetalle" ? "Noch keine Münzen oder Barren mit Live-Kurs. Füge sie mit „Position hinzufügen“ hinzu – Menge in Unzen oder Gramm." : "Noch keine Aktien oder ETFs mit Live-Kurs. Füge deine Depot-Positionen hinzu oder kopiere die Bestandsliste aus dem Onlinebanking."}</p></div>`) +
       (sug ? `<div class="card-b" style="padding-top:12px"><div class="msg info msg-row"><span>${sug} ${sug > 1 ? "Krypto-Konten können" : "Krypto-Konto kann"} live bewertet werden.</span><a class="btn sm" href="#depot">${I.refresh} Live bewerten</a></div></div>` : "") +
       (key === "wertpapiere" ? `<div class="card-b" style="padding-top:12px"><button class="btn sm" type="button" id="cv-imp">${I.paste} Depot einfügen</button></div>` : "");
     $$("#cv-pos-card .h-row[data-h]").forEach(r => { const f = () => { const a = accById(r.dataset.a); holdingDialog(a, a.holdings.find(h => h.id === r.dataset.h), drawLive); }; r.onclick = f; r.onkeydown = e => { if (e.key === "Enter") f(); }; });
@@ -3201,9 +3288,10 @@ function catView(v, key) {
       else el.innerHTML = "";
     }
   };
-  drawLive(); onQuotes = drawLive;
+  const drawAll = () => { drawLive(); drawMix(key); };
+  drawAll(); onQuotes = drawAll; resizeFns.push(() => drawTreemap());
   $("#cv-q").onclick = () => refreshQuotes(false);
-  $("#cv-add").onclick = () => holdingDialog(null, null, drawLive, {type: holdType});
+  $("#cv-add").onclick = () => holdingDialog(null, null, drawAll, {type: holdType});
 }
 VIEWS.aktien = v => catView(v, "wertpapiere");
 
@@ -3947,6 +4035,7 @@ function dealDialog(x, done) {
   $("#x-i", dlg).focus();
 }
 VIEWS.krypto = v => catView(v, "krypto");
+VIEWS.edelmetalle = v => catView(v, "edelmetalle");
 
 /* ================= View: Verlauf ================= */
 VIEWS.verlauf = v => {
@@ -5029,7 +5118,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v40";
+const APP_VERSION = "tracky-v41";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
