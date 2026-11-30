@@ -98,3 +98,21 @@ test("Coin ohne Bild (z. B. WPAY über Binance) bekommt sein Logo von CoinGecko"
   expect(await page.evaluate(() => [guessDomain("Wirex One"), logoColorOf(accById("wx-k").holdings[0])])).toEqual(["wirexapp.com", "#13C9A5"]);
   expect(errors).toEqual([]);
 });
+
+test("Krypto-Kacheln in Coinfarben, Gruppe als Etikett", async ({page}) => {
+  const errors = await openWithDemo(page);
+  await page.evaluate(() => {
+    const a = accById("boerse"); delete a.manual;
+    a.holdings = [{id: "c1", type: "crypto", symbol: "bitcoin", name: "Bitcoin", qty: .1, lastPrice: 80000}, {id: "c2", type: "crypto", symbol: "usd-coin", name: "USDC", qty: 3000, lastPrice: .92},
+      {id: "c3", type: "crypto", symbol: "dogecoin", name: "Dogecoin", qty: 5000, lastPrice: .3}];
+    save(true);
+  });
+  await page.goto("./#krypto");
+  const tiles = page.locator("#cv-mix .tm");
+  await expect(tiles).toHaveCount(3);
+  const info = Object.fromEntries(await tiles.evaluateAll(t => t.map(e => [e.title.split(" · ")[0], [e.style.getPropertyValue("--c"), e.querySelector(".tm-tag")?.textContent || ""]])));
+  expect(info["Bitcoin"]).toEqual(["#F7931A", ""]);
+  expect(info["USDC"]).toEqual(["#2775CA", "Stable"]);
+  expect(info["Dogecoin"]).toEqual(["#C2A633", "Alt"]);
+  expect(errors).toEqual([]);
+});
