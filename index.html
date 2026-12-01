@@ -382,7 +382,37 @@ body.t-lf .card-h h2::before{content:"";display:inline-block;width:4px;height:16
 .lf-act{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .lf-tabs button{white-space:nowrap}
 body.t-lf .lf-tabs button[aria-pressed="true"]{background:var(--brand);color:#fff}
-.qr-box{width:min(300px,78vw);aspect-ratio:1;display:grid;place-items:center;background:#fff;border-radius:16px;padding:6px;box-shadow:0 0 0 1px var(--line),0 8px 24px rgba(0,0,0,.08)}
+.ps-preview{border:1px solid var(--line);border-radius:12px;overflow:auto;background:#fff;color:#111}
+.ps-sheet{background:#fff;color:#111;padding:22px;font-family:Inter,system-ui,sans-serif}
+.ps-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;border-bottom:3px solid #FF8000;padding-bottom:12px}
+.ps-eb{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#C2410C}
+.ps-head h1{margin:2px 0 0;font-size:26px;letter-spacing:-.02em}
+.ps-to{font-size:12.5px;text-align:right;line-height:1.5;color:#374151}
+.ps-hint{font-size:12.5px;color:#4B5563;margin:10px 0 14px}
+.ps-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.ps-card{border:1.5px solid #E5E7EB;border-radius:14px;padding:10px 10px 12px;text-align:center;break-inside:avoid;page-break-inside:avoid}
+.ps-card svg{width:100%;height:auto;display:block}
+.ps-card.paid{opacity:.5}
+.ps-done{aspect-ratio:1;display:grid;place-items:center;font-weight:800;color:#047857;font-size:18px;background:#ECFDF5;border-radius:10px}
+.ps-code{font-size:22px;font-weight:800;letter-spacing:.04em;margin-top:6px}
+.ps-amt{font-size:18px;font-weight:700}
+.ps-foot{margin-top:14px;font-size:12px;color:#6B7280;text-align:center}
+#print-root{display:none}
+@media (max-width:560px){.ps-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ps-head{flex-direction:column}.ps-to{text-align:left}}
+@media print{
+  @page{size:A4 portrait;margin:12mm}
+  body.printing>*:not(#print-root){display:none!important}
+  body.printing #print-root{display:block}
+  body.printing{background:#fff!important}
+  #print-root .ps-sheet{padding:0}
+  #print-root .ps-grid{grid-template-columns:repeat(3,1fr);gap:5mm}
+  #print-root .ps-grid.many{grid-template-columns:repeat(4,1fr);gap:4mm}
+  #print-root .ps-card{padding:3mm 3mm 2.5mm}
+  #print-root .ps-card svg{width:80%;margin:0 auto}
+  #print-root .ps-code{font-size:18px;margin-top:2px}#print-root .ps-amt{font-size:15px}
+  #print-root .ps-hint{margin:6px 0 8px}
+}
+.qr-box{width:min(300px,78vw);aspect-ratio:1;display:grid;place-items:center;background:#fff;border-radius:22px;padding:8px;border-top:4px solid #FF8000;box-shadow:0 0 0 1px var(--line),0 8px 24px rgba(0,0,0,.08)}
 .qr-box svg{width:100%;height:100%;display:block}
 .qr-amt{font-size:30px;font-weight:800;letter-spacing:-.02em}
 .btn.lf-white{background:#fff;color:#C2410C;border-color:transparent;font-weight:700}
@@ -2421,6 +2451,7 @@ function collapseIntro(v) {
   b.onclick = () => { const o = p.hidden; p.hidden = !o; b.setAttribute("aria-expanded", o); b.setAttribute("aria-label", `Erklärung ${o ? "ausblenden" : "anzeigen"}`); store.set(k, o); };
 }
 function go(keep) {
+  if (DB && applyBankLink()) keep = false;
   const h = location.hash.replace("#", "");
   route = NAV.some(n => n[0] === h) ? h : "uebersicht";
   if (route !== "bewertung") editId = null;
@@ -3947,13 +3978,30 @@ function bankDialog(done) {
 }
 /** EPC069-12 payload, version 002 (BIC optional in the EEA). */
 const epcPayload = (b, amount, text) => ["BCD", "002", "1", "SCT", b.bic || "", b.name.slice(0, 70), ibanClean(b.iban), "EUR" + (Math.round(amount * 100) / 100).toFixed(2), "", "", String(text || "").slice(0, 140)].join("\n");
-async function qrMatrix(payload) {
+async function qrMatrix(payload, ec = "Q") {
   const q = await loadQR(); q.stringToBytes = q.stringToBytesFuncs["UTF-8"];
-  const qr = q(0, "M"); qr.addData(payload, "Byte"); qr.make();
+  const qr = q(0, ec); qr.addData(payload, "Byte"); qr.make();
   const n = qr.getModuleCount(); return {n, dark: (r, c) => qr.isDark(r, c)};
 }
-const qrSVG = M => { let d = ""; for (let r = 0; r < M.n; r++) for (let c = 0; c < M.n; c++) if (M.dark(r, c)) d += `M${c + 4} ${r + 4}h1v1h-1z`;
-  return `<svg viewBox="0 0 ${M.n + 8} ${M.n + 8}" shape-rendering="crispEdges" role="img" aria-label="QR-Code zum Überweisen"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#111"/></svg>`; };
+/** Styled QR: orange gradient, rounded "eyes", the person's code in the middle (error correction Q keeps it readable). */
+let qrSeq = 0;
+function qrSVG(M, label = "") {
+  const n = M.n, q = 4, W = n + 2 * q, id = "qg" + (++qrSeq);
+  const eye = (r, c) => r < 7 && c < 7 || r < 7 && c >= n - 7 || r >= n - 7 && c < 7;
+  const hole = label ? Math.max(7, Math.round(n * .22) | 1) : 0, h0 = (n - hole) / 2, inHole = (r, c) => hole && r >= h0 - .5 && r < h0 + hole - .5 && c >= h0 - .5 && c < h0 + hole - .5;
+  let dots = "";
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (M.dark(r, c) && !eye(r, c) && !inHole(r, c)) dots += `<rect x="${c + q}" y="${r + q}" width="1.02" height="1.02"/>`;   // square modules: rounded dots hurt readability
+  const eyes = [[0, 0], [0, n - 7], [n - 7, 0]].map(([r, c]) => `<rect x="${c + q + .5}" y="${r + q + .5}" width="6" height="6" rx="1.3" fill="none" stroke="url(#${id}e)" stroke-width="1"/><rect x="${c + q + 2}" y="${r + q + 2}" width="3" height="3" rx=".7" fill="url(#${id}e)"/>`).join("");
+  const badge = label ? `<rect x="${h0 + q + .4}" y="${h0 + q + .4}" width="${hole - .8}" height="${hole - .8}" rx="${hole * .28}" fill="url(#${id}b)"/>
+    <text x="${W / 2}" y="${W / 2}" dy=".36em" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-weight="800" font-size="${Math.min(hole * .46, hole * 1.15 / Math.max(2, label.length))}" fill="#fff" letter-spacing=".02em">${esc(label)}</text>` : "";
+  return `<svg viewBox="0 0 ${W} ${W}" role="img" aria-label="QR-Code zum Überweisen${label ? " für " + esc(label) : ""}">
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#D9480F"/><stop offset=".55" stop-color="#A3360A"/><stop offset="1" stop-color="#6C2410"/></linearGradient>
+      <linearGradient id="${id}e" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#C2410C"/><stop offset="1" stop-color="#431407"/></linearGradient>
+      <linearGradient id="${id}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8A1F"/><stop offset="1" stop-color="#E64A00"/></linearGradient></defs>
+    <rect width="100%" height="100%" rx="3" fill="#fff"/><g fill="url(#${id})">${dots}</g>${eyes}${badge}</svg>`;
+}
+/** Draws an SVG into a canvas (for the shareable picture). */
+const svgToImg = svg => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ')); });
 /** One person: amount, purpose → big QR code to scan with the banking app, shareable as a picture. */
 async function payQRDialog(code, amount, purpose, done) {
   const b = myBank(); if (!b) { bankDialog(() => payQRDialog(code, amount, purpose, done)); return; }
@@ -3967,11 +4015,11 @@ async function payQRDialog(code, amount, purpose, done) {
   let M;
   try { M = await qrMatrix(epcPayload(b, amount, purpose)); } catch { $("#qr-box", dlg).innerHTML = '<span class="neg">QR-Code gerade nicht verfügbar – keine Internetverbindung?</span>'; return; }
   const box = $("#qr-box", dlg); if (!box) return;
-  box.innerHTML = qrSVG(M);
+  const svg = qrSVG(M, code); box.innerHTML = svg;
   $("#qr-share", dlg).onclick = async () => {
     const S = 12, q = (M.n + 8) * S, W = q + 120, H = q + 330, cv = Object.assign(document.createElement("canvas"), {width: W, height: H}), g = cv.getContext("2d");
     g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.fillStyle = "#FF8000"; g.fillRect(0, 0, W, 16);
-    g.fillStyle = "#111"; for (let r = 0; r < M.n; r++) for (let c = 0; c < M.n; c++) if (M.dark(r, c)) g.fillRect(60 + (c + 4) * S, 60 + (r + 4) * S, S, S);
+    try { g.drawImage(await svgToImg(svg), 60, 60, q, q); } catch { g.fillStyle = "#111"; for (let r = 0; r < M.n; r++) for (let c = 0; c < M.n; c++) if (M.dark(r, c)) g.fillRect(60 + (c + 4) * S, 60 + (r + 4) * S, S, S); }
     const F = (w, sz) => `${w} ${sz}px Inter, system-ui, -apple-system, sans-serif`, mid = t => (W - g.measureText(t).width) / 2;
     g.font = F(800, 64); const at = eurPlain(amount); g.fillText(at, mid(at), q + 140);
     g.font = F(600, 30); g.fillStyle = "#374151"; const l2 = `${code} → ${b.name}`.slice(0, 60); g.fillText(l2, mid(l2), q + 195);
@@ -3981,6 +4029,42 @@ async function payQRDialog(code, amount, purpose, done) {
     try { if (navigator.canShare?.({files: [file]})) { await navigator.share({files: [file], title: `Überweisung ${code}`}); return; } } catch (e) { if (e?.name === "AbortError") return; }
     const url = URL.createObjectURL(blob), a = Object.assign(document.createElement("a"), {href: url, download: file.name}); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
     toast("Bild gespeichert – jetzt in Teams einfügen");
+  };
+}
+/** Setup link "#bank=…" (base64url JSON {n, i, b}): stores the bank details once – the part after # never reaches a server. */
+function applyBankLink() {
+  const m = location.hash.match(/^#bank=([A-Za-z0-9_-]+)/); if (!m) return false;
+  try {
+    const j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, "+").replace(/_/g, "/")))));
+    if (!j.n || !ibanOk(j.i)) throw 0;
+    DB.income.settings.bank = {name: String(j.n).trim(), iban: ibanClean(j.i), bic: String(j.b || "").replace(/\s+/g, "").toUpperCase()}; save(true);
+    setTimeout(() => toast(`Bankverbindung hinterlegt: ${DB.income.settings.bank.name} · ${ibanFmt(DB.income.settings.bank.iban).slice(0, 7)} …`), 300);
+  } catch { setTimeout(() => toast("Der Einrichtungs-Link ist ungültig."), 300); }
+  history.replaceState(null, "", location.pathname + "#lieferando");
+  return true;
+}
+/** One page per order: every colleague's QR code with code and amount – print it, everyone photographs their own. */
+async function printOrderQR(o) {
+  const b = myBank(); if (!b) { bankDialog(() => printOrderQR(o)); return; }
+  const c = orderCalc(o), ps = o.participants || [], purpose = debtPurpose([{o}]);
+  let cards;
+  try { cards = await Promise.all(ps.map(async (x, i) => ({x, amt: c.owes[i], svg: x.paid ? "" : qrSVG(await qrMatrix(epcPayload(b, c.owes[i], `${x.code} ${purpose}`)), x.code)}))); }
+  catch { toast("QR-Codes gerade nicht verfügbar – keine Internetverbindung?"); return; }
+  const open = cards.filter(k => !k.x.paid);
+  const sheet = `<div class="ps-sheet">
+      <div class="ps-head"><div><div class="ps-eb">Lieferando · ${esc(fmtDate(o.date))}</div><h1>${esc(o.restaurant || "Lieferando")}</h1></div>
+        <div class="ps-to">Bitte überweisen an<br><b>${esc(b.name)}</b><br><span class="mono">${esc(ibanFmt(b.iban))}</span>${b.bic ? `<br><span class="mono">${esc(b.bic)}</span>` : ""}</div></div>
+      <p class="ps-hint">Deinen Code mit der Banking-App abfotografieren („Zahlen mit Code“ / QR-Überweisung) – Betrag und Zweck sind schon drin.</p>
+      <div class="ps-grid ${cards.length > 9 ? "many" : ""}">${cards.map(k => `<div class="ps-card ${k.x.paid ? "paid" : ""}">${k.x.paid ? `<div class="ps-done">✓ bezahlt</div>` : k.svg}<div class="ps-code">${esc(k.x.code)}</div><div class="ps-amt">${esc(eurPlain(k.amt))}</div></div>`).join("")}</div>
+      <div class="ps-foot">Summe offen: <b>${esc(eurPlain(open.reduce((t, k) => t + k.amt, 0)))}</b> · ${open.length} von ${cards.length} · erstellt mit Tracky</div></div>`;
+  openDlg(`<div class="dlg-h"><h2>Zum Ausdrucken</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+    <div class="dlg-b"><div class="ps-preview">${sheet}</div></div>
+    <div class="dlg-f"><span class="hint">Tipp: „Als PDF sichern“ geht auch.</span><div class="r"><button class="btn" type="button" data-x>Schließen</button><button class="btn primary" type="button" id="ps-print">🖨 Drucken</button></div></div>`, true);
+  $("#ps-print", dlg).onclick = () => {
+    $("#print-root")?.remove();
+    const root = document.createElement("div"); root.id = "print-root"; root.innerHTML = sheet.replace(/\bqg(\d+)/g, "pq$1"); document.body.append(root); document.body.classList.add("printing");   // own gradient ids: the preview copy is hidden while printing
+    const done = () => { document.body.classList.remove("printing"); root.remove(); window.removeEventListener("afterprint", done); };
+    window.addEventListener("afterprint", done); setTimeout(() => window.print(), 50);
   };
 }
 const debtPurpose = items => ("Lieferando " + items.map(x => `${x.o.restaurant || ""} ${parseD(x.o.date).toLocaleDateString(LOCALE, {day: "2-digit", month: "2-digit"})}`.trim()).join(", ")).slice(0, 140);
@@ -3996,10 +4080,11 @@ function messagesDialog(o, done) {
           <span class="mono msg-text">${esc(payText(c.owes[i], o.restaurant))}</span>
           <span class="inl" style="gap:6px"><button class="btn sm" type="button" data-copy="${i}">Kopieren</button><button class="btn sm" type="button" data-qr="${i}" aria-label="QR-Code für ${esc(x.code)}">QR</button></span></div>`).join("")}</div>
         ${ps.length > 1 ? `<div class="field"><span class="lbl">Alle in einer Nachricht</span><textarea class="input" readonly style="min-height:${40 + ps.length * 20}px">${esc(all)}</textarea></div>` : ""}</div>
-      <div class="dlg-f">${ps.length > 1 ? `<button class="btn" type="button" id="m-all">Alle kopieren</button>` : "<span></span>"}<div class="r"><button class="btn primary" type="button" data-x>Fertig</button></div></div>`, true);
+      <div class="dlg-f"><span class="inl" style="gap:8px">${ps.length > 1 ? `<button class="btn" type="button" id="m-all">Alle kopieren</button>` : ""}<button class="btn" type="button" id="m-print">🖨 QR-Codes ausdrucken</button></span><div class="r"><button class="btn primary" type="button" data-x>Fertig</button></div></div>`, true);
     $$("[data-copy]", dlg).forEach(b => b.onclick = () => copyText(payText(c.owes[+b.dataset.copy], o.restaurant), b));
-    $$("[data-qr]", dlg).forEach(b => b.onclick = () => { const i = +b.dataset.qr, x = o.participants[i]; payQRDialog(x.code, c.owes[i], debtPurpose([{o}]), done); });
+    $$("[data-qr]", dlg).forEach(b => b.onclick = () => { const i = +b.dataset.qr, x = o.participants[i]; payQRDialog(x.code, c.owes[i], `${x.code} ${debtPurpose([{o}])}`, done); });
     $("#m-all", dlg)?.addEventListener("click", e => copyText(all, e.currentTarget));
+    $("#m-print", dlg).onclick = () => printOrderQR(o);
     $$("[data-paid]", dlg).forEach(cb => cb.onchange = () => { const x = o.participants[+cb.dataset.paid]; x.paid = cb.checked; if (cb.checked) x.paidAt = todayISO(); else delete x.paidAt; save(); cb.closest(".msg-line").classList.toggle("is-paid", cb.checked); done(); if (cb.checked && !openDebts().length) celebrate("Alle haben bezahlt!", "Keine offenen Beträge mehr", true, "coins"); });
   };
   draw();
@@ -4066,7 +4151,7 @@ VIEWS.lieferando = v => {
         ${d.items.map(x => `<label class="debt-item"><input type="checkbox" data-pay="${x.o.id}:${x.i}" aria-label="Bezahlt"><span>${esc(x.o.restaurant || "Lieferando")} <span class="muted">· ${fmtDate(x.o.date)}</span></span><span class="num">${eur(x.amount)}</span></label>`).join("")}</div>`).join("")
       : emptyAnim("thumbs", "Alle haben bezahlt.", 84, false);
     const remindText = d => d.items.length === 1 ? payText(d.items[0].amount, d.items[0].o.restaurant) : `Bitte ${eurPlain(d.sum)} überweisen (${d.items.map(x => `${x.o.restaurant || "Lieferando"} ${parseD(x.o.date).toLocaleDateString(LOCALE, {day: "2-digit", month: "2-digit"})}`).join(", ")})`;
-    $$("[data-qrd]").forEach(b => b.onclick = () => { const d = debts.find(x => x.code === b.dataset.qrd); payQRDialog(d.code, d.sum, debtPurpose(d.items), render); });
+    $$("[data-qrd]").forEach(b => b.onclick = () => { const d = debts.find(x => x.code === b.dataset.qrd); payQRDialog(d.code, d.sum, `${d.code} ${debtPurpose(d.items)}`, render); });
     $$("[data-remind]").forEach(b => b.onclick = () => copyText(remindText(debts.find(d => d.code === b.dataset.remind)), b));
     const markPaid = (o, i, val) => { const x = o.participants[i]; x.paid = val; if (val) x.paidAt = todayISO(); else delete x.paidAt; };
     $$("[data-pay]").forEach(cb => cb.onchange = () => { const [id, i] = cb.dataset.pay.split(":"); markPaid(orders.find(o => o.id === id), +i, cb.checked); save(); setTimeout(render, 250); if (cb.checked && !openDebts().length) celebrate("Alle haben bezahlt!", "Keine offenen Beträge mehr", true, "coins"); });
@@ -5300,7 +5385,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v47";
+const APP_VERSION = "tracky-v49";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));

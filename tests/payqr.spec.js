@@ -34,3 +34,55 @@ test("Bankdaten einfügen, QR-Code pro Kollege mit Betrag und Zweck", async ({pa
   await expect(page.locator(".qr-amt")).toHaveText("€ 11,00");
   expect(errors).toEqual([]);
 });
+
+test("Einrichtungs-Link hinterlegt die Bankverbindung, ungültiger wird abgelehnt", async ({page}) => {
+  const errors = await openWithDemo(page);
+  const link = b => "./#bank=" + Buffer.from(JSON.stringify(b)).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  await page.goto(link({n: "Max Müller", i: "AT61 1904 3002 3457 3202", b: "DEMOATW1XXX"}));   // wrong check digits
+  await expect(page.locator(".toast")).toContainText("ungültig");
+  expect(await page.evaluate(() => myBank())).toBe(null);
+  await page.goto(link({n: "Max Müller", i: "AT61 1904 3002 3457 3201", b: "DEMOATW1XXX"}));
+  await expect(page.locator(".toast")).toContainText("Bankverbindung hinterlegt");
+  expect(await page.evaluate(() => myBank())).toEqual({name: "Max Müller", iban: "AT611904300234573201", bic: "DEMOATW1XXX"});
+  expect(page.url()).toMatch(/#lieferando$/);                       // the details do not stay in the address
+  expect(errors).toEqual([]);
+});
+
+test("One-Pager pro Bestellung: alle offenen QR-Codes mit Kürzel und Betrag, druckfertig", async ({page}) => {
+  await page.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/qrcode-generator/, r => r.fulfill({body: QRLIB, contentType: "application/javascript"}));
+  const errors = await openWithDemo(page);
+  await page.evaluate(() => { DB.income.settings.bank = {name: "Max Mustermann", iban: "AT611904300234573201", bic: "DEMOATW1XXX"};
+    DB.income.orders.push({id: "p1", date: todayISO(), restaurant: "Testpizza", own: 12, fee: 0, serviceRate: 0, discount: .1,
+      participants: [{code: "AA", food: 14.5}, {code: "BB", food: 11}, {code: "CC", food: 9, paid: true}, {code: "DD", food: 12.2}]}); save(true);
+    window.__printed = 0; window.print = () => { window.__printed++; }; });
+  await page.goto("./#lieferando");
+  await page.click('#lf-orders [data-texts="p1"]');
+  await page.click("#m-print");
+  const sheet = page.locator("dialog .ps-sheet");
+  await expect(sheet.locator(".ps-card")).toHaveCount(4);
+  await expect(sheet.locator(".ps-card svg")).toHaveCount(3);          // CC already paid → no code
+  await expect(sheet.locator(".ps-card").nth(0)).toContainText("AA");
+  await expect(sheet.locator(".ps-card").nth(0)).toContainText("14,50 €");
+  await expect(sheet.locator(".ps-card.paid")).toContainText("bezahlt");
+  await expect(sheet).toContainText("Max Mustermann");
+  await expect(sheet).toContainText("37,70 €");                        // open total
+  await page.click("#ps-print");
+  await expect.poll(() => page.evaluate(() => window.__printed)).toBe(1);
+  await page.emulateMedia({media: "print"});
+  await expect(page.locator("#print-root .ps-card")).toHaveCount(4);
+  await expect(page.locator("#print-root")).toBeVisible();
+  await expect(page.locator("#view")).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test("Gedruckte QR-Codes haben ihre eigenen Farbverläufe (sichtbar im Druck)", async ({page}) => {
+  await page.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/qrcode-generator/, r => r.fulfill({body: QRLIB, contentType: "application/javascript"}));
+  await openWithDemo(page);
+  await page.evaluate(() => { DB.income.settings.bank = {name: "Max Mustermann", iban: "AT611904300234573201", bic: ""};
+    DB.income.orders.push({id: "p2", date: todayISO(), restaurant: "Testpizza", own: 12, fee: 0, serviceRate: 0, discount: .1, participants: [{code: "AA", food: 14.5}]}); save(true); window.print = () => {}; });
+  await page.goto("./#lieferando");
+  await page.click('#lf-orders [data-texts="p2"]'); await page.click("#m-print"); await page.click("#ps-print");
+  const ok = await page.evaluate(() => { const g = document.querySelector("#print-root svg g[fill]"), id = g.getAttribute("fill").match(/#([^)]+)/)[1], def = document.getElementById(id); return !!def && !!def.closest("#print-root"); });
+  expect(ok).toBe(true);
+  await expect(page.locator("#print-root svg text")).toHaveText("AA");
+});
