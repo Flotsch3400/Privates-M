@@ -2208,7 +2208,12 @@ function openRecap(M = recapDefault()) {
   }});
 }
 /* ---------- Lieferando story: shareable with colleagues; profit and free food only on a private slide ---------- */
-function lfStorySlides(orders, label, team) {
+const lfPeriodOrders = P => DB.income.orders.filter(o => P === "all" || (/^\d{4}$/.test(P) ? o.date.slice(0, 4) === P : monthOf(o.date) === P));
+const lfPeriodLabel = P => P === "all" ? "Gesamt" : /^\d{4}$/.test(P) ? P : monthLabel(P).split(" ")[0];
+/** Chips on the first slide: the last months with orders, every year, everything. */
+const lfPeriodChips = () => { const ms = [...new Set(DB.income.orders.map(o => monthOf(o.date)))].sort(), ys = [...new Set(ms.map(m => m.slice(0, 4)))];
+  return [...ms.slice(-4).map(m => [m, parseD(m + "-01").toLocaleDateString(LOCALE, {month: "short"})]), ...ys.map(y => [y, "Jahr " + y]), ["all", "Gesamt"]]; };
+function lfStorySlides(orders, label, team, P) {
   const st = lfStats(orders); if (!st) return null;
   const cs = orders.map(orderCalc), profit = cs.reduce((t, c) => t + c.profit, 0), free = orders.reduce((t, o) => t + freeFood(orderCalc(o)).free, 0);
   const cnt = (v, f = "eur") => `<span class="num" data-count="${v}" data-f="${f}">${f === "n" ? "0" : eur(0)}</span>`;
@@ -2216,6 +2221,7 @@ function lfStorySlides(orders, label, team) {
   S.push({bg: "lf1", lottie: "lfhero", loop: true, html: `<div class="st-top st-in" style="--d:.1s">Deine Lieferando-Story</div>
     <h1 class="st-hero st-in" style="--d:.25s">${esc(label)}<small>${st.count} Bestellung${st.count === 1 ? "" : "en"}</small></h1>
     <div class="st-anim lf" data-anim></div>
+    ${P ? `<div class="st-months st-in" style="--d:.5s">${lfPeriodChips().map(([k, l]) => `<button type="button" data-lfp="${k}" class="${k === P ? "on" : ""}">${esc(l)}</button>`).join("")}</div>` : ""}
     <p class="st-lead st-in" style="--d:.6s">Tippe dich durch – am Ende kannst du sie als Bild mit deinen Kollegen teilen.</p>`});
   S.push({bg: "lf2", html: `<div class="st-top st-in" style="--d:.1s">Zusammen bestellt</div>
     <div class="st-big st-in" style="--d:.25s">${cnt(st.sum)}</div>
@@ -2249,9 +2255,10 @@ function lfStorySlides(orders, label, team) {
     <p class="hint st-in" style="--d:1.1s;color:rgba(255,255,255,.7);margin:0">Das Bild zeigt nur Bestellungen, Restaurants und Kürzel – keinen Gewinn.</p>`});
   return {S, st};
 }
-function openLfStory(orders, label, team) {
-  const r = lfStorySlides(orders, label, team); if (!r) { toast("Noch keine Bestellungen in diesem Zeitraum."); return; }
+function openLfStory(orders, label, team, P) {
+  const r = lfStorySlides(orders, label, team, P); if (!r) { toast("Noch keine Bestellungen in diesem Zeitraum."); return; }
   return openStory(r.S, {label: "Lieferando-Story", cls: "lf", bind: (slide, api) => {
+    $$("[data-lfp]", slide).forEach(b => b.onclick = e => { e.stopPropagation(); const k = b.dataset.lfp; api.close(true); openLfStory(lfPeriodOrders(k), lfPeriodLabel(k), team, k); });
     $("[data-lfshare]", slide)?.addEventListener("click", async e => { e.stopPropagation(); api.pause(true); await shareStatsImage(r.st, label); api.pause(false); });
   }});
 }
@@ -4034,8 +4041,9 @@ VIEWS.lieferando = v => {
   $("#lf-share-top")?.addEventListener("click", () => { const now = todayISO(), M = now.slice(0, 7), sel = DB.income.orders.filter(o => lfPeriod === "all" || (lfPeriod === "year" ? o.date.slice(0, 4) === now.slice(0, 4) : monthOf(o.date) === M));
     const st = lfStats(sel.length ? sel : DB.income.orders); if (!st) { toast("Noch keine Bestellungen."); return; } shareStatsImage(st, sel.length ? (lfPeriod === "all" ? "Gesamt" : lfPeriod === "year" ? now.slice(0, 4) : monthLabel(M)) : "Gesamt"); });
   $("#lf-story").onclick = () => { const now = todayISO(), M = now.slice(0, 7), ords = DB.income.orders, sel = ords.filter(o => lfPeriod === "all" || (lfPeriod === "year" ? o.date.slice(0, 4) === now.slice(0, 4) : monthOf(o.date) === M));
-    const pick = sel.length ? [sel, lfPeriod === "all" ? "Gesamt" : lfPeriod === "year" ? now.slice(0, 4) : monthLabel(M).split(" ")[0]] : [ords, "Gesamt"];
-    openLfStory(pick[0], pick[1], team); };
+    let P = lfPeriod === "all" ? "all" : lfPeriod === "year" ? now.slice(0, 4) : M;
+    if (!lfPeriodOrders(P).length) P = lfPeriodOrders(now.slice(0, 4)).length ? now.slice(0, 4) : "all";
+    openLfStory(lfPeriodOrders(P), lfPeriodLabel(P), team, P); };
   playLottie($("#lf-anim"), "lfhero", true);
   render();
 };
@@ -5201,7 +5209,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v45";
+const APP_VERSION = "tracky-v46";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));

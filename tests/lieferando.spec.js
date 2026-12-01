@@ -171,3 +171,23 @@ test("Lieferando: Ansicht für Kollegen ohne Gewinn, Gratis-Essen und offene Zah
   await expect(page.locator("#lf-kpis")).toContainText("Gewinn");
   expect(errors).toEqual([]);
 });
+
+test("Lieferando-Story: Monat, Jahr oder Gesamt wählbar", async ({page}) => {
+  const errors = await openWithDemo(page);
+  await page.evaluate(() => { const d = todayISO(), y = d.slice(0, 4), prev = String(+y - 1);
+    const o = (id, date) => ({id, date, restaurant: "Testpizza", own: 12, fee: 2, serviceRate: .025, serviceCap: .89, discount: .1, participants: [{code: "AA", food: 14}]});
+    DB.income.orders = [o("y1", d), o("y2", y + "-01-15"), o("y3", y + "-02-15"), o("p1", prev + "-06-15")]; save(true); });
+  await page.goto("./#lieferando");
+  await page.click("#lf-story");
+  const hero = page.locator("#story .st-hero");
+  await expect(hero).toContainText("1 Bestellung");                      // this month
+  const y = await page.evaluate(() => todayISO().slice(0, 4));
+  await page.click(`#story [data-lfp="${y}"]`);
+  await expect(hero).toContainText(y);
+  await expect(hero).toContainText("3 Bestellungen");                    // the whole year
+  await expect(page.locator(`#story [data-lfp="${y}"]`)).toHaveClass(/on/);
+  await page.click('#story [data-lfp="all"]');
+  await expect(hero).toContainText("4 Bestellungen");
+  await expect(page.locator(`#story [data-lfp="${+y - 1}"]`)).toBeVisible();   // earlier years too
+  expect(errors).toEqual([]);
+});
