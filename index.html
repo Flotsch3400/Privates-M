@@ -382,6 +382,9 @@ body.t-lf .card-h h2::before{content:"";display:inline-block;width:4px;height:16
 .lf-act{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .lf-tabs button{white-space:nowrap}
 body.t-lf .lf-tabs button[aria-pressed="true"]{background:var(--brand);color:#fff}
+.qr-box{width:min(300px,78vw);aspect-ratio:1;display:grid;place-items:center;background:#fff;border-radius:16px;padding:6px;box-shadow:0 0 0 1px var(--line),0 8px 24px rgba(0,0,0,.08)}
+.qr-box svg{width:100%;height:100%;display:block}
+.qr-amt{font-size:30px;font-weight:800;letter-spacing:-.02em}
 .btn.lf-white{background:#fff;color:#C2410C;border-color:transparent;font-weight:700}
 .btn.lf-white:hover{background:#FFF1E5}
 .btn.lf-glass{background:rgba(255,255,255,.18);color:#fff;border-color:rgba(255,255,255,.35);font-weight:650}
@@ -3896,6 +3899,91 @@ function rememberSource(type, name) {
 }
 const lastEntry = (type, source) => DB.income.entries.filter(x => x.type === type && (!source || x.source.toLowerCase() === source.toLowerCase())).sort((a, b) => b.date.localeCompare(a.date))[0];
 /** Copyable Teams texts per person, with "paid" ticks. */
+/* ================= Payment QR codes (EPC / "Zahlen mit Code" / GiroCode) ================= */
+let qrLib = null;
+function loadQR() {
+  if (qrLib) return qrLib;
+  qrLib = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js";
+    s.onload = () => window.qrcode ? res(window.qrcode) : rej(); s.onerror = () => { qrLib = null; rej(); }; document.head.append(s); });
+  return qrLib;
+}
+const ibanClean = v => String(v || "").replace(/\s+/g, "").toUpperCase();
+const ibanFmt = v => ibanClean(v).replace(/(.{4})/g, "$1 ").trim();
+function ibanOk(v) {
+  const s = ibanClean(v); if (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(s)) return false;
+  const r = (s.slice(4) + s.slice(0, 4)).replace(/[A-Z]/g, c => c.charCodeAt(0) - 55); let m = 0;
+  for (const ch of r) m = (m * 10 + +ch) % 97;
+  return m === 1;
+}
+/** Reads "Name: … IBAN: … BIC: …" from pasted bank details (labels on their own line or inline). */
+function parseBank(text) {
+  const t = String(text || ""), lines = t.split(/\r?\n/).map(x => x.trim()).filter(Boolean), out = {};
+  const after = re => { const i = lines.findIndex(l => re.test(l)); if (i < 0) return ""; const inl = lines[i].replace(re, "").replace(/^[:\s]+/, "").trim(); return inl || lines[i + 1] || ""; };
+  out.name = after(/^(name|empfänger|kontoinhaber(in)?)\b:?/i);
+  const ib = t.match(/\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,4})?\b/); out.iban = ib ? ibanClean(ib[0]) : ibanClean(after(/^iban\b:?/i));
+  const bic = after(/^(bic|swift)\b:?/i) || (t.match(/\b[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?\b(?![\s\S]*IBAN)/) || [])[0] || ""; out.bic = bic.replace(/\s+/g, "").toUpperCase();
+  return out;
+}
+const myBank = () => DB.income.settings.bank || null;
+function bankDialog(done) {
+  const b = myBank() || {};
+  openDlg(`<form id="bk"><div class="dlg-h"><h2>Deine Bankverbindung</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+    <div class="dlg-b"><p class="sub" style="margin:0">Für die QR-Codes zum Überweisen. Bleibt verschlüsselt in deinen Tracky-Daten.</p>
+      <div class="field"><label for="bk-paste">Einfach einfügen</label><textarea class="input" id="bk-paste" style="min-height:90px" placeholder="Name: …&#10;IBAN: …&#10;BIC: …"></textarea><span class="hint">Tracky erkennt Name, IBAN und BIC von selbst.</span></div>
+      <div class="field"><label for="bk-n">Name (Empfänger)</label><input class="input" id="bk-n" value="${esc(b.name || "")}" autocomplete="name"></div>
+      <div class="row2"><div class="field"><label for="bk-i">IBAN</label><input class="input mono" id="bk-i" value="${esc(ibanFmt(b.iban || ""))}" autocomplete="off" spellcheck="false"></div>
+        <div class="field"><label for="bk-b">BIC (optional)</label><input class="input mono" id="bk-b" value="${esc(b.bic || "")}" autocomplete="off" spellcheck="false"></div></div>
+      <div class="hint" id="bk-msg" aria-live="polite"></div></div>
+    <div class="dlg-f"><div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
+  const chk = () => { const v = $("#bk-i", dlg).value; $("#bk-msg", dlg).innerHTML = !v.trim() ? "" : ibanOk(v) ? '<span class="pos">IBAN geprüft ✓</span>' : '<span class="neg">Die IBAN stimmt nicht – bitte prüfen.</span>'; };
+  $("#bk-paste", dlg).oninput = e => { const x = parseBank(e.target.value); if (x.name) $("#bk-n", dlg).value = x.name; if (x.iban) $("#bk-i", dlg).value = ibanFmt(x.iban); if (x.bic) $("#bk-b", dlg).value = x.bic; chk(); };
+  $("#bk-i", dlg).oninput = chk; chk();
+  $("#bk", dlg).onsubmit = e => {
+    e.preventDefault();
+    const name = $("#bk-n", dlg).value.trim(), iban = ibanClean($("#bk-i", dlg).value), bic = $("#bk-b", dlg).value.replace(/\s+/g, "").toUpperCase();
+    if (!name || !ibanOk(iban)) { $("#bk-msg", dlg).innerHTML = '<span class="neg">Bitte Name und eine gültige IBAN angeben.</span>'; return; }
+    DB.income.settings.bank = {name, iban, bic}; save(true); dlg.close(); toast("Bankverbindung gespeichert"); done?.();
+  };
+}
+/** EPC069-12 payload, version 002 (BIC optional in the EEA). */
+const epcPayload = (b, amount, text) => ["BCD", "002", "1", "SCT", b.bic || "", b.name.slice(0, 70), ibanClean(b.iban), "EUR" + (Math.round(amount * 100) / 100).toFixed(2), "", "", String(text || "").slice(0, 140)].join("\n");
+async function qrMatrix(payload) {
+  const q = await loadQR(); q.stringToBytes = q.stringToBytesFuncs["UTF-8"];
+  const qr = q(0, "M"); qr.addData(payload, "Byte"); qr.make();
+  const n = qr.getModuleCount(); return {n, dark: (r, c) => qr.isDark(r, c)};
+}
+const qrSVG = M => { let d = ""; for (let r = 0; r < M.n; r++) for (let c = 0; c < M.n; c++) if (M.dark(r, c)) d += `M${c + 4} ${r + 4}h1v1h-1z`;
+  return `<svg viewBox="0 0 ${M.n + 8} ${M.n + 8}" shape-rendering="crispEdges" role="img" aria-label="QR-Code zum Überweisen"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#111"/></svg>`; };
+/** One person: amount, purpose → big QR code to scan with the banking app, shareable as a picture. */
+async function payQRDialog(code, amount, purpose, done) {
+  const b = myBank(); if (!b) { bankDialog(() => payQRDialog(code, amount, purpose, done)); return; }
+  openDlg(`<div class="dlg-h"><h2 class="inl"><span class="code">${esc(code)}</span> Überweisen per QR-Code</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+    <div class="dlg-b" style="justify-items:center;text-align:center">
+      <div class="qr-box" id="qr-box"><span class="muted">QR-Code wird erstellt …</span></div>
+      <div><div class="qr-amt num">${eur(amount)}</div><div class="muted" style="font-size:13px">an ${esc(b.name)} · ${esc(ibanFmt(b.iban))}</div><div style="font-size:13px;margin-top:4px">${esc(purpose)}</div></div>
+      <p class="hint" style="margin:0">Mit der Banking-App scannen („Zahlen mit Code“ / QR-Überweisung) – Empfänger, Betrag und Zweck sind schon ausgefüllt.</p></div>
+    <div class="dlg-f"><button class="btn ghost" type="button" id="qr-bank">Bankverbindung</button><div class="r"><button class="btn" type="button" id="qr-share">${I.download} Als Bild teilen</button><button class="btn primary" type="button" data-x>Fertig</button></div></div>`);
+  $("#qr-bank", dlg).onclick = () => bankDialog(() => payQRDialog(code, amount, purpose, done));
+  let M;
+  try { M = await qrMatrix(epcPayload(b, amount, purpose)); } catch { $("#qr-box", dlg).innerHTML = '<span class="neg">QR-Code gerade nicht verfügbar – keine Internetverbindung?</span>'; return; }
+  const box = $("#qr-box", dlg); if (!box) return;
+  box.innerHTML = qrSVG(M);
+  $("#qr-share", dlg).onclick = async () => {
+    const S = 12, q = (M.n + 8) * S, W = q + 120, H = q + 330, cv = Object.assign(document.createElement("canvas"), {width: W, height: H}), g = cv.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.fillStyle = "#FF8000"; g.fillRect(0, 0, W, 16);
+    g.fillStyle = "#111"; for (let r = 0; r < M.n; r++) for (let c = 0; c < M.n; c++) if (M.dark(r, c)) g.fillRect(60 + (c + 4) * S, 60 + (r + 4) * S, S, S);
+    const F = (w, sz) => `${w} ${sz}px Inter, system-ui, -apple-system, sans-serif`, mid = t => (W - g.measureText(t).width) / 2;
+    g.font = F(800, 64); const at = eurPlain(amount); g.fillText(at, mid(at), q + 140);
+    g.font = F(600, 30); g.fillStyle = "#374151"; const l2 = `${code} → ${b.name}`.slice(0, 60); g.fillText(l2, mid(l2), q + 195);
+    g.font = F(500, 26); g.fillStyle = "#6B7280"; const l3 = purpose.slice(0, 60); g.fillText(l3, mid(l3), q + 240);
+    const l4 = "Mit der Banking-App scannen"; g.fillText(l4, mid(l4), q + 290);
+    const blob = await new Promise(r => cv.toBlob(r, "image/png")), file = new File([blob], `ueberweisung-${code}.png`, {type: "image/png"});
+    try { if (navigator.canShare?.({files: [file]})) { await navigator.share({files: [file], title: `Überweisung ${code}`}); return; } } catch (e) { if (e?.name === "AbortError") return; }
+    const url = URL.createObjectURL(blob), a = Object.assign(document.createElement("a"), {href: url, download: file.name}); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast("Bild gespeichert – jetzt in Teams einfügen");
+  };
+}
+const debtPurpose = items => ("Lieferando " + items.map(x => `${x.o.restaurant || ""} ${parseD(x.o.date).toLocaleDateString(LOCALE, {day: "2-digit", month: "2-digit"})}`.trim()).join(", ")).slice(0, 140);
 function messagesDialog(o, done) {
   const c = orderCalc(o);
   const draw = () => {
@@ -3906,10 +3994,11 @@ function messagesDialog(o, done) {
         <div style="display:grid;gap:8px">${ps.map((x, i) => `<div class="msg-line ${x.paid ? "is-paid" : ""}">
           <label class="check" title="Bezahlt"><input type="checkbox" data-paid="${i}" ${x.paid ? "checked" : ""}> <span class="code">${esc(x.code)}</span></label>
           <span class="mono msg-text">${esc(payText(c.owes[i], o.restaurant))}</span>
-          <button class="btn sm" type="button" data-copy="${i}">Kopieren</button></div>`).join("")}</div>
+          <span class="inl" style="gap:6px"><button class="btn sm" type="button" data-copy="${i}">Kopieren</button><button class="btn sm" type="button" data-qr="${i}" aria-label="QR-Code für ${esc(x.code)}">QR</button></span></div>`).join("")}</div>
         ${ps.length > 1 ? `<div class="field"><span class="lbl">Alle in einer Nachricht</span><textarea class="input" readonly style="min-height:${40 + ps.length * 20}px">${esc(all)}</textarea></div>` : ""}</div>
       <div class="dlg-f">${ps.length > 1 ? `<button class="btn" type="button" id="m-all">Alle kopieren</button>` : "<span></span>"}<div class="r"><button class="btn primary" type="button" data-x>Fertig</button></div></div>`, true);
     $$("[data-copy]", dlg).forEach(b => b.onclick = () => copyText(payText(c.owes[+b.dataset.copy], o.restaurant), b));
+    $$("[data-qr]", dlg).forEach(b => b.onclick = () => { const i = +b.dataset.qr, x = o.participants[i]; payQRDialog(x.code, c.owes[i], debtPurpose([{o}]), done); });
     $("#m-all", dlg)?.addEventListener("click", e => copyText(all, e.currentTarget));
     $$("[data-paid]", dlg).forEach(cb => cb.onchange = () => { const x = o.participants[+cb.dataset.paid]; x.paid = cb.checked; if (cb.checked) x.paidAt = todayISO(); else delete x.paidAt; save(); cb.closest(".msg-line").classList.toggle("is-paid", cb.checked); done(); if (cb.checked && !openDebts().length) celebrate("Alle haben bezahlt!", "Keine offenen Beträge mehr", true, "coins"); });
   };
@@ -3946,7 +4035,7 @@ VIEWS.lieferando = v => {
       <div class="lf-hero-a" aria-hidden="true"><div id="lf-anim"></div></div></section>
     <section class="kpis" id="lf-kpis"></section>
     ${team ? "" : `<section class="grid-2e">
-      <div class="card"><div class="card-h"><h2>Offene Zahlungen</h2><span class="muted" style="font-size:12.5px" id="lf-open-sum"></span></div><div class="card-b" id="lf-open"></div></div>`}
+      <div class="card"><div class="card-h"><h2>Offene Zahlungen</h2><span class="inl" style="gap:8px"><span class="muted" style="font-size:12.5px" id="lf-open-sum"></span><button class="btn ghost sm" type="button" id="lf-bank" title="Bankverbindung für QR-Codes">${I.landmark} Bank</button></span></div><div class="card-b" id="lf-open"></div></div>`}
       <div class="card"><div class="card-h"><h2>Letzte Bestellungen</h2>${team ? "" : `<button class="btn ghost sm" type="button" id="lf-rest">Restaurants & Logos</button>`}</div><div class="card-b" id="lf-orders" style="padding-top:8px"></div></div>
     ${team ? "" : `</section>`}
     ${team ? "" : `<section class="card" id="lf-free-card"><div class="card-h"><h2>Gratis gegessen</h2><span class="muted" style="font-size:12.5px">nur für dich sichtbar</span></div><div class="card-b" id="lf-free"></div></section>`}
@@ -3973,10 +4062,11 @@ VIEWS.lieferando = v => {
     if (!team) {
     $("#lf-open-sum").textContent = openSum ? eur(openSum) : "";
     $("#lf-open").innerHTML = debts.length ? debts.map(d => `<div class="debt"><div class="split"><span class="inl"><span class="code">${esc(d.code)}</span><b class="num">${eur(d.sum)}</b></span>
-        <span class="actions"><button class="btn sm" type="button" data-remind="${esc(d.code)}">Text kopieren</button><button class="btn sm" type="button" data-allpaid="${esc(d.code)}">${d.items.length > 1 ? "Alles bezahlt" : "Bezahlt"}</button></span></div>
+        <span class="actions"><button class="btn sm" type="button" data-qrd="${esc(d.code)}">QR-Code</button><button class="btn sm" type="button" data-remind="${esc(d.code)}">Text kopieren</button><button class="btn sm" type="button" data-allpaid="${esc(d.code)}">${d.items.length > 1 ? "Alles bezahlt" : "Bezahlt"}</button></span></div>
         ${d.items.map(x => `<label class="debt-item"><input type="checkbox" data-pay="${x.o.id}:${x.i}" aria-label="Bezahlt"><span>${esc(x.o.restaurant || "Lieferando")} <span class="muted">· ${fmtDate(x.o.date)}</span></span><span class="num">${eur(x.amount)}</span></label>`).join("")}</div>`).join("")
       : emptyAnim("thumbs", "Alle haben bezahlt.", 84, false);
     const remindText = d => d.items.length === 1 ? payText(d.items[0].amount, d.items[0].o.restaurant) : `Bitte ${eurPlain(d.sum)} überweisen (${d.items.map(x => `${x.o.restaurant || "Lieferando"} ${parseD(x.o.date).toLocaleDateString(LOCALE, {day: "2-digit", month: "2-digit"})}`).join(", ")})`;
+    $$("[data-qrd]").forEach(b => b.onclick = () => { const d = debts.find(x => x.code === b.dataset.qrd); payQRDialog(d.code, d.sum, debtPurpose(d.items), render); });
     $$("[data-remind]").forEach(b => b.onclick = () => copyText(remindText(debts.find(d => d.code === b.dataset.remind)), b));
     const markPaid = (o, i, val) => { const x = o.participants[i]; x.paid = val; if (val) x.paidAt = todayISO(); else delete x.paidAt; };
     $$("[data-pay]").forEach(cb => cb.onchange = () => { const [id, i] = cb.dataset.pay.split(":"); markPaid(orders.find(o => o.id === id), +i, cb.checked); save(); setTimeout(render, 250); if (cb.checked && !openDebts().length) celebrate("Alle haben bezahlt!", "Keine offenen Beträge mehr", true, "coins"); });
@@ -4036,6 +4126,7 @@ VIEWS.lieferando = v => {
   };
   $$("#lf-period button").forEach(b => b.onclick = () => { lfPeriod = b.dataset.v; render(); });
   $("#lf-new")?.addEventListener("click", () => orderDialog(null, render));
+  $("#lf-bank")?.addEventListener("click", () => bankDialog(render));
   $$("#lf-tab button").forEach(b => b.onclick = () => { store.set("lf-tab", b.dataset.v); go(true); window.scrollTo({top: 0}); });
   $("#fab").hidden = team;
   $("#lf-share-top")?.addEventListener("click", () => { const now = todayISO(), M = now.slice(0, 7), sel = DB.income.orders.filter(o => lfPeriod === "all" || (lfPeriod === "year" ? o.date.slice(0, 4) === now.slice(0, 4) : monthOf(o.date) === M));
@@ -5209,7 +5300,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v46";
+const APP_VERSION = "tracky-v47";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
