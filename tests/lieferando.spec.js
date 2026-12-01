@@ -141,3 +141,33 @@ test("Lieferando: orange Akzente, Kopfbereich mit Animation und Story zum Durcht
   expect(await page.evaluate(() => getComputedStyle(document.body).getPropertyValue("--brand").trim().toUpperCase())).toBe("#10B981");
   expect(errors).toEqual([]);
 });
+
+test("Lieferando: Ansicht für Kollegen ohne Gewinn, Gratis-Essen und offene Zahlungen", async ({page}) => {
+  const errors = await openWithDemo(page);
+  await page.evaluate(() => { const d = todayISO(); DB.income.orders.push(
+    {id: "k1", date: d, restaurant: "Testpizza", own: 12, fee: 2, serviceRate: .025, serviceCap: .89, discount: .1, participants: [{code: "AA", food: 14, paid: true}, {code: "BB", food: 11}]}); save(true); });
+  await page.goto("./#lieferando");
+  await expect(page.locator("#lf-kpis")).toContainText("Gewinn");
+  await page.click('#lf-tab [data-v="team"]');
+  const view = page.locator("#view");
+  await expect(page.locator("#lf-h-n")).toHaveText("1 Bestellung");
+  await expect(page.locator("#lf-h-sub")).toContainText("zusammen bestellt");
+  const text = await view.innerText();
+  for (const w of ["Gewinn", "gratis", "Gratis", "Offene Zahlungen", "Noch offen", "Rabatt", "Texte"]) expect(text, w).not.toContain(w);
+  await expect(page.locator("#lf-orders .code.paid")).toHaveCount(0);       // who paid stays private
+  await expect(page.locator("#fab")).toBeHidden();
+  // orders cannot be opened (the dialog shows the discount)
+  await page.click('#lf-orders [data-o="k1"]');
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  // the story has no private slide
+  await page.click("#lf-story");
+  expect(await page.evaluate(() => [...document.querySelectorAll("#story .st-prog span")].length)).toBe(await page.evaluate(() => lfStorySlides(DB.income.orders, "x", true).S.length));
+  expect(await page.evaluate(() => lfStorySlides(DB.income.orders, "x", true).S.some(s => s.bg === "lfp"))).toBe(false);
+  await page.keyboard.press("Escape");
+  // remembered; back to my view
+  await page.reload();
+  await expect(page.locator('#lf-tab [data-v="team"]')).toHaveAttribute("aria-pressed", "true");
+  await page.click('#lf-tab [data-v="me"]');
+  await expect(page.locator("#lf-kpis")).toContainText("Gewinn");
+  expect(errors).toEqual([]);
+});
