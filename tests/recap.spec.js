@@ -76,3 +76,23 @@ test("Nach dem Speichern einer Bewertung: Rückblick direkt ansehen", async ({pa
   await expect(page.locator("#story .st-hero")).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("Rückblick 2026-Extras: Kassenbon, Geld-Typ, Sammelkarte, Zeitmaschine, Zwilling, Anlage-Alter zum Raten, Buchtitel", async ({page}) => {
+  const errors = await openWithDemo(page);
+  const kinds = await page.evaluate(() => ({m: recapSlides(recapData(recapMonths().at(-1))).map(s => s.bg), y: recapSlides(recapData(recapYears().at(-1))).map(s => s.bg)}));
+  expect(kinds.m).toEqual(expect.arrayContaining(["receipt", "type", "card", "time", "twin"]));
+  expect(kinds.y).toEqual(expect.arrayContaining(["receipt", "type", "card", "time", "age", "book"]));
+  // the receipt adds up: start + income + rest = end
+  const ok = await page.evaluate(() => { const R = recapData(recapMonths().at(-1)); return Math.abs(R.t0 + R.incSum + (R.d - R.incSum) - R.t1) < .01; });
+  expect(ok).toBe(true);
+  // guess game on the year recap
+  await page.evaluate(() => openRecap(recapYears().at(-1)));
+  const idx = kinds.y.indexOf("age");
+  for (let i = 0; i < idx; i++) await page.keyboard.press("ArrowRight");
+  await page.click('#story [data-guess="vorsichtiger"]');
+  await expect(page.locator("#story .ag-a")).toBeVisible();
+  await expect(page.locator("#story [data-age-txt]")).toContainText("Jahre alt");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#story .bk-c b")).not.toBeEmpty();
+  expect(errors).toEqual([]);
+});
