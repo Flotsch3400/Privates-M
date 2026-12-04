@@ -80,3 +80,25 @@ test("Gutscheine sind in der Kollegen-Ansicht nicht zu sehen", async ({page}) =>
   await page.goto("./#lieferando");
   await expect(page.locator("#lf-vouchers-card")).toHaveCount(0);
 });
+
+test("Gutscheincode mit einem Klick kopieren; Gutscheine nach Restguthaben absteigend", async ({page, context}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const errors = await openWithDemo(page);
+  await page.evaluate(() => { DB.income.settings.serviceRate = 0; DB.income.vouchers = [{id: "a", label: "KLEIN-14", start: 14, discount: .1}, {id: "b", label: "GROSS-50", start: 50, discount: .1}, {id: "c", label: "", start: 25, discount: .1}]; save(true); });
+  await page.goto("./#lieferando");
+  const chips = page.locator("#lf-vouchers .v-chip[data-v]");
+  expect(await chips.evaluateAll(cs => cs.map(c => c.dataset.v))).toEqual(["b", "c", "a"]);   // 50 → 25 → 14
+  await expect(chips.nth(1).locator("[data-vcopy]")).toHaveCount(0);                            // no code → nothing to copy
+  // copy on the card – does not open the voucher
+  await chips.nth(0).locator("[data-vcopy]").click();
+  await expect(page.locator(".toast")).toContainText("GROSS-50 kopiert");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("GROSS-50");
+  // copy right in the order dialog, next to the recommendation
+  await page.click("#lf-new");
+  await page.fill("#o-e", "7"); await page.locator('.p-row [data-f="code"]').first().fill("AA"); await page.locator('.p-row [data-f="food"]').first().fill("8");
+  await page.click("#o-vp [data-vcopy]");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("KLEIN-14");
+  await expect(page.locator("dialog[open] #of")).toBeVisible();                                 // order stays open
+  expect(errors).toEqual([]);
+});

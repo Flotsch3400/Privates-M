@@ -412,6 +412,19 @@ body.t-lf .lf-tabs button[aria-pressed="true"]{background:var(--brand);color:#ff
   #print-root .ps-code{font-size:18px;margin-top:2px}#print-root .ps-amt{font-size:15px}
   #print-root .ps-hint{margin:6px 0 8px}
 }
+.v-copy{all:unset;box-sizing:border-box;cursor:pointer;display:inline-grid;place-items:center;width:30px;height:30px;border-radius:9px;background:rgba(255,255,255,.22);color:inherit;flex:none;transition:background .12s,transform .12s}
+.v-copy .ic{width:15px;height:15px}
+.v-chip .v-copy{position:absolute;top:50%;right:22px;transform:translateY(-50%);z-index:1}
+.v-chip:has(.v-copy){padding-right:62px}
+.v-chip .v-copy:active{transform:translateY(-50%) scale(.92)}
+.v-copy:hover{background:rgba(255,255,255,.35)}.v-copy:active{transform:scale(.92)}
+.v-copy.ok{background:#fff;color:#047857}
+.v-copy:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.v-copy.big{width:auto;height:28px;padding:0 10px;display:inline-flex;gap:6px;font-size:12.5px;font-weight:650;background:#FF8000;color:#fff;vertical-align:middle;margin-left:4px}
+.v-copy.big.ok{background:#047857;color:#fff}
+.dlg-b .v-copy:not(.big),.v-try .v-copy{background:var(--surface-2);color:var(--ink-2);border:1px solid var(--line-2);width:34px;height:34px}
+.v-try .v-copy{width:26px;height:26px;vertical-align:middle}
+.v-chip .v-meta.mono{font-family:var(--f-mono);letter-spacing:.02em}
 .v-sum{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px}
 .v-sum>div:first-child{display:grid;gap:2px}.v-sum b{font-size:24px;font-weight:800;letter-spacing:-.02em}
 .v-try{display:grid;gap:4px;max-width:340px}.v-try b{font-size:inherit;font-weight:700;letter-spacing:0;color:var(--ink)}.v-try label{font-size:12.5px;font-weight:550;color:var(--ink-2)}
@@ -3835,9 +3848,10 @@ function orderDialog(o, done) {
     const opt = x => `<button type="button" class="v-opt ${x.v.id === selV ? "on" : ""}" data-vsel="${x.v.id}"><b class="num">${eur(x.bal)}</b><small>${esc(x.v.label || "Gutschein")}${x === R[0] ? " · Empfehlung" : ""}</small></button>`;
     el.innerHTML = !(B > 0) ? `<div class="v-head">💳 Gutschein</div><p class="hint" style="margin:0">Trag die Beträge ein – dann schlägt Tracky den passendsten Gutschein vor.</p>`
       : !R.length && !sel ? `<div class="v-head">💳 Gutschein</div><p class="hint" style="margin:0">Kein Gutschein mit Guthaben mehr – neue legst du auf der Lieferando-Seite unter „Gutscheine“ an.</p>`
-      : `<div class="v-head">💳 ${cur ? `<b>${esc(vName(cur.v))}</b> <span class="muted">(noch ${eur(cur.bal)})</span>` : sel ? `<b>${esc(vName(sel))}</b> <span class="neg">kein Guthaben mehr</span>` : "Kein Gutschein aus der Liste"}</div>
+      : `<div class="v-head">💳 ${cur ? `<b>${esc(vName(cur.v))}</b> <span class="muted">(noch ${eur(cur.bal)})</span> ${vCopyBtn(cur.v, true)}` : sel ? `<b>${esc(vName(sel))}</b> <span class="neg">kein Guthaben mehr</span>` : "Kein Gutschein aus der Liste"}</div>
         ${cur ? `<p class="v-why">${cur === R[0] ? "Empfehlung: " : ""}${voucherWhy(cur, R)}${cur.remaining > .004 ? "" : ""}</p>` : ""}
         <div class="v-opts">${R.slice(0, 5).map(opt).join("")}<button type="button" class="v-opt ${selV ? "" : "on"}" data-vsel=""><b>—</b><small>ohne</small></button></div>`;
+    bindVCopy(el);
     $$("[data-vsel]", el).forEach(b => b.onclick = () => { selV = b.dataset.vsel || null; autoV = false; manualV = false; if (!selV) { $("#o-v", dlg).value = ""; } calc(); });
   };
   const calc = () => {
@@ -4166,6 +4180,13 @@ const vouchers = () => DB.income.vouchers || (DB.income.vouchers = []);
 const vUsed = (v, exceptOrder) => DB.income.orders.filter(o => o.voucherId === v.id && o.id !== exceptOrder).reduce((t, o) => t + (orderCalc(o).V || 0), 0);
 const vBal = (v, exceptOrder) => Math.max(0, round2(v.start - vUsed(v, exceptOrder)));
 const vName = v => v.label || `Gutschein ${eurPlain(v.start)}`;
+/** Small button that copies the voucher code with one tap (nothing to copy → no button). */
+const vCopyBtn = (v, big) => v.label ? `<button type="button" class="v-copy ${big ? "big" : ""}" data-vcopy="${esc(v.id)}" title="Code kopieren" aria-label="Code ${esc(v.label)} kopieren">${I.copy || "⧉"}${big ? " Code kopieren" : ""}</button>` : "";
+function bindVCopy(root) {
+  $$("[data-vcopy]", root).forEach(b => b.onclick = e => { e.stopPropagation(); e.preventDefault(); const v = vouchers().find(x => x.id === b.dataset.vcopy); if (!v) return;
+    copyText(v.label, null).then(() => { b.classList.add("ok"); setTimeout(() => b.classList.remove("ok"), 1400); toast(`Code ${v.label} kopiert – bei Lieferando einfügen`); }); });
+  $$("[data-vcopy]", root).forEach(b => b.addEventListener("keydown", e => e.stopPropagation()));
+}
 /** Ranks the vouchers for an order total: exact fit first; rather a smaller one that covers nearly everything than cutting into a big one; avoid crumbs. */
 function rankVouchers(total, exceptOrder) {
   const B = round2(total || 0); if (!(B > 0)) return [];
@@ -4196,10 +4217,10 @@ function voucherAddDialog(done) {
   openDlg(`<form id="vf"><div class="dlg-h"><h2 class="inl">${typeIc("lieferando")}Gutscheine hinzufügen</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
     <div class="dlg-b">
       <div class="row2"><div class="field"><label for="v-a">Restguthaben</label><input class="input n" id="v-a" inputmode="decimal" placeholder="0,00" required></div>
-        <div class="field"><label for="v-l">Gutschein (optional)</label><input class="input" id="v-l" placeholder="z. B. Code oder „Geburtstag“" autocomplete="off"></div></div>
+        <div class="field"><label for="v-l">Gutscheincode</label><input class="input mono" id="v-l" placeholder="z. B. ABCD-1234" autocomplete="off" spellcheck="false" autocapitalize="characters"></div></div>
       <div class="field"><label for="v-p">Gekauft mit Rabatt (%)</label><input class="input n" id="v-p" inputmode="decimal" value="${pct(d0)}" style="max-width:140px"><span class="hint">Mit wie viel Rabatt du den Gutschein gekauft hast – für den Gewinn.</span></div>
       <details class="v-more"><summary>Mehrere auf einmal einfügen</summary>
-        <div class="field" style="margin-top:8px"><textarea class="input" id="v-bulk" style="min-height:110px" placeholder="13,20&#10;Geburtstag 25&#10;50 20%"></textarea><span class="hint">Eine Zeile pro Gutschein: Restguthaben, davor optional ein Name, dahinter optional der Rabatt in %.</span></div>
+        <div class="field" style="margin-top:8px"><textarea class="input" id="v-bulk" style="min-height:110px" placeholder="ABCD-1234 13,20&#10;EFGH-5678 25&#10;JKLM-9012 50 20%"></textarea><span class="hint">Eine Zeile pro Gutschein: Code und Restguthaben, dahinter optional der Rabatt in %.</span></div>
         <div class="hint" id="v-prev"></div></details>
       <div class="hint" id="v-msg" aria-live="polite"></div></div>
     <div class="dlg-f"><button class="btn" type="button" id="v-next">Speichern & weiterer</button><div class="r"><button class="btn" type="button" data-x>Fertig</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
@@ -4224,12 +4245,13 @@ function voucherEditDialog(v, done) {
   openDlg(`<form id="ve"><div class="dlg-h"><h2>${esc(vName(v))}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
     <div class="dlg-b">
       <div class="v-big"><span class="muted">Restguthaben</span><b class="num">${eur(bal)}</b><span class="muted">von ${eur(v.start)} beim Anlegen</span></div>
-      <div class="row2"><div class="field"><label for="ve-l">Name</label><input class="input" id="ve-l" value="${esc(v.label || "")}" placeholder="optional"></div>
+      <div class="row2"><div class="field"><label for="ve-l">Gutscheincode</label><div class="inl" style="gap:6px"><input class="input mono" id="ve-l" value="${esc(v.label || "")}" placeholder="optional" spellcheck="false" style="flex:1">${vCopyBtn(v)}</div></div>
         <div class="field"><label for="ve-p">Gekauft mit Rabatt (%)</label><input class="input n" id="ve-p" inputmode="decimal" value="${((v.discount || 0) * 100).toLocaleString("de-DE", {maximumFractionDigits: 2})}"></div></div>
       <div class="field"><label for="ve-b">Restguthaben korrigieren</label><input class="input n" id="ve-b" inputmode="decimal" value="${fmtN.format(bal)}"><span class="hint">Falls es nicht mit Lieferando übereinstimmt.</span></div>
       ${uses.length ? `<div><div class="eyebrow" style="margin-bottom:6px">Eingelöst bei</div>${uses.map(o => `<div class="plat-row" style="cursor:default"><span class="nm with-logo">${restLogo(o.restaurant || "Lieferando")}<span><b>${esc(o.restaurant || "Lieferando")}</b><small>${fmtDate(o.date)}</small></span></span><span class="num neg">−${eur(orderCalc(o).V)}</span></div>`).join("")}</div>` : '<p class="hint" style="margin:0">Noch nicht eingelöst.</p>'}
     </div>
     <div class="dlg-f"><button class="btn danger" type="button" data-del>Entfernen</button><div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
+  bindVCopy(dlg);
   $("#ve", dlg).onsubmit = e => {
     e.preventDefault();
     v.label = $("#ve-l", dlg).value.trim();
@@ -4240,19 +4262,20 @@ function voucherEditDialog(v, done) {
   $("[data-del]", dlg).onclick = () => { dlg.close(); removeWithUndo(vouchers(), v, `${vName(v)} entfernt`, done); done?.(); };
 }
 function drawVouchers(root, done) {
-  const L = vouchers().map(v => ({v, bal: vBal(v)})), open = L.filter(x => x.bal >= .01).sort((a, b) => a.bal - b.bal), empty = L.filter(x => x.bal < .01);
+  const L = vouchers().map(v => ({v, bal: vBal(v)})), open = L.filter(x => x.bal >= .01).sort((a, b) => b.bal - a.bal), empty = L.filter(x => x.bal < .01);
   const sum = open.reduce((t, x) => t + x.bal, 0), paid = open.reduce((t, x) => t + x.bal * (1 - (x.v.discount || 0)), 0);
   root.innerHTML = !L.length ? `<div class="v-empty"><p class="sub" style="margin:0">Leg deine Lieferando-Gutscheine an – Tracky schlägt dann bei jeder Bestellung den passendsten vor und bucht ihn ab.</p><button class="btn primary" type="button" data-vadd>${I.plus} Gutscheine hinzufügen</button></div>` : `
     <div class="v-sum"><div><span class="eyebrow">Guthaben gesamt</span><b class="num">${eur(sum)}</b><small class="muted">${open.length} Gutschein${open.length === 1 ? "" : "e"} · gekauft für ${eur(paid)}</small></div>
       <div class="v-try"><label for="v-try">Welcher passt für …</label><div class="inl" style="gap:6px"><input class="input n" id="v-try" inputmode="decimal" placeholder="Betrag €" style="width:110px"></div><div class="hint" id="v-tryres"></div></div></div>
-    <div class="v-list">${open.map(x => `<button type="button" class="v-chip" data-v="${x.v.id}" aria-label="${esc(vName(x.v))}: noch ${eur(x.bal)}"><span class="v-amt num">${eur(x.bal)}</span><span class="v-meta">${esc(x.v.label || "Gutschein")} · ${Math.round((x.v.discount || 0) * 100)} %</span><span class="v-bar"><i style="width:${Math.min(100, x.bal / (x.v.start || x.bal) * 100)}%"></i></span></button>`).join("")}
+    <div class="v-list">${open.map(x => `<div class="v-chip" role="button" tabindex="0" data-v="${x.v.id}" aria-label="${esc(vName(x.v))}: noch ${eur(x.bal)} – öffnen">${vCopyBtn(x.v)}<span class="v-amt num">${eur(x.bal)}</span><span class="v-meta ${x.v.label ? "mono" : ""}">${esc(x.v.label || "ohne Code")} · ${Math.round((x.v.discount || 0) * 100)} %</span><span class="v-bar"><i style="width:${Math.min(100, x.bal / (x.v.start || x.bal) * 100)}%"></i></span></div>`).join("")}
       <button type="button" class="v-chip v-add" data-vadd>${I.plus}<span>Hinzufügen</span></button></div>
     ${empty.length ? `<details class="v-more"><summary>Aufgebraucht (${empty.length})</summary><div class="v-list" style="margin-top:8px">${empty.map(x => `<button type="button" class="v-chip done" data-v="${x.v.id}"><span class="v-amt num">${eur(x.v.start)}</span><span class="v-meta">${esc(x.v.label || "Gutschein")} · aufgebraucht</span></button>`).join("")}</div></details>` : ""}`;
   $$("[data-vadd]", root).forEach(b => b.onclick = () => voucherAddDialog(done));
-  $$("[data-v]", root).forEach(b => b.onclick = () => voucherEditDialog(vouchers().find(v => v.id === b.dataset.v), done));
+  $$("[data-v]", root).forEach(b => { b.onclick = () => voucherEditDialog(vouchers().find(v => v.id === b.dataset.v), done); b.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); b.click(); } }; });
+  bindVCopy(root);
   const tr = $("#v-try", root);
   tr?.addEventListener("input", () => { const B = parseNum(tr.value), R = okNum(B) ? rankVouchers(B) : [], best = R[0];
-    $("#v-tryres", root).innerHTML = best ? `<b>${esc(vName(best.v))}</b> (noch ${eur(best.bal)}) – ${voucherWhy(best, R)}` : tr.value.trim() ? "Kein Gutschein mit Guthaben." : ""; });
+    $("#v-tryres", root).innerHTML = best ? `<b>${esc(vName(best.v))}</b> ${vCopyBtn(best.v)} (noch ${eur(best.bal)}) – ${voucherWhy(best, R)}` : tr.value.trim() ? "Kein Gutschein mit Guthaben." : ""; bindVCopy($("#v-tryres", root)); });
 }
 /* ================= View: Lieferando ================= */
 const WEEKDAYS = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -5553,7 +5576,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v51";
+const APP_VERSION = "tracky-v52";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));

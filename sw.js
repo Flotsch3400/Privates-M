@@ -3,7 +3,7 @@
    A new version arrives as a new sw.js: it downloads the new page in the background, checks that it really is
    the new version, and takes over; the page notices (version.json / controllerchange) and reloads from the cache.
    Fonts are cached too; all other sites (prices, logos) are not touched. */
-const CACHE = "tracky-v51";
+const CACHE = "tracky-v52";
 const SHELL = ["manifest.webmanifest", "branding/favicon.svg", "branding/icon-192.png", "branding/icon-512.png", "branding/apple-touch-icon.png"];
 const FONTS = "tracky-fonts-1";
 
