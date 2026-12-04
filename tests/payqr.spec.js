@@ -86,3 +86,27 @@ test("Gedruckte QR-Codes haben ihre eigenen Farbverläufe (sichtbar im Druck)", 
   expect(ok).toBe(true);
   await expect(page.locator("#print-root svg text")).toHaveText("AA");
 });
+
+test("Pro Person mit einem Klick: Text + QR-Bild in die Zwischenablage", async ({page, context, browserName}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/qrcode-generator/, r => r.fulfill({body: QRLIB, contentType: "application/javascript"}));
+  const errors = await openWithDemo(page);
+  await page.evaluate(() => { DB.income.settings.bank = {name: "Max Mustermann", iban: "AT611904300234573201", bic: "DEMOATW1XXX"};
+    DB.income.orders.push({id: "c1", date: todayISO(), restaurant: "Testpizza", own: 12, fee: 0, serviceRate: 0, discount: .1, participants: [{code: "AA", food: 14.5}, {code: "BB", food: 11}]}); save(true); });
+  await page.goto("./#lieferando");
+  // per colleague (everything they owe)
+  await page.click('[data-copyqrd="AA"]');
+  await expect(page.locator(".toast")).toContainText("Text + QR für AA kopiert");
+  const clip = await page.evaluate(async () => { const items = await navigator.clipboard.read(); const it = items[0];
+    return {types: it.types, text: await (await it.getType("text/plain")).text(), png: (await it.getType("image/png")).size}; });
+  expect(clip.types).toEqual(expect.arrayContaining(["text/plain", "image/png"]));
+  expect(clip.text).toContain("14,50");
+  expect(clip.png).toBeGreaterThan(5000);
+  // per order in "Texte"
+  await page.click('#lf-orders [data-texts="c1"]');
+  await page.click('dialog [data-copyqr="1"]');
+  await expect(page.locator(".toast")).toContainText("BB");
+  const t2 = await page.evaluate(async () => (await (await (await navigator.clipboard.read())[0].getType("text/plain")).text()));
+  expect(t2).toContain("11,00");
+  expect(errors).toEqual([]);
+});

@@ -4068,19 +4068,37 @@ async function payQRDialog(code, amount, purpose, done) {
   const box = $("#qr-box", dlg); if (!box) return;
   const svg = qrSVG(M, code); box.innerHTML = svg;
   $("#qr-share", dlg).onclick = async () => {
-    const S = 12, q = (M.n + 8) * S, W = q + 120, H = q + 330, cv = Object.assign(document.createElement("canvas"), {width: W, height: H}), g = cv.getContext("2d");
-    g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.fillStyle = "#FF8000"; g.fillRect(0, 0, W, 16);
-    try { g.drawImage(await svgToImg(svg), 60, 60, q, q); } catch { g.fillStyle = "#111"; for (let r = 0; r < M.n; r++) for (let c = 0; c < M.n; c++) if (M.dark(r, c)) g.fillRect(60 + (c + 4) * S, 60 + (r + 4) * S, S, S); }
-    const F = (w, sz) => `${w} ${sz}px Inter, system-ui, -apple-system, sans-serif`, mid = t => (W - g.measureText(t).width) / 2;
-    g.font = F(800, 64); const at = eurPlain(amount); g.fillText(at, mid(at), q + 140);
-    g.font = F(600, 30); g.fillStyle = "#374151"; const l2 = `${code} → ${b.name}`.slice(0, 60); g.fillText(l2, mid(l2), q + 195);
-    g.font = F(500, 26); g.fillStyle = "#6B7280"; const l3 = purpose.slice(0, 60); g.fillText(l3, mid(l3), q + 240);
-    const l4 = "Mit der Banking-App scannen"; g.fillText(l4, mid(l4), q + 290);
-    const blob = await new Promise(r => cv.toBlob(r, "image/png")), file = new File([blob], `ueberweisung-${code}.png`, {type: "image/png"});
+    const blob = await qrCardPng(code, amount, purpose), file = new File([blob], `ueberweisung-${code}.png`, {type: "image/png"});
     try { if (navigator.canShare?.({files: [file]})) { await navigator.share({files: [file], title: `Überweisung ${code}`}); return; } } catch (e) { if (e?.name === "AbortError") return; }
     const url = URL.createObjectURL(blob), a = Object.assign(document.createElement("a"), {href: url, download: file.name}); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
     toast("Bild gespeichert – jetzt in Teams einfügen");
   };
+}
+/** Picture of one payment QR: code, amount, recipient, purpose – for sharing or pasting into Teams. */
+async function qrCardPng(code, amount, purpose) {
+  const b = myBank(), M = await qrMatrix(epcPayload(b, amount, purpose)), svg = qrSVG(M, code);
+  const S = 12, q = (M.n + 8) * S, W = q + 120, H = q + 330, cv = Object.assign(document.createElement("canvas"), {width: W, height: H}), g = cv.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.fillStyle = "#FF8000"; g.fillRect(0, 0, W, 16);
+  try { g.drawImage(await svgToImg(svg), 60, 60, q, q); } catch { g.fillStyle = "#111"; for (let r = 0; r < M.n; r++) for (let c = 0; c < M.n; c++) if (M.dark(r, c)) g.fillRect(60 + (c + 4) * S, 60 + (r + 4) * S, S, S); }
+  const F = (w, sz) => `${w} ${sz}px Inter, system-ui, -apple-system, sans-serif`, mid = t => (W - g.measureText(t).width) / 2;
+  g.fillStyle = "#111"; g.font = F(800, 64); const at = eurPlain(amount); g.fillText(at, mid(at), q + 140);
+  g.font = F(600, 30); g.fillStyle = "#374151"; const l2 = `${code} → ${b.name}`.slice(0, 60); g.fillText(l2, mid(l2), q + 195);
+  g.font = F(500, 26); g.fillStyle = "#6B7280"; const l3 = purpose.slice(0, 60); g.fillText(l3, mid(l3), q + 240);
+  const l4 = "Mit der Banking-App scannen"; g.fillText(l4, mid(l4), q + 290);
+  return new Promise(r => cv.toBlob(r, "image/png"));
+}
+/** One tap: payment text and QR picture into the clipboard together (paste once in Teams). Falls back to the text where pictures can't be copied. */
+function copyTextQR(code, amount, purpose, text, btn) {
+  if (!myBank()) { bankDialog(); return; }
+  const flash = t => { if (!btn) return; const o = btn.innerHTML; btn.innerHTML = t; setTimeout(() => btn.innerHTML = o, 1600); };
+  const png = qrCardPng(code, amount, purpose);   // started now: Safari wants the clipboard call inside the tap
+  const html = png.then(bl => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(new Blob([`<p>${esc(text)}</p><p><img src="${fr.result}" alt="QR-Code ${esc(code)}" width="300"></p>`], {type: "text/html"})); fr.readAsDataURL(bl); }));
+  try {
+    if (!window.ClipboardItem || !navigator.clipboard?.write) throw 0;
+    navigator.clipboard.write([new ClipboardItem({"text/plain": new Blob([text], {type: "text/plain"}), "text/html": html, "image/png": png})])
+      .then(() => { flash("Kopiert ✓"); toast(`Text + QR für ${code} kopiert – in Teams einfügen`); })
+      .catch(() => copyText(text, btn).then(() => toast("Nur der Text wurde kopiert – Bilder kann dieser Browser nicht kopieren.")));
+  } catch { copyText(text, btn).then(() => toast("Nur der Text wurde kopiert – Bilder kann dieser Browser nicht kopieren.")); }
 }
 /** Setup link "#bank=…" (base64url JSON {n, i, b}): stores the bank details once – the part after # never reaches a server. */
 function applyBankLink() {
@@ -4129,11 +4147,12 @@ function messagesDialog(o, done) {
         <div style="display:grid;gap:8px">${ps.map((x, i) => `<div class="msg-line ${x.paid ? "is-paid" : ""}">
           <label class="check" title="Bezahlt"><input type="checkbox" data-paid="${i}" ${x.paid ? "checked" : ""}> <span class="code">${esc(x.code)}</span></label>
           <span class="mono msg-text">${esc(payText(c.owes[i], o.restaurant))}</span>
-          <span class="inl" style="gap:6px"><button class="btn sm" type="button" data-copy="${i}">Kopieren</button><button class="btn sm" type="button" data-qr="${i}" aria-label="QR-Code für ${esc(x.code)}">QR</button></span></div>`).join("")}</div>
+          <span class="inl" style="gap:6px"><button class="btn sm primary" type="button" data-copyqr="${i}" title="Text und QR-Code in einem kopieren">Text + QR</button><button class="btn sm" type="button" data-copy="${i}" title="Nur den Text kopieren">Text</button><button class="btn sm" type="button" data-qr="${i}" aria-label="QR-Code für ${esc(x.code)} anzeigen">QR</button></span></div>`).join("")}</div>
         ${ps.length > 1 ? `<div class="field"><span class="lbl">Alle in einer Nachricht</span><textarea class="input" readonly style="min-height:${40 + ps.length * 20}px">${esc(all)}</textarea></div>` : ""}</div>
       <div class="dlg-f"><span class="inl" style="gap:8px">${ps.length > 1 ? `<button class="btn" type="button" id="m-all">Alle kopieren</button>` : ""}<button class="btn" type="button" id="m-print">🖨 QR-Codes ausdrucken</button></span><div class="r"><button class="btn primary" type="button" data-x>Fertig</button></div></div>`, true);
     $$("[data-copy]", dlg).forEach(b => b.onclick = () => copyText(payText(c.owes[+b.dataset.copy], o.restaurant), b));
     $$("[data-qr]", dlg).forEach(b => b.onclick = () => { const i = +b.dataset.qr, x = o.participants[i]; payQRDialog(x.code, c.owes[i], `${x.code} ${debtPurpose([{o}])}`, done); });
+    $$("[data-copyqr]", dlg).forEach(b => b.onclick = () => { const i = +b.dataset.copyqr, x = o.participants[i]; copyTextQR(x.code, c.owes[i], `${x.code} ${debtPurpose([{o}])}`, payText(c.owes[i], o.restaurant), b); });
     $("#m-all", dlg)?.addEventListener("click", e => copyText(all, e.currentTarget));
     $("#m-print", dlg).onclick = () => printOrderQR(o);
     $$("[data-paid]", dlg).forEach(cb => cb.onchange = () => { const x = o.participants[+cb.dataset.paid]; x.paid = cb.checked; if (cb.checked) x.paidAt = todayISO(); else delete x.paidAt; save(); cb.closest(".msg-line").classList.toggle("is-paid", cb.checked); done(); if (cb.checked && !openDebts().length) celebrate("Alle haben bezahlt!", "Keine offenen Beträge mehr", true, "coins"); });
@@ -4294,10 +4313,11 @@ VIEWS.lieferando = v => {
     if (!team) {
     $("#lf-open-sum").textContent = openSum ? eur(openSum) : "";
     $("#lf-open").innerHTML = debts.length ? debts.map(d => `<div class="debt"><div class="split"><span class="inl"><span class="code">${esc(d.code)}</span><b class="num">${eur(d.sum)}</b></span>
-        <span class="actions"><button class="btn sm" type="button" data-qrd="${esc(d.code)}">QR-Code</button><button class="btn sm" type="button" data-remind="${esc(d.code)}">Text kopieren</button><button class="btn sm" type="button" data-allpaid="${esc(d.code)}">${d.items.length > 1 ? "Alles bezahlt" : "Bezahlt"}</button></span></div>
+        <span class="actions"><button class="btn sm primary" type="button" data-copyqrd="${esc(d.code)}" title="Text und QR-Code in einem kopieren">Text + QR</button><button class="btn sm" type="button" data-qrd="${esc(d.code)}">QR</button><button class="btn sm" type="button" data-remind="${esc(d.code)}">Text</button><button class="btn sm" type="button" data-allpaid="${esc(d.code)}">${d.items.length > 1 ? "Alles bezahlt" : "Bezahlt"}</button></span></div>
         ${d.items.map(x => `<label class="debt-item"><input type="checkbox" data-pay="${x.o.id}:${x.i}" aria-label="Bezahlt"><span>${esc(x.o.restaurant || "Lieferando")} <span class="muted">· ${fmtDate(x.o.date)}</span></span><span class="num">${eur(x.amount)}</span></label>`).join("")}</div>`).join("")
       : emptyAnim("thumbs", "Alle haben bezahlt.", 84, false);
     const remindText = d => d.items.length === 1 ? payText(d.items[0].amount, d.items[0].o.restaurant) : `Bitte ${eurPlain(d.sum)} überweisen (${d.items.map(x => `${x.o.restaurant || "Lieferando"} ${parseD(x.o.date).toLocaleDateString(LOCALE, {day: "2-digit", month: "2-digit"})}`).join(", ")})`;
+    $$("[data-copyqrd]").forEach(b => b.onclick = () => { const d = debts.find(x => x.code === b.dataset.copyqrd); copyTextQR(d.code, d.sum, `${d.code} ${debtPurpose(d.items)}`, remindText(d), b); });
     $$("[data-qrd]").forEach(b => b.onclick = () => { const d = debts.find(x => x.code === b.dataset.qrd); payQRDialog(d.code, d.sum, `${d.code} ${debtPurpose(d.items)}`, render); });
     $$("[data-remind]").forEach(b => b.onclick = () => copyText(remindText(debts.find(d => d.code === b.dataset.remind)), b));
     const markPaid = (o, i, val) => { const x = o.participants[i]; x.paid = val; if (val) x.paidAt = todayISO(); else delete x.paidAt; };
@@ -5533,7 +5553,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v50";
+const APP_VERSION = "tracky-v51";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
