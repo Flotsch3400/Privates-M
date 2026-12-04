@@ -191,3 +191,24 @@ test("Lieferando-Story: Monat, Jahr oder Gesamt wählbar", async ({page}) => {
   await expect(page.locator(`#story [data-lfp="${+y - 1}"]`)).toBeVisible();   // earlier years too
   expect(errors).toEqual([]);
 });
+
+test("Lieferando-Story 2026-Extras: Bon, Typ, Sammelkarte, Quiz, Duo, Zeitmaschine, Saga – Kollegen ohne Gewinn", async ({page}) => {
+  const errors = await openWithDemo(page);
+  await page.evaluate(() => { const d = todayISO().slice(0, 8);
+    const o = (id, day, r, ps) => ({id, date: d + day, restaurant: r, own: 12, fee: 0, serviceRate: .025, serviceCap: .89, discount: .2, participants: ps.map(c => ({code: c, food: 14}))});
+    DB.income.orders = [o("a", "01", "Testpizza", ["AA", "BB"]), o("b", "01", "Testpizza", ["AA", "BB", "CC"]), o("c", "01", "Testburger", ["AA", "BB"]), o("d", "01", "Sushi Demo", ["CC"]), o("e", "01", "Testpizza", ["DD"])]; save(true); });
+  const mine = await page.evaluate(() => lfStorySlides(DB.income.orders, "Test", false, "all").S.map(s => s.bg));
+  expect(mine).toEqual(expect.arrayContaining(["lfr", "lfp2", "lfc", "lfq", "lfd", "lft", "lfb"]));
+  const teamHtml = await page.evaluate(() => lfStorySlides(DB.income.orders, "Test", true, "all").S.map(s => s.html).join(" "));
+  expect(teamHtml).not.toMatch(/Gewinn|gratis|Gratis/);
+  expect(await page.evaluate(() => lfStorySlides(DB.income.orders, "Test", false, "all").S.find(s => s.bg === "lfr").html)).toContain("Dein Gewinn");
+  // duo: AA + BB ordered together 3×
+  expect(await page.evaluate(() => lfStorySlides(DB.income.orders, "Test", true, "all").S.find(s => s.bg === "lfd").html)).toContain("3×");
+  // quiz
+  await page.evaluate(() => openLfStory(DB.income.orders, "Gesamt", true, "all"));
+  const kinds = await page.evaluate(() => lfStorySlides(DB.income.orders, "Gesamt", true, "all").S.map(s => s.bg));
+  for (let i = 0; i < kinds.indexOf("lfq"); i++) await page.keyboard.press("ArrowRight");
+  await page.click('#story [data-lfq="Testpizza"]');
+  await expect(page.locator("#story .lq-a")).toHaveText("Richtig! 🎯");
+  expect(errors).toEqual([]);
+});
