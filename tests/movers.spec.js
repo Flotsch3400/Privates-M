@@ -16,6 +16,7 @@ test("Übersicht: Heute live – größte Gewinner und Verlierer der Live-Positi
     q("BBB", 90, -0.10);   //  5 × 90  =   450 € → −50 €
     q("CCC", 50, 0.02);    //  2 × 50  =   100 € → +1,96 €
     q("DDD", 10, -0.5);
+    QUOTES["metal:XAU"] = {...(QUOTES["metal:XAU"] || {priceEur: 3000}), change: 0.01};   // fixed, so the test does not depend on the day's gold price
     quotesAt = new Date(); save(true); paintMovers();
   });
   const card = page.locator("#ov-movers");

@@ -412,6 +412,33 @@ body.t-lf .lf-tabs button[aria-pressed="true"]{background:var(--brand);color:#ff
   #print-root .ps-code{font-size:18px;margin-top:2px}#print-root .ps-amt{font-size:15px}
   #print-root .ps-hint{margin:6px 0 8px}
 }
+.v-sum{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px}
+.v-sum>div:first-child{display:grid;gap:2px}.v-sum b{font-size:24px;font-weight:800;letter-spacing:-.02em}
+.v-try{display:grid;gap:4px;max-width:340px}.v-try b{font-size:inherit;font-weight:700;letter-spacing:0;color:var(--ink)}.v-try label{font-size:12.5px;font-weight:550;color:var(--ink-2)}
+.v-list{display:flex;flex-wrap:wrap;gap:10px}
+.v-chip{all:unset;box-sizing:border-box;cursor:pointer;display:grid;gap:3px;min-width:132px;padding:12px 14px;border-radius:14px;color:#fff;
+  background:radial-gradient(120% 120% at 100% 0%,#FFB067 0,transparent 55%),linear-gradient(135deg,#FF8000,#E64A00);box-shadow:0 6px 16px rgba(255,110,0,.22);position:relative;overflow:hidden;transition:transform .12s}
+.v-chip::after{content:"";position:absolute;right:-18px;top:50%;width:30px;height:30px;border-radius:50%;background:var(--surface);transform:translateY(-50%)}
+.v-chip:hover{transform:translateY(-1px)}.v-chip:active{transform:scale(.98)}
+.v-chip:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.v-amt{font-size:19px;font-weight:800;letter-spacing:-.02em}
+.v-meta{font-size:12px;opacity:.9;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v-bar{display:block;height:4px;border-radius:2px;background:rgba(255,255,255,.3);margin-top:4px;width:80%}.v-bar i{display:block;height:100%;border-radius:2px;background:#fff}
+.v-chip.v-add{background:var(--surface);color:var(--brand-ink);border:1.5px dashed var(--line-2);box-shadow:none;align-content:center;justify-items:center;grid-auto-flow:column;gap:6px;font-weight:650}
+.v-chip.v-add::after,.v-chip.done::after{display:none}
+.v-chip.done{background:var(--surface-2);color:var(--ink-3);box-shadow:none}
+.v-more summary{cursor:pointer;color:var(--ink-2);font-size:13px;font-weight:550;margin-top:12px}
+.v-empty{display:grid;gap:12px;justify-items:start}
+.v-big{display:grid;gap:2px;padding:12px 14px;border-radius:14px;background:var(--brand-soft)}.v-big b{font-size:28px;font-weight:800;color:var(--brand-ink)}
+.v-pick{border:1.5px solid color-mix(in srgb,#FF8000 40%,var(--line));border-radius:14px;padding:12px 14px;background:linear-gradient(90deg,color-mix(in srgb,#FF8000 8%,transparent),transparent 70%);display:grid;gap:8px}
+.v-head{font-size:14px}
+.v-why{margin:0;font-size:13px;color:var(--ink-2)}
+.v-opts{display:flex;gap:6px;flex-wrap:wrap}
+.v-opt{all:unset;box-sizing:border-box;cursor:pointer;display:grid;padding:6px 10px;border-radius:10px;border:1px solid var(--line-2);background:var(--surface);min-width:70px}
+.v-opt b{font-size:14px}.v-opt small{font-size:11px;color:var(--ink-3)}
+.v-opt.on{border-color:#FF8000;background:#FFF1E5;box-shadow:0 0 0 2px rgba(255,128,0,.2)}
+:root[data-theme="dark"] .v-opt.on{background:rgba(255,128,0,.15)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .v-opt.on{background:rgba(255,128,0,.15)}}
 .qr-box{width:min(300px,78vw);aspect-ratio:1;display:grid;place-items:center;background:#fff;border-radius:22px;padding:8px;border-top:4px solid #FF8000;box-shadow:0 0 0 1px var(--line),0 8px 24px rgba(0,0,0,.08)}
 .qr-box svg{width:100%;height:100%;display:block}
 .qr-amt{font-size:30px;font-weight:800;letter-spacing:-.02em}
@@ -1088,7 +1115,7 @@ function migrate() {
   p.targets ||= {}; p.milestones ||= [100000, 250000, 500000, 1000000]; p.forecast ||= {}; p.years ||= 15;
   p.budget ||= {income: 0, expenses: 0}; p.cashflows ||= [];
   const inc = DB.income ||= {};
-  inc.entries ||= []; inc.orders ||= []; inc.deals ||= []; inc.settings ||= {};
+  inc.entries ||= []; inc.orders ||= []; inc.deals ||= []; inc.settings ||= {}; inc.vouchers ||= [];
   if (inc.settings.discount == null) inc.settings.discount = 0.1;
   if (inc.settings.serviceRate == null) inc.settings.serviceRate = 0.025;
   if (inc.settings.serviceCap == null) inc.settings.serviceCap = 0.89;
@@ -3769,6 +3796,7 @@ function orderDialog(o, done) {
         <div class="actions" style="margin-top:4px"><button class="btn sm" type="button" id="o-add">${I.plus} Person</button>${known.map(c => `<button type="button" class="code" data-code="${esc(c)}" style="cursor:pointer">${esc(c)}</button>`).join("")}</div>
         <span class="hint">Kürzel (3 Buchstaben) und Preis des Essens. Die Servicegebühr wird durch alle Besteller geteilt (dich eingeschlossen) und automatisch dazugerechnet. Enter springt zur nächsten Person.</span></div>
       ${legacy ? '<div class="msg info">Diese Bestellung wurde noch mit dem Gesamtbetrag erfasst. Beim Speichern wird sie auf Essen pro Person umgestellt.</div>' : ""}
+      <div class="v-pick" id="o-vp" hidden></div>
       <div class="calc" id="o-calc" aria-live="polite"></div>
     </div>
     <div class="dlg-f">${!isNew ? '<button class="btn danger" type="button" data-del>Löschen</button>' : ""}<div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">${isNew ? "Speichern & Texte" : "Speichern"}</button></div></div></form>`, true);
@@ -3794,7 +3822,26 @@ function orderDialog(o, done) {
   const read = () => ({date: $("#o-d", dlg).value, restaurant: $("#o-r", dlg).value.trim(), own: round2(parseNum($("#o-e", dlg).value) || 0), ...(oldFee ? {fee: oldFee} : {}),
     serviceRate: (() => { const v = parseNum($("#o-sr", dlg).value); return okNum(v) ? v / 100 : svRate; })(), serviceCap: (() => { const v = parseNum($("#o-sc", dlg).value); return okNum(v) ? v : svCap; })(),
     discount: (parseNum($("#o-p", dlg).value) || 0) / 100, voucher: (() => { const v = parseNum($("#o-v", dlg).value); return okNum(v) && $("#o-v", dlg).value.trim() ? round2(v) : null; })(), participants: rows.filter(r => r.code).map(r => ({code: r.code, food: round2(r.food || 0), paid: !!r.paid, ...(r.paidAt ? {paidAt: r.paidAt} : {})}))});
+  // voucher from the list: recommended automatically for new orders, the amount follows the order total
+  let selV = o?.voucherId || null, autoV = isNew && !o?.voucherId, manualV = false;
+  const vPick = B => {
+    const el = $("#o-vp", dlg); if (!el) return;
+    const R = rankVouchers(B, o?.id); if (!vouchers().length) { el.hidden = true; return; }
+    el.hidden = false;
+    if (autoV && R[0]) selV = R[0].v.id;
+    if (selV && !vouchers().some(v => v.id === selV)) selV = null;
+    const cur = R.find(x => x.v.id === selV), sel = selV && !cur ? vouchers().find(v => v.id === selV) : null;
+    if (cur && !manualV) { $("#o-v", dlg).value = fmtN.format(cur.covered); $("#o-p", dlg).value = ((cur.v.discount || 0) * 100).toLocaleString("de-DE", {maximumFractionDigits: 2}); }
+    const opt = x => `<button type="button" class="v-opt ${x.v.id === selV ? "on" : ""}" data-vsel="${x.v.id}"><b class="num">${eur(x.bal)}</b><small>${esc(x.v.label || "Gutschein")}${x === R[0] ? " · Empfehlung" : ""}</small></button>`;
+    el.innerHTML = !(B > 0) ? `<div class="v-head">💳 Gutschein</div><p class="hint" style="margin:0">Trag die Beträge ein – dann schlägt Tracky den passendsten Gutschein vor.</p>`
+      : !R.length && !sel ? `<div class="v-head">💳 Gutschein</div><p class="hint" style="margin:0">Kein Gutschein mit Guthaben mehr – neue legst du auf der Lieferando-Seite unter „Gutscheine“ an.</p>`
+      : `<div class="v-head">💳 ${cur ? `<b>${esc(vName(cur.v))}</b> <span class="muted">(noch ${eur(cur.bal)})</span>` : sel ? `<b>${esc(vName(sel))}</b> <span class="neg">kein Guthaben mehr</span>` : "Kein Gutschein aus der Liste"}</div>
+        ${cur ? `<p class="v-why">${cur === R[0] ? "Empfehlung: " : ""}${voucherWhy(cur, R)}${cur.remaining > .004 ? "" : ""}</p>` : ""}
+        <div class="v-opts">${R.slice(0, 5).map(opt).join("")}<button type="button" class="v-opt ${selV ? "" : "on"}" data-vsel=""><b>—</b><small>ohne</small></button></div>`;
+    $$("[data-vsel]", el).forEach(b => b.onclick = () => { selV = b.dataset.vsel || null; autoV = false; manualV = false; if (!selV) { $("#o-v", dlg).value = ""; } calc(); });
+  };
   const calc = () => {
+    vPick(orderCalc({...read()}).B);
     const r = read(), c = orderCalc(r);
     rows.forEach((row, i) => { const el = $(`[data-o="${i}"]`, box); if (!el) return; const k = r.participants.findIndex(p => p.code === row.code); el.textContent = row.code && k >= 0 ? "zahlt " + eurPlain(c.owes[k]) : ""; });
     const dup = r.participants.map(p => p.code).filter((c_, i, a) => a.indexOf(c_) !== i);
@@ -3821,6 +3868,7 @@ function orderDialog(o, done) {
   });
   $$("[data-code]", dlg).forEach(b => b.onclick = () => { if (rows.some(r => r.code === b.dataset.code)) return; const empty = rows.find(r => !r.code); if (empty) empty.code = b.dataset.code; else rows.push({code: b.dataset.code, food: null}); drawRows(true); });
   ["#o-e", "#o-p", "#o-v", "#o-sr", "#o-sc"].forEach(sel => $(sel, dlg).addEventListener("input", calc));
+  $("#o-v", dlg).addEventListener("input", () => { manualV = true; });
   $("#o-sv", dlg).onclick = () => { const ed = $("#o-svedit", dlg); ed.hidden = !ed.hidden; if (!ed.hidden) $("#o-sr", dlg).focus(); };
   ["#o-sr", "#o-sc"].forEach(sel => $(sel, dlg).addEventListener("input", () => { const r_ = read(); $("#o-svl", dlg).textContent = `${pctTxt(r_.serviceRate)} % · max. ${fmtN.format(r_.serviceCap)} €`; }));
   $("#o-e", dlg).addEventListener("keydown", e => { if (e.key !== "Enter") return; e.preventDefault(); const f = $('.p-row [data-f="' + (rows[0]?.code ? "food" : "code") + '"]', box); f ? f.focus() : $("#o-v", dlg).focus(); });
@@ -3833,11 +3881,14 @@ function orderDialog(o, done) {
     if (!r.date || !(c.B > 0)) { $("#o-e", dlg).setAttribute("aria-invalid", "true"); return; }
     if (new Set(r.participants.map(p => p.code)).size !== r.participants.length) return;
     r.total = c.B;
+    const vu = selV && vouchers().find(v => v.id === selV);
+    if (vu) r.voucherId = vu.id; else if (o) delete o.voucherId;
     let rec = o;
     if (isNew) { rec = {id: "o" + uid(), ...r}; DB.income.orders.push(rec); } else { delete o.own; Object.assign(o, r); }
     DB.income.settings.discount = r.discount; DB.income.settings.serviceRate = r.serviceRate; DB.income.settings.serviceCap = r.serviceCap;
     incMonth = monthOf(r.date); save(true); done();
-    if (rec.participants.length) messagesDialog(rec, done); else { dlg.close(); toast(`Bestellung gespeichert · Gewinn ${eur(c.profit)}`); }
+    if (vu) setTimeout(() => toast(`${vName(vu)}: ${eur(orderCalc(rec).V)} eingelöst · noch ${eur(vBal(vu))} drauf`), rec.participants.length ? 400 : 0);
+    if (rec.participants.length) messagesDialog(rec, done); else { dlg.close(); if (!vu) toast(`Bestellung gespeichert · Gewinn ${eur(c.profit)}`); }
   };
   $(isNew ? "#o-r" : "#o-e", dlg).focus();
 }
@@ -4089,6 +4140,101 @@ function messagesDialog(o, done) {
   };
   draw();
 }
+/* ================= Lieferando vouchers ================= */
+/* A voucher keeps its balance when added (start); every order that names it (voucherId) takes off what it paid with it.
+   So editing or deleting an order puts the money back by itself. Only one voucher per order (Lieferando rule). */
+const vouchers = () => DB.income.vouchers || (DB.income.vouchers = []);
+const vUsed = (v, exceptOrder) => DB.income.orders.filter(o => o.voucherId === v.id && o.id !== exceptOrder).reduce((t, o) => t + (orderCalc(o).V || 0), 0);
+const vBal = (v, exceptOrder) => Math.max(0, round2(v.start - vUsed(v, exceptOrder)));
+const vName = v => v.label || `Gutschein ${eurPlain(v.start)}`;
+/** Ranks the vouchers for an order total: exact fit first; rather a smaller one that covers nearly everything than cutting into a big one; avoid crumbs. */
+function rankVouchers(total, exceptOrder) {
+  const B = round2(total || 0); if (!(B > 0)) return [];
+  return vouchers().map(v => {
+    const bal = vBal(v, exceptOrder); if (bal < .01) return null;
+    const covered = Math.min(bal, B), uncovered = round2(B - covered), remaining = round2(bal - covered);
+    const score = uncovered + remaining * .5 + (remaining > .004 && remaining < 5 ? 3 : 0) - (v.discount || 0) * covered * .05;
+    return {v, bal, covered, uncovered, remaining, score};
+  }).filter(Boolean).sort((a, b) => a.score - b.score || b.v.discount - a.v.discount);
+}
+function voucherWhy(r, list) {
+  if (r.uncovered < .005 && r.remaining < .005) return "passt genau – danach ist er aufgebraucht";
+  if (r.uncovered < .005) return `deckt die ganze Bestellung, danach bleiben ${eur(r.remaining)} drauf`;
+  const big = list.find(x => x !== r && x.uncovered < .005 && x.remaining > r.uncovered);
+  return `deckt ${eur(r.covered)} – nur ${eur(r.uncovered)} zahlst du normal${big ? `. Den ${eur(big.bal)}-Gutschein musst du nicht anschneiden.` : ""}`;
+}
+/** "Gutschein 13,20" · "ABC-123 14,50" · "50 20%" – one voucher per line. */
+function parseVoucherLines(text, defDiscount) {
+  return String(text || "").split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
+    const pc = l.match(/(\d+(?:[.,]\d+)?)\s*%/), rest = pc ? l.replace(pc[0], " ") : l;
+    const m = rest.match(/(-?\d{1,3}(?:\.\d{3})*(?:,\d+)?|-?\d+(?:[.,]\d+)?)\s*(?:€|eur)?\s*$/i); if (!m) return null;
+    const amount = parseNum(m[1]); if (!okNum(amount) || amount <= 0) return null;
+    return {label: rest.slice(0, m.index).replace(/[:;\-–|]+\s*$/, "").trim(), start: round2(amount), discount: pc ? parseNum(pc[1]) / 100 : defDiscount};
+  }).filter(Boolean);
+}
+function voucherAddDialog(done) {
+  const d0 = DB.income.settings.discount ?? .1, pct = v => (v * 100).toLocaleString("de-DE", {maximumFractionDigits: 2});
+  openDlg(`<form id="vf"><div class="dlg-h"><h2 class="inl">${typeIc("lieferando")}Gutscheine hinzufügen</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+    <div class="dlg-b">
+      <div class="row2"><div class="field"><label for="v-a">Restguthaben</label><input class="input n" id="v-a" inputmode="decimal" placeholder="0,00" required></div>
+        <div class="field"><label for="v-l">Gutschein (optional)</label><input class="input" id="v-l" placeholder="z. B. Code oder „Geburtstag“" autocomplete="off"></div></div>
+      <div class="field"><label for="v-p">Gekauft mit Rabatt (%)</label><input class="input n" id="v-p" inputmode="decimal" value="${pct(d0)}" style="max-width:140px"><span class="hint">Mit wie viel Rabatt du den Gutschein gekauft hast – für den Gewinn.</span></div>
+      <details class="v-more"><summary>Mehrere auf einmal einfügen</summary>
+        <div class="field" style="margin-top:8px"><textarea class="input" id="v-bulk" style="min-height:110px" placeholder="13,20&#10;Geburtstag 25&#10;50 20%"></textarea><span class="hint">Eine Zeile pro Gutschein: Restguthaben, davor optional ein Name, dahinter optional der Rabatt in %.</span></div>
+        <div class="hint" id="v-prev"></div></details>
+      <div class="hint" id="v-msg" aria-live="polite"></div></div>
+    <div class="dlg-f"><button class="btn" type="button" id="v-next">Speichern & weiterer</button><div class="r"><button class="btn" type="button" data-x>Fertig</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
+  let added = 0, chain = false;
+  const disc = () => { const v = parseNum($("#v-p", dlg).value); return okNum(v) ? v / 100 : d0; };
+  $("#v-bulk", dlg).oninput = e => { const L = parseVoucherLines(e.target.value, disc()); $("#v-prev", dlg).textContent = L.length ? `${L.length} Gutschein${L.length === 1 ? "" : "e"} · zusammen ${eurPlain(L.reduce((t, x) => t + x.start, 0))}` : ""; $("#v-a", dlg).required = !L.length; };
+  const add = x => { vouchers().push({id: "v" + uid(), label: x.label || "", start: x.start, discount: x.discount, added: todayISO()}); added++; };
+  $("#vf", dlg).onsubmit = e => {
+    e.preventDefault();
+    const bulk = parseVoucherLines($("#v-bulk", dlg).value, disc());
+    if (bulk.length) bulk.forEach(add);
+    else { const a = parseNum($("#v-a", dlg).value); if (!okNum(a) || a <= 0) { $("#v-msg", dlg).innerHTML = '<span class="neg">Bitte ein Restguthaben eingeben.</span>'; return; } add({label: $("#v-l", dlg).value.trim(), start: round2(a), discount: disc()}); }
+    DB.income.settings.discount = disc(); save(true); done?.();
+    if (chain && !bulk.length) { $("#v-a", dlg).value = ""; $("#v-l", dlg).value = ""; $("#v-msg", dlg).innerHTML = `<span class="pos">${added} gespeichert ✓</span>`; $("#v-a", dlg).focus(); chain = false; return; }
+    dlg.close(); toast(`${added} Gutschein${added === 1 ? "" : "e"} hinzugefügt`);
+  };
+  $("#v-next", dlg).onclick = () => { chain = true; $("#vf", dlg).requestSubmit(); };
+  $("#v-a", dlg).focus();
+}
+function voucherEditDialog(v, done) {
+  const uses = DB.income.orders.filter(o => o.voucherId === v.id).sort((a, b) => b.date.localeCompare(a.date)), bal = vBal(v);
+  openDlg(`<form id="ve"><div class="dlg-h"><h2>${esc(vName(v))}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+    <div class="dlg-b">
+      <div class="v-big"><span class="muted">Restguthaben</span><b class="num">${eur(bal)}</b><span class="muted">von ${eur(v.start)} beim Anlegen</span></div>
+      <div class="row2"><div class="field"><label for="ve-l">Name</label><input class="input" id="ve-l" value="${esc(v.label || "")}" placeholder="optional"></div>
+        <div class="field"><label for="ve-p">Gekauft mit Rabatt (%)</label><input class="input n" id="ve-p" inputmode="decimal" value="${((v.discount || 0) * 100).toLocaleString("de-DE", {maximumFractionDigits: 2})}"></div></div>
+      <div class="field"><label for="ve-b">Restguthaben korrigieren</label><input class="input n" id="ve-b" inputmode="decimal" value="${fmtN.format(bal)}"><span class="hint">Falls es nicht mit Lieferando übereinstimmt.</span></div>
+      ${uses.length ? `<div><div class="eyebrow" style="margin-bottom:6px">Eingelöst bei</div>${uses.map(o => `<div class="plat-row" style="cursor:default"><span class="nm with-logo">${restLogo(o.restaurant || "Lieferando")}<span><b>${esc(o.restaurant || "Lieferando")}</b><small>${fmtDate(o.date)}</small></span></span><span class="num neg">−${eur(orderCalc(o).V)}</span></div>`).join("")}</div>` : '<p class="hint" style="margin:0">Noch nicht eingelöst.</p>'}
+    </div>
+    <div class="dlg-f"><button class="btn danger" type="button" data-del>Entfernen</button><div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
+  $("#ve", dlg).onsubmit = e => {
+    e.preventDefault();
+    v.label = $("#ve-l", dlg).value.trim();
+    const p = parseNum($("#ve-p", dlg).value); if (okNum(p)) v.discount = p / 100;
+    const nb = parseNum($("#ve-b", dlg).value); if (okNum(nb) && Math.abs(nb - bal) >= .005) v.start = round2(v.start + nb - bal);
+    save(true); dlg.close(); toast("Gutschein gespeichert"); done?.();
+  };
+  $("[data-del]", dlg).onclick = () => { dlg.close(); removeWithUndo(vouchers(), v, `${vName(v)} entfernt`, done); done?.(); };
+}
+function drawVouchers(root, done) {
+  const L = vouchers().map(v => ({v, bal: vBal(v)})), open = L.filter(x => x.bal >= .01).sort((a, b) => a.bal - b.bal), empty = L.filter(x => x.bal < .01);
+  const sum = open.reduce((t, x) => t + x.bal, 0), paid = open.reduce((t, x) => t + x.bal * (1 - (x.v.discount || 0)), 0);
+  root.innerHTML = !L.length ? `<div class="v-empty"><p class="sub" style="margin:0">Leg deine Lieferando-Gutscheine an – Tracky schlägt dann bei jeder Bestellung den passendsten vor und bucht ihn ab.</p><button class="btn primary" type="button" data-vadd>${I.plus} Gutscheine hinzufügen</button></div>` : `
+    <div class="v-sum"><div><span class="eyebrow">Guthaben gesamt</span><b class="num">${eur(sum)}</b><small class="muted">${open.length} Gutschein${open.length === 1 ? "" : "e"} · gekauft für ${eur(paid)}</small></div>
+      <div class="v-try"><label for="v-try">Welcher passt für …</label><div class="inl" style="gap:6px"><input class="input n" id="v-try" inputmode="decimal" placeholder="Betrag €" style="width:110px"></div><div class="hint" id="v-tryres"></div></div></div>
+    <div class="v-list">${open.map(x => `<button type="button" class="v-chip" data-v="${x.v.id}" aria-label="${esc(vName(x.v))}: noch ${eur(x.bal)}"><span class="v-amt num">${eur(x.bal)}</span><span class="v-meta">${esc(x.v.label || "Gutschein")} · ${Math.round((x.v.discount || 0) * 100)} %</span><span class="v-bar"><i style="width:${Math.min(100, x.bal / (x.v.start || x.bal) * 100)}%"></i></span></button>`).join("")}
+      <button type="button" class="v-chip v-add" data-vadd>${I.plus}<span>Hinzufügen</span></button></div>
+    ${empty.length ? `<details class="v-more"><summary>Aufgebraucht (${empty.length})</summary><div class="v-list" style="margin-top:8px">${empty.map(x => `<button type="button" class="v-chip done" data-v="${x.v.id}"><span class="v-amt num">${eur(x.v.start)}</span><span class="v-meta">${esc(x.v.label || "Gutschein")} · aufgebraucht</span></button>`).join("")}</div></details>` : ""}`;
+  $$("[data-vadd]", root).forEach(b => b.onclick = () => voucherAddDialog(done));
+  $$("[data-v]", root).forEach(b => b.onclick = () => voucherEditDialog(vouchers().find(v => v.id === b.dataset.v), done));
+  const tr = $("#v-try", root);
+  tr?.addEventListener("input", () => { const B = parseNum(tr.value), R = okNum(B) ? rankVouchers(B) : [], best = R[0];
+    $("#v-tryres", root).innerHTML = best ? `<b>${esc(vName(best.v))}</b> (noch ${eur(best.bal)}) – ${voucherWhy(best, R)}` : tr.value.trim() ? "Kein Gutschein mit Guthaben." : ""; });
+}
 /* ================= View: Lieferando ================= */
 const WEEKDAYS = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
 function lfStats(orders) {
@@ -4123,6 +4269,7 @@ VIEWS.lieferando = v => {
       <div class="card"><div class="card-h"><h2>Offene Zahlungen</h2><span class="inl" style="gap:8px"><span class="muted" style="font-size:12.5px" id="lf-open-sum"></span><button class="btn ghost sm" type="button" id="lf-bank" title="Bankverbindung für QR-Codes">${I.landmark} Bank</button></span></div><div class="card-b" id="lf-open"></div></div>`}
       <div class="card"><div class="card-h"><h2>Letzte Bestellungen</h2>${team ? "" : `<button class="btn ghost sm" type="button" id="lf-rest">Restaurants & Logos</button>`}</div><div class="card-b" id="lf-orders" style="padding-top:8px"></div></div>
     ${team ? "" : `</section>`}
+    ${team ? "" : `<section class="card" id="lf-vouchers-card"><div class="card-h"><h2>Gutscheine</h2><span class="muted" style="font-size:12.5px">nur für dich sichtbar</span></div><div class="card-b" id="lf-vouchers"></div></section>`}
     ${team ? "" : `<section class="card" id="lf-free-card"><div class="card-h"><h2>Gratis gegessen</h2><span class="muted" style="font-size:12.5px">nur für dich sichtbar</span></div><div class="card-b" id="lf-free"></div></section>`}
     <section class="card"><div class="card-h"><h2>Statistik</h2><div class="actions"><div class="seg" id="lf-period"><button type="button" data-v="month">Dieser Monat</button><button type="button" data-v="year">Dieses Jahr</button><button type="button" data-v="all">Gesamt</button></div></div></div>
       <div class="card-b" id="lf-stats"></div></section>`;
@@ -4157,6 +4304,7 @@ VIEWS.lieferando = v => {
     $$("[data-pay]").forEach(cb => cb.onchange = () => { const [id, i] = cb.dataset.pay.split(":"); markPaid(orders.find(o => o.id === id), +i, cb.checked); save(); setTimeout(render, 250); if (cb.checked && !openDebts().length) celebrate("Alle haben bezahlt!", "Keine offenen Beträge mehr", true, "coins"); });
     $$("[data-allpaid]").forEach(b => b.onclick = () => { debts.find(d => d.code === b.dataset.allpaid).items.forEach(x => markPaid(x.o, x.i, true)); save(); toast(`${b.dataset.allpaid} als bezahlt markiert`); render(); });
     }
+    if (!team) drawVouchers($("#lf-vouchers"), render);
     // recent orders
     const recent = orders.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
     $("#lf-orders").innerHTML = recent.length ? recent.map(o => { const c = orderCalc(o); return `<div class="pos-row" data-o="${o.id}" style="cursor:${team ? "default" : "pointer"}"><span class="nm with-logo">${o.restaurant ? restLogo(o.restaurant) : lfIcon()}<span>${esc(o.restaurant || "Lieferando")}</span></span><span class="r num">${eur(c.B)}</span>
@@ -5385,7 +5533,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v49";
+const APP_VERSION = "tracky-v50";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
