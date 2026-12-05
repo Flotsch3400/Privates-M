@@ -796,7 +796,16 @@ dialog::backdrop{background:rgba(11,15,26,.55);backdrop-filter:blur(2px)}
 .lock-box{display:grid;justify-items:center;gap:16px;text-align:center;max-width:320px;width:100%}
 .lock-box h2{font-size:20px;color:#F1F5F9}
 .lock-box .btn{min-width:220px}
-.lock-pin{display:flex;gap:8px;width:100%;max-width:240px}
+.lock-pin{display:grid;gap:14px;width:100%;max-width:270px;justify-items:center}
+.lock-pin .pin-in{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
+.pin-dots{display:flex;gap:16px;height:18px}.pin-dots i{width:14px;height:14px;border-radius:50%;border:2px solid #7D8AA0;transition:background .12s,border-color .12s}
+.pin-dots i.on{background:#34D399;border-color:#34D399}
+.pin-dots.bad{animation:pinShake .35s}@keyframes pinShake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+.pin-pad{display:grid;grid-template-columns:repeat(3,72px);gap:14px}
+.pin-pad button{width:72px;height:72px;border-radius:50%;border:0;background:#1F293D;color:#F1F5F9;font:600 26px var(--f-ui);cursor:pointer;transition:background .1s,transform .1s}
+.pin-pad button:active{background:#34D399;color:#04281C;transform:scale(.94)}.pin-pad button:focus-visible{outline:2px solid #34D399;outline-offset:2px}
+.pin-pad button[data-k="del"]{background:transparent;font-size:22px}
+.lock-pin .pin-ok{min-width:0!important;width:100%}.lock-pin.auto .pin-ok{display:none}
 .lock-pin .input{background:#121826;border-color:#2F3B52;color:#F1F5F9;text-align:center;letter-spacing:.3em}
 .lock .link-btn{color:#34D399}
 .lock .hint{color:#A9B4C6;min-height:1.4em}

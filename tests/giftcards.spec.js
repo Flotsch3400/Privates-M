@@ -9,7 +9,7 @@ test("Gutscheine-Tab: anlegen, Code verborgen, einblenden, verborgen kopieren, A
   await page.fill("#g-a", "50");
   await page.fill("#g-c", "AMZN-SECRET-123");
   const soon = await page.evaluate(() => addMonths(todayISO(), 0).slice(0, 8) + "28");
-  await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 10); document.querySelector("#g-x").value = d.toISOString().slice(0, 10); });
+  await page.evaluate(() => { document.querySelector("#g-x").value = addDays(todayISO(), 10); });
   await page.click('#gf button[type="submit"]');
   await page.click("#gc-add");
   await page.fill("#g-s", "IKEA"); await page.click('#g-k [data-v="physisch"]'); await page.fill("#g-a", "25"); await page.fill("#g-c", "IKEA-999"); await page.fill("#g-p", "4711");

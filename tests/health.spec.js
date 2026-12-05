@@ -4,7 +4,7 @@ const {openWithDemo} = require("./helpers");
 test("Gesundheitscheck findet Auffälliges und führt mit einem Knopf hin", async ({page}) => {
   const errors = await openWithDemo(page);
   await page.evaluate(() => {
-    const d = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+    const d = n => addDays(todayISO(), n);
     accById("depot").holdings = [{id: "h1", type: "stock", symbol: "AAA", name: "Alpha AG", qty: 5, lastPrice: 10}, {id: "h2", type: "stock", symbol: "AAA", name: "Alpha AG", qty: 2, lastPrice: 10}];
     delete accById("depot").manual;
     DB.giftcards = [{id: "g", shop: "Amazon", kind: "digital", amount: 20, expires: d(5)}];

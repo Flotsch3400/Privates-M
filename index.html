@@ -18,7 +18,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="app.css?v=tracky-v57">
+<link rel="stylesheet" href="app.css?v=tracky-v58">
 </head>
 <body>
 <div class="app">
@@ -44,7 +44,10 @@
     <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#121826"/><path d="M15 43.5 L26.5 30.5 L35 37.5 L49 21" fill="none" stroke="#34D399" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <h2 id="lock-t">Tracky ist gesperrt</h2>
     <button class="btn primary" type="button" id="lock-bio">Entsperren</button>
-    <form id="lock-pinf" class="lock-pin" hidden><input class="input n" id="lock-pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" aria-label="PIN"><button class="btn primary" type="submit">OK</button></form>
+    <form id="lock-pinf" class="lock-pin" hidden><input class="input n pin-in" id="lock-pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" aria-label="PIN" maxlength="8">
+      <div class="pin-dots" id="lock-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="pin-pad" role="group" aria-label="Ziffernblock"><button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button><button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button><button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button><span></span><button type="button" data-k="0">0</button><button type="button" data-k="del" aria-label="Löschen">⌫</button></div>
+      <button class="btn primary pin-ok" type="submit">OK</button></form>
     <button class="link-btn" type="button" id="lock-usepin">Mit PIN entsperren</button>
     <p class="hint" id="lock-msg" role="status"></p>
   </div>
@@ -52,6 +55,6 @@
 <script>try { if (JSON.parse(localStorage.getItem("tracky-lock") || "null")?.credId || JSON.parse(localStorage.getItem("tracky-lock") || "null")?.pinHash) document.getElementById("lock").hidden = false; } catch {}</script>
 <input type="file" id="file-in" accept="application/json,.json" hidden>
 
-<script src="app.js?v=tracky-v57"></script>
+<script src="app.js?v=tracky-v58"></script>
 </body>
 </html>

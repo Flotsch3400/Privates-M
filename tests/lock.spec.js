@@ -10,13 +10,16 @@ async function setup(page, context) {
   await cdp.send("WebAuthn.enable");
   const {authenticatorId} = await cdp.send("WebAuthn.addVirtualAuthenticator", {options: {protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true}});
   const locked = () => page.evaluate(() => !document.getElementById("lock").hidden);
+  // away from the app for a few seconds (time is shifted, the test does not wait)
   const background = () => page.evaluate(async () => {
-    const c = Lock.cfg; c.after = 0; Lock.cfg = c;
+    const c = Lock.cfg; c.after = 0; Lock.cfg = c; Lock.unlockedAt = 0;
     Object.defineProperty(document, "visibilityState", {configurable: true, get: () => "hidden"});
     document.dispatchEvent(new Event("visibilitychange"));
     await new Promise(r => setTimeout(r, 30));
+    const now = Date.now, t0 = now(); Date.now = () => now() + 6000;
     Object.defineProperty(document, "visibilityState", {configurable: true, get: () => "visible"});
     document.dispatchEvent(new Event("visibilitychange"));
+    Date.now = now;
   });
   return {errors, cdp, authenticatorId, locked, background};
 }
@@ -92,8 +95,59 @@ test("App-Sperre nur mit PIN – ohne Passkey", async ({page, context}, info) =>
   await page.reload();
   expect(await locked()).toBe(true);
   await expect(page.locator("#lock-bio")).toBeHidden();
-  await expect(page.locator("#lock-pin")).toBeFocused();
-  await page.keyboard.type("1357"); await page.keyboard.press("Enter");
+  await expect(page.locator(".pin-pad")).toBeVisible();   // keypad instead of the system keyboard
+  for (const k of ["1", "3", "5", "7"]) await page.click(`.pin-pad [data-k="${k}"]`);
+  await expect.poll(locked).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test("Face ID-Abfrage selbst sperrt nicht erneut (keine Endlosschleife)", async ({page, context}, info) => {
+  test.skip(info.project.name !== "iphone", "läuft im iPhone-Profil");
+  const {errors, locked} = await setup(page, context);
+  await page.goto("./#daten");
+  await page.click("#lock-on");
+  await page.fill("#lp1", "2468"); await page.fill("#lp2", "2468");
+  await page.click("#lf button[type=submit]");
+  await expect.poll(() => page.evaluate(() => !!Lock.cfg?.credId)).toBe(true);
+  // the passkey sheet sends the page to the background while the check runs, and right after unlocking
+  const r = await page.evaluate(async () => {
+    const c = Lock.cfg; c.after = 0; Lock.cfg = c;
+    const vis = v => { Object.defineProperty(document, "visibilityState", {configurable: true, get: () => v}); document.dispatchEvent(new Event("visibilitychange")); };
+    const now = Date.now;
+    Lock.busy = true; vis("hidden"); Date.now = () => now() + 8000; vis("visible"); Date.now = now; Lock.busy = false;
+    const duringCheck = !document.getElementById("lock").hidden;
+    Lock.unlockedAt = Date.now(); vis("hidden"); Date.now = () => now() + 8000; vis("visible"); Date.now = now;
+    return {duringCheck, afterUnlock: !document.getElementById("lock").hidden};
+  });
+  expect(r).toEqual({duringCheck: false, afterUnlock: false});
+  expect(await locked()).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test("4-stellige PIN: Ziffernblock, entsperrt ohne OK; PIN ändern", async ({page, context}, info) => {
+  const {errors, locked} = await setup(page, context);
+  await page.goto("./#daten");
+  await page.click("#lock-on");
+  if (await page.locator('#l-mode [data-v="pin"]').count()) await page.click('#l-mode [data-v="pin"]');
+  await page.fill("#lp1", "1357"); await page.fill("#lp2", "1357");
+  await page.click("#lf button[type=submit]");
+  await expect.poll(() => page.evaluate(() => Lock.cfg?.pinLen)).toBe(4);
+  await page.evaluate(() => Lock.show());
+  await expect(page.locator(".pin-pad")).toBeVisible();
+  await expect(page.locator(".pin-ok")).toBeHidden();
+  for (const k of ["1", "3", "5", "9"]) await page.click(`.pin-pad [data-k="${k}"]`);          // wrong
+  await expect(page.locator("#lock-msg")).toHaveText("Falsche PIN.");
+  expect(await locked()).toBe(true);
+  for (const k of ["1", "3", "5", "7"]) await page.click(`.pin-pad [data-k="${k}"]`);          // right → unlocks by itself
+  await expect.poll(locked).toBe(false);
+  // change the PIN
+  await page.click("#lock-chpin");
+  await page.fill("#cp0", "1357"); await page.fill("#cp1", "8642"); await page.fill("#cp2", "8642");
+  await page.click("#cp button[type=submit]");
+  await expect(page.locator(".toast")).toContainText("PIN geändert");
+  await page.evaluate(() => Lock.show());
+  if (info.project.name === "desktop") { await expect(page.locator("#lock-pin")).toBeFocused(); await page.keyboard.type("8642"); }   // keyboard works too
+  else for (const k of ["8", "6", "4", "2"]) await page.click(`.pin-pad [data-k="${k}"]`);
   await expect.poll(locked).toBe(false);
   expect(errors).toEqual([]);
 });

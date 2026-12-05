@@ -370,7 +370,7 @@ const Lock = {
   async enable(pin, after, useBio = true) {
     const credId = useBio && await this.supported() ? await this.createPasskey() : null;
     const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
-    this.cfg = {credId, salt, pinHash: await this.pinHash(pin, salt), after};
+    this.cfg = {credId, salt, pinHash: await this.pinHash(pin, salt), pinLen: pin.length, after};
   },
   disable() { this.cfg = null; },
   show(auto = false) {
@@ -380,10 +380,21 @@ const Lock = {
     el.hidden = false; document.body.classList.add("locked");
     $("#lock-bio").hidden = !c.credId; $("#lock-bio").innerHTML = `${I.lockIc} ${/Mac|iPhone|iPad/.test(navigator.userAgent) ? (/iPhone|iPad/.test(navigator.userAgent) ? "Mit Face ID entsperren" : "Mit Touch ID entsperren") : "Entsperren"}`;
     $("#lock-pinf").hidden = !!c.credId; $("#lock-usepin").hidden = !c.credId; $("#lock-msg").textContent = "";
-    if (!c.credId) $("#lock-pin").focus();
+    $("#lock-pin").value = ""; this.dots(); $("#lock-pinf").classList.toggle("auto", !!c.pinLen);
+    // keyboard users type right away; on touch screens the keypad replaces the system keyboard
+    if (!c.credId && !("ontouchstart" in window)) setTimeout(() => { if (this.isShown()) $("#lock-pin").focus({preventScroll: true}); }, 250);
     else if (auto) this.bio(true);
   },
-  hide() { $("#lock").hidden = true; document.body.classList.remove("locked"); store.set("tracky-unlocked-at", Date.now()); },
+  hide() { $("#lock").hidden = true; document.body.classList.remove("locked"); this.unlockedAt = Date.now(); store.set("tracky-unlocked-at", Date.now()); },
+  isShown() { return !$("#lock").hidden; },
+  dots() { const n = $("#lock-pin").value.length, len = this.cfg?.pinLen || Math.max(4, n), d = $("#lock-dots");
+    if (d.children.length !== len) d.innerHTML = "<i></i>".repeat(len);
+    [...d.children].forEach((x, i) => x.classList.toggle("on", i < n)); },
+  /** Typed or tapped digit: with a known length the PIN is checked as soon as it is complete. */
+  async typed() {
+    const v = $("#lock-pin").value.replace(/\D/g, "").slice(0, 8); $("#lock-pin").value = v; this.dots();
+    const len = this.cfg?.pinLen; if (len && v.length === len) await this.pin(v);
+  },
   async bio(auto = false) {
     const c = this.cfg, msg = $("#lock-msg");
     if (this.busy) return; this.busy = true;
@@ -398,17 +409,25 @@ const Lock = {
   async pin(pin) {
     const c = this.cfg;
     if (await this.pinHash(pin, c.salt) === c.pinHash) { this.hide(); return true; }
-    $("#lock-msg").textContent = "Falsche PIN."; $("#lock-pin").value = ""; $("#lock-pin").focus(); return false;
+    $("#lock-msg").textContent = "Falsche PIN."; $("#lock-pin").value = ""; this.dots();
+    const d = $("#lock-dots"); d.classList.remove("bad"); void d.offsetWidth; d.classList.add("bad"); navigator.vibrate?.(80);
+    $("#lock-pin").focus({preventScroll: true}); return false;
   },
   init() {
     $("#lock-bio").onclick = () => this.bio();
-    $("#lock-usepin").onclick = () => { $("#lock-pinf").hidden = false; $("#lock-usepin").hidden = true; $("#lock-pin").focus(); };
+    $("#lock-usepin").onclick = () => { $("#lock-pinf").hidden = false; $("#lock-usepin").hidden = true; if (!("ontouchstart" in window)) $("#lock-pin").focus(); };
     $("#lock-pinf").onsubmit = e => { e.preventDefault(); this.pin($("#lock-pin").value); };
+    $("#lock-pin").addEventListener("input", () => this.typed());
+    $$("#lock-pinf [data-k]").forEach(b => b.onclick = () => { const i = $("#lock-pin"); i.value = b.dataset.k === "del" ? i.value.slice(0, -1) : i.value + b.dataset.k; this.typed(); });
     let hiddenAt = null;
+    /* The Face ID / passkey sheet itself sends the page to the background for a moment – that must not lock again
+       (it caused an endless loop). So: ignore while the check runs, while the lock is showing, and shortly after unlocking. */
     document.addEventListener("visibilitychange", () => {
       if (!this.on()) return;
-      if (document.visibilityState === "hidden") hiddenAt = Date.now();
-      else if (hiddenAt && Date.now() - hiddenAt > (this.cfg.after ?? 60) * 1000) this.show(true);
+      if (document.visibilityState === "hidden") { hiddenAt = this.busy || this.isShown() || Date.now() - (this.unlockedAt || 0) < 4000 ? null : Date.now(); return; }
+      if (this.busy || this.isShown()) return;
+      if (hiddenAt && Date.now() - hiddenAt > Math.max(this.cfg.after ?? 60, 3) * 1000) this.show(true);
+      hiddenAt = null;
     });
     if (this.on()) this.show(true); else $("#lock").hidden = true;
   },
@@ -4324,7 +4343,7 @@ async function drawLockCard() {
       openDlg(`<form id="lf"><div class="dlg-h"><h2>App-Sperre einschalten</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
         <div class="dlg-b">${sup ? `<div class="seg" id="l-mode" role="group" aria-label="Art der Sperre"><button type="button" data-v="bio" aria-pressed="true">${bioName} + PIN</button><button type="button" data-v="pin" aria-pressed="false">Nur PIN</button></div>
           <p class="sub" id="l-info" style="margin:0"></p>` : `<p class="sub" style="margin:0">Leg eine PIN fest.</p>`}
-          <div class="row2"><div class="field"><label for="lp1">PIN (mind. 4 Ziffern)</label><input class="input n" id="lp1" type="password" inputmode="numeric" autocomplete="new-password" required></div>
+          <div class="row2"><div class="field"><label for="lp1">PIN (4 Ziffern empfohlen)</label><input class="input n" id="lp1" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" required></div>
             <div class="field"><label for="lp2">PIN wiederholen</label><input class="input n" id="lp2" type="password" inputmode="numeric" autocomplete="new-password" required></div></div>
           <div class="field"><label for="la">Sperren, wenn Tracky im Hintergrund war für</label><select class="input" id="la"><option value="0">sofort</option><option value="60" selected>1 Minute</option><option value="300">5 Minuten</option><option value="1800">30 Minuten</option></select></div>
           <div id="l-msg"></div></div>
@@ -4339,7 +4358,7 @@ async function drawLockCard() {
       $("#lf", dlg).onsubmit = async e => {
         e.preventDefault();
         const p1 = $("#lp1", dlg).value, p2 = $("#lp2", dlg).value, m = $("#l-msg", dlg);
-        if (!/^\d{4,}$/.test(p1)) { m.innerHTML = '<div class="msg">Die PIN braucht mindestens 4 Ziffern.</div>'; return; }
+        if (!/^\d{4,8}$/.test(p1)) { m.innerHTML = '<div class="msg">Die PIN braucht 4 bis 8 Ziffern.</div>'; return; }
         if (p1 !== p2) { m.innerHTML = '<div class="msg">Die PINs stimmen nicht überein.</div>'; return; }
         try { await Lock.enable(p1, +$("#la", dlg).value, useBio); dlg.close(); toast("App-Sperre eingeschaltet"); drawLockCard(); }
         catch (err) { m.innerHTML = `<div class="msg">${esc(err?.name === "NotAllowedError" ? bioName + " wurde abgebrochen. Bitte nochmal versuchen." : "Einschalten nicht möglich: " + (err?.message || err))}</div>`; }
@@ -4352,8 +4371,25 @@ async function drawLockCard() {
   el.innerHTML = `<div class="card-h"><h2 class="inl">${I.lockIc}App-Sperre</h2><span class="chip pos">aktiv</span></div>
     <div class="card-b" style="display:grid;gap:12px"><p class="sub" style="margin:0">${c.credId ? bioName + " und PIN" : "PIN"} · sperrt ${label} im Hintergrund und bei jedem Öffnen.</p>
       ${c.credId ? `<p class="hint" style="margin:0">${bioName} läuft über den Passkey „Tracky App-Sperre“ (Passwörter-App). Den kannst du jederzeit löschen – dann entsperrst du mit der PIN.</p>` : ""}
-      <div class="actions"><button class="btn" type="button" id="lock-now">${I.lockIc} Jetzt sperren</button>${c.credId ? `<button class="btn" type="button" id="lock-pinonly">Nur noch PIN</button>` : sup ? `<button class="btn" type="button" id="lock-addbio">${bioName} hinzufügen</button>` : ""}<button class="btn danger" type="button" id="lock-off">Ausschalten</button></div></div>`;
+      <div class="actions"><button class="btn" type="button" id="lock-now">${I.lockIc} Jetzt sperren</button><button class="btn" type="button" id="lock-chpin">PIN ändern</button>${c.credId ? `<button class="btn" type="button" id="lock-pinonly">Nur noch PIN</button>` : sup ? `<button class="btn" type="button" id="lock-addbio">${bioName} hinzufügen</button>` : ""}<button class="btn danger" type="button" id="lock-off">Ausschalten</button></div></div>`;
   $("#lock-now").onclick = () => Lock.show();
+  $("#lock-chpin").onclick = () => {
+    openDlg(`<form id="cp"><div class="dlg-h"><h2>PIN ändern</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+      <div class="dlg-b"><div class="field"><label for="cp0">Aktuelle PIN</label><input class="input n" id="cp0" type="password" inputmode="numeric" autocomplete="off" required></div>
+        <div class="row2"><div class="field"><label for="cp1">Neue PIN (4 Ziffern)</label><input class="input n" id="cp1" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" required></div>
+          <div class="field"><label for="cp2">Wiederholen</label><input class="input n" id="cp2" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" required></div></div>
+        <p class="hint" style="margin:0">Mit genau 4 Ziffern entsperrt Tracky sofort nach der letzten Ziffer – ohne OK.</p><div id="cp-m"></div></div>
+      <div class="dlg-f"><span></span><div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
+    $("#cp", dlg).onsubmit = async e => {
+      e.preventDefault(); const cf = Lock.cfg, m = $("#cp-m", dlg), p1 = $("#cp1", dlg).value, p2 = $("#cp2", dlg).value;
+      if (await Lock.pinHash($("#cp0", dlg).value, cf.salt) !== cf.pinHash) { m.innerHTML = '<div class="msg">Die aktuelle PIN stimmt nicht.</div>'; return; }
+      if (!/^\d{4,8}$/.test(p1)) { m.innerHTML = '<div class="msg">Bitte 4 bis 8 Ziffern.</div>'; return; }
+      if (p1 !== p2) { m.innerHTML = '<div class="msg">Die neuen PINs stimmen nicht überein.</div>'; return; }
+      cf.salt = b64(crypto.getRandomValues(new Uint8Array(16))); cf.pinHash = await Lock.pinHash(p1, cf.salt); cf.pinLen = p1.length; Lock.cfg = cf;
+      dlg.close(); toast("PIN geändert"); drawLockCard();
+    };
+    $("#cp0", dlg).focus();
+  };
   const pb = $("#lock-pinonly"); if (pb) pb.onclick = () => { const cf = Lock.cfg; cf.credId = null; Lock.cfg = cf; toast("Entsperren nur noch mit PIN. Den Passkey kannst du in der Passwörter-App löschen."); drawLockCard(); };
   const ab = $("#lock-addbio"); if (ab) ab.onclick = async () => { try { const id = await Lock.createPasskey(); const cf = Lock.cfg; cf.credId = id; Lock.cfg = cf; toast(bioName + " hinzugefügt"); drawLockCard(); } catch (err) { toast(err?.name === "NotAllowedError" ? "Abgebrochen" : "Nicht möglich: " + (err?.message || err)); } };
   $("#lock-off").onclick = () => {
@@ -5006,7 +5042,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v57";
+const APP_VERSION = "tracky-v58";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
