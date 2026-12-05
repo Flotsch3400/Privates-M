@@ -1,20 +1,22 @@
 /* Tracky service worker: makes the app installable and lets it open instantly.
    The app shell is served from the cache right away (no waiting for the network on every start).
-   A new version arrives as a new sw.js: it downloads the new page in the background, checks that it really is
+   The app is index.html + app.css + app.js (both with ?v=<version>, so old and new files never mix).
+   A new version arrives as a new sw.js: it downloads the new files in the background, checks that they really are
    the new version, and takes over; the page notices (version.json / controllerchange) and reloads from the cache.
    Fonts are cached too; all other sites (prices, logos) are not touched. */
-const CACHE = "tracky-v56";
+const CACHE = "tracky-v57";
 const SHELL = ["manifest.webmanifest", "branding/favicon.svg", "branding/icon-192.png", "branding/icon-512.png", "branding/apple-touch-icon.png"];
 const FONTS = "tracky-fonts-1";
 
 self.addEventListener("install", e => {
   e.waitUntil((async () => {
-    // fresh copy of the page, past every HTTP/CDN cache; only accept it when it carries this version
-    const res = await fetch(new Request("index.html?sw=" + CACHE, {cache: "no-store"}));
-    const txt = await res.clone().text();
-    if (!res.ok || !txt.includes(`const APP_VERSION = "${CACHE}"`)) throw new Error("stale page – try again later");
+    // fresh copies of page, styles and code, past every HTTP/CDN cache; only accept them when they carry this version
+    const get = u => fetch(new Request(u, {cache: "no-store"}));
+    const [page, css, js] = await Promise.all([get("index.html?sw=" + CACHE), get(`app.css?v=${CACHE}`), get(`app.js?v=${CACHE}`)]);
+    const [pt, jt] = await Promise.all([page.clone().text(), js.clone().text()]);
+    if (!page.ok || !css.ok || !js.ok || !pt.includes(`app.js?v=${CACHE}`) || !jt.includes(`const APP_VERSION = "${CACHE}"`)) throw new Error("stale files – try again later");
     const c = await caches.open(CACHE);
-    await c.put("index.html", res);
+    await Promise.all([c.put("index.html", page), c.put(`app.css?v=${CACHE}`, css), c.put(`app.js?v=${CACHE}`, js)]);
     await c.addAll(SHELL.map(u => new Request(u, {cache: "reload"})));
     await self.skipWaiting();
   })());

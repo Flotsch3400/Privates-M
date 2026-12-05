@@ -3,9 +3,12 @@ const {test, expect} = require("@playwright/test");
 const fs = require("fs"), path = require("path");
 const {offline, openWithDemo} = require("./helpers");
 
-test("Versionsnummer ist in index.html, sw.js und version.json gleich", () => {
+test("Versionsnummer ist in app.js, index.html, sw.js und version.json gleich", () => {
   const root = path.join(__dirname, "..");
-  const app = fs.readFileSync(path.join(root, "index.html"), "utf8").match(/const APP_VERSION = "([^"]+)"/)[1];
+  const app = fs.readFileSync(path.join(root, "app.js"), "utf8").match(/const APP_VERSION = "([^"]+)"/)[1];
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  expect(html).toContain(`app.js?v=${app}`);
+  expect(html).toContain(`app.css?v=${app}`);
   const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8").match(/const CACHE = "([^"]+)"/)[1];
   const vj = JSON.parse(fs.readFileSync(path.join(root, "version.json"), "utf8")).v;
   expect([sw, vj]).toEqual([app, app]);

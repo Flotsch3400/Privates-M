@@ -13,6 +13,8 @@ test("App startet aus dem Speicher – sofort und auch offline", async ({page, c
   // cached page carries the current version
   const v = await page.evaluate(() => APP_VERSION);
   expect(await page.evaluate(v => caches.has(v), v)).toBe(true);
+  // page, styles and code are all in the cache for this version
+  expect(await page.evaluate(async v => { const c = await caches.open(v); return Promise.all(["index.html", `app.css?v=${v}`, `app.js?v=${v}`].map(async u => !!(await c.match(u)))); }, v)).toEqual([true, true, true]);
   const res = await page.reload();
   expect(res.fromServiceWorker()).toBe(true);
   await expect(page.locator("#view")).not.toBeEmpty();
