@@ -10,6 +10,7 @@ test("Wiederherstellungspunkte: täglich und vor Bewertungen; Zurückholen und w
   await page.click('#v-mode [data-v="plat"]');
   await page.click("#v-save");
   await expect.poll(() => page.evaluate(() => DB.snapshots.length)).toBe(n0 + 1);
+  await expect(page.locator(".toast-undo")).toHaveText("▶ Ansehen", {timeout: 6000});   // the recap hint comes 1.8 s later – let it pass first
   await expect.poll(() => page.evaluate(async () => (await RP.list()).map(x => x.reason))).toContain("Vor einer neuen Bewertung");
   // back to the point → the new valuation is gone
   await page.goto("./#daten");
