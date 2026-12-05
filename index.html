@@ -425,6 +425,22 @@ body.t-lf .lf-tabs button[aria-pressed="true"]{background:var(--brand);color:#ff
 .dlg-b .v-copy:not(.big),.v-try .v-copy{background:var(--surface-2);color:var(--ink-2);border:1px solid var(--line-2);width:34px;height:34px}
 .v-try .v-copy{width:26px;height:26px;vertical-align:middle}
 .v-chip .v-meta.mono{font-family:var(--f-mono);letter-spacing:.02em}
+.gc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
+.gc{position:relative;display:grid;gap:10px;padding:16px;border-radius:18px;cursor:pointer;color:var(--ink);background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);overflow:hidden;transition:transform .12s,box-shadow .12s}
+.gc::before{content:"";position:absolute;inset:0 0 auto 0;height:5px;background:linear-gradient(90deg,var(--brand),#7C3AED)}
+.gc.phys::before{background:linear-gradient(90deg,#F59E0B,#DB2777)}.gc.lf::before{background:linear-gradient(90deg,#FF8000,#E64A00)}
+.gc:hover{transform:translateY(-1px);box-shadow:var(--shadow-lg)}.gc:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.gc-top{display:flex;align-items:center;gap:10px}.gc-shop{flex:1;min-width:0}.gc-shop b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gc-shop small{color:var(--ink-3);font-size:12px}
+.gc-amt{font-size:28px;font-weight:800;letter-spacing:-.02em}
+.gc-sec{display:flex;align-items:center;gap:6px;padding:6px 6px 6px 10px;border-radius:10px;background:var(--surface-2)}
+.gc-sl{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);width:38px}
+.gc-code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:.12em;font-size:13.5px}.gc-code.shown{letter-spacing:.03em;user-select:all;-webkit-user-select:all}
+.gc-b{all:unset;box-sizing:border-box;cursor:pointer;width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:var(--ink-2);background:var(--surface);border:1px solid var(--line-2)}
+.gc-b .ic{width:15px;height:15px}.gc-b:hover{border-color:var(--brand)}.gc-b.ok{background:var(--pos-bg);color:var(--pos);border-color:var(--pos)}.gc-b:focus-visible{outline:2px solid var(--focus)}
+.gc-note{font-size:12.5px;color:var(--ink-2)}
+.xp{font-size:11.5px;font-weight:650;padding:3px 8px;border-radius:999px;background:var(--surface-2);color:var(--ink-2);white-space:nowrap}
+.xp.soon{background:var(--warn-bg);color:var(--warn)}.xp.bad{background:var(--neg-bg);color:var(--neg)}
+.v-chip .xp{background:rgba(255,255,255,.25);color:#fff;font-size:10.5px;padding:1px 6px}
 .v-sum{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px}
 .v-sum>div:first-child{display:grid;gap:2px}.v-sum b{font-size:24px;font-weight:800;letter-spacing:-.02em}
 .v-try{display:grid;gap:4px;max-width:340px}.v-try b{font-size:inherit;font-weight:700;letter-spacing:0;color:var(--ink)}.v-try label{font-size:12.5px;font-weight:550;color:var(--ink-2)}
@@ -1119,6 +1135,7 @@ I.percent = svg('<line x1="19" x2="5" y1="5" y2="19"/><circle cx="6.5" cy="6.5" 
 I.tag = svg('<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>');
 I.landmark = svg('<line x1="3" x2="21" y1="22" y2="22"/><line x1="6" x2="6" y1="18" y2="11"/><line x1="10" x2="10" y1="18" y2="11"/><line x1="14" x2="14" y1="18" y2="11"/><line x1="18" x2="18" y1="18" y2="11"/><polygon points="12 2 20 7 4 7"/>');
 I.eye = svg('<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>');
+I.copy = svg('<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>');
 I.eyeOff = svg('<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>');
 I.lockIc = svg('<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>');
 I.camera = svg('<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>');
@@ -1134,6 +1151,7 @@ const NAV = [
   ["edelmetalle", "Edelmetalle", I.coins, "Edelmetalle", "Vermögen", false],
   ["einkommen", "Einkommen", I.banknote, "Einkommen", "Vermögen", true],
   ["lieferando", "Lieferando", `<span class="lf-ic" aria-hidden="true">${I.utensils}<img src="https://www.google.com/s2/favicons?domain=lieferando.at&sz=64" alt="" referrerpolicy="no-referrer" onload="this.classList.add('ok')" onerror="this.remove()"></span>`, "Lieferando", "Vermögen", true],
+  ["gutscheine", "Gutscheine", I.gift, "Gutscheine", "Vermögen", false],
   ["planung", "Ziele & Planung", I.target, "Ziele", "Vermögen", false],
   ["bewertung", "Neue Bewertung", I.plusCircle, "Bewerten", "Verwalten", false],
   ["verlauf", "Verlauf", I.history, "Verlauf", "Verwalten", false],
@@ -1178,6 +1196,7 @@ function migrate() {
   p.budget ||= {income: 0, expenses: 0}; p.cashflows ||= [];
   const inc = DB.income ||= {};
   inc.entries ||= []; inc.orders ||= []; inc.deals ||= []; inc.settings ||= {}; inc.vouchers ||= [];
+  DB.giftcards ||= [];
   if (inc.settings.discount == null) inc.settings.discount = 0.1;
   if (inc.settings.serviceRate == null) inc.settings.serviceRate = 0.025;
   if (inc.settings.serviceCap == null) inc.settings.serviceCap = 0.89;
@@ -4060,7 +4079,7 @@ function orderDialog(o, done) {
     if (selV && !vouchers().some(v => v.id === selV)) selV = null;
     const cur = R.find(x => x.v.id === selV), sel = selV && !cur ? vouchers().find(v => v.id === selV) : null;
     if (cur && !manualV) { $("#o-v", dlg).value = fmtN.format(cur.covered); $("#o-p", dlg).value = ((cur.v.discount || 0) * 100).toLocaleString("de-DE", {maximumFractionDigits: 2}); }
-    const opt = x => `<button type="button" class="v-opt ${x.v.id === selV ? "on" : ""}" data-vsel="${x.v.id}"><b class="num">${eur(x.bal)}</b><small>${esc(x.v.label || "Gutschein")}${x === R[0] ? " · Empfehlung" : ""}</small></button>`;
+    const opt = x => `<button type="button" class="v-opt ${x.v.id === selV ? "on" : ""}" data-vsel="${x.v.id}"><b class="num">${eur(x.bal)}</b><small>${x.v.label ? "Code ••••" : "ohne Code"}${x === R[0] ? " · Empfehlung" : ""}</small></button>`;
     el.innerHTML = !(B > 0) ? `<div class="v-head">💳 Gutschein</div><p class="hint" style="margin:0">Trag die Beträge ein – dann schlägt Tracky den passendsten Gutschein vor.</p>`
       : !R.length && !sel ? `<div class="v-head">💳 Gutschein</div><p class="hint" style="margin:0">Kein Gutschein mit Guthaben mehr – neue legst du auf der Lieferando-Seite unter „Gutscheine“ an.</p>`
       : `<div class="v-head">💳 ${cur ? `<b>${esc(vName(cur.v))}</b> <span class="muted">(noch ${eur(cur.bal)})</span> ${vCopyBtn(cur.v, true)}` : sel ? `<b>${esc(vName(sel))}</b> <span class="neg">kein Guthaben mehr</span>` : "Kein Gutschein aus der Liste"}</div>
@@ -4394,12 +4413,12 @@ function messagesDialog(o, done) {
 const vouchers = () => DB.income.vouchers || (DB.income.vouchers = []);
 const vUsed = (v, exceptOrder) => DB.income.orders.filter(o => o.voucherId === v.id && o.id !== exceptOrder).reduce((t, o) => t + (orderCalc(o).V || 0), 0);
 const vBal = (v, exceptOrder) => Math.max(0, round2(v.start - vUsed(v, exceptOrder)));
-const vName = v => v.label || `Gutschein ${eurPlain(v.start)}`;
+const vName = v => `Gutschein ${eurPlain(v.start)}`;   // never shows the code
 /** Small button that copies the voucher code with one tap (nothing to copy → no button). */
 const vCopyBtn = (v, big) => v.label ? `<button type="button" class="v-copy ${big ? "big" : ""}" data-vcopy="${esc(v.id)}" title="Code kopieren" aria-label="Code ${esc(v.label)} kopieren">${I.copy || "⧉"}${big ? " Code kopieren" : ""}</button>` : "";
 function bindVCopy(root) {
   $$("[data-vcopy]", root).forEach(b => b.onclick = e => { e.stopPropagation(); e.preventDefault(); const v = vouchers().find(x => x.id === b.dataset.vcopy); if (!v) return;
-    copyText(v.label, null).then(() => { b.classList.add("ok"); setTimeout(() => b.classList.remove("ok"), 1400); toast(`Code ${v.label} kopiert – bei Lieferando einfügen`); }); });
+    copyText(v.label, null).then(() => { b.classList.add("ok"); setTimeout(() => b.classList.remove("ok"), 1400); toast("Code kopiert – bei Lieferando einfügen"); }); });
   $$("[data-vcopy]", root).forEach(b => b.addEventListener("keydown", e => e.stopPropagation()));
 }
 /** Ranks the vouchers for an order total: exact fit first; rather a smaller one that covers nearly everything than cutting into a big one; avoid crumbs. */
@@ -4408,10 +4427,15 @@ function rankVouchers(total, exceptOrder) {
   return vouchers().map(v => {
     const bal = vBal(v, exceptOrder); if (bal < .01) return null;
     const covered = Math.min(bal, B), uncovered = round2(B - covered), remaining = round2(bal - covered);
-    const score = uncovered + remaining * .5 + (remaining > .004 && remaining < 5 ? 3 : 0) - (v.discount || 0) * covered * .05;
+    const days = v.expires ? daysUntil(v.expires) : null;
+    if (days != null && days < 0) return null;                         // expired: not offered any more
+    const score = uncovered + remaining * .5 + (remaining > .004 && remaining < 5 ? 3 : 0) - (v.discount || 0) * covered * .05 - (days != null && days <= 30 ? 2.5 : 0);
     return {v, bal, covered, uncovered, remaining, score};
   }).filter(Boolean).sort((a, b) => a.score - b.score || b.v.discount - a.v.discount);
 }
+const daysUntil = iso => Math.round((parseD(iso) - parseD(todayISO())) / 864e5);
+const expiryChip = iso => { if (!iso) return ""; const d = daysUntil(iso);
+  return d < 0 ? `<span class="xp bad">abgelaufen ${fmtDate(iso)}</span>` : d <= 30 ? `<span class="xp soon">${d === 0 ? "läuft heute ab" : `noch ${d} Tag${d === 1 ? "" : "e"}`}</span>` : `<span class="xp">bis ${fmtDate(iso)}</span>`; };
 function voucherWhy(r, list) {
   if (r.uncovered < .005 && r.remaining < .005) return "passt genau – danach ist er aufgebraucht";
   if (r.uncovered < .005) return `deckt die ganze Bestellung, danach bleiben ${eur(r.remaining)} drauf`;
@@ -4433,7 +4457,8 @@ function voucherAddDialog(done) {
     <div class="dlg-b">
       <div class="row2"><div class="field"><label for="v-a">Restguthaben</label><input class="input n" id="v-a" inputmode="decimal" placeholder="0,00" required></div>
         <div class="field"><label for="v-l">Gutscheincode</label><input class="input mono" id="v-l" placeholder="z. B. ABCD-1234" autocomplete="off" spellcheck="false" autocapitalize="characters"></div></div>
-      <div class="field"><label for="v-p">Gekauft mit Rabatt (%)</label><input class="input n" id="v-p" inputmode="decimal" value="${pct(d0)}" style="max-width:140px"><span class="hint">Mit wie viel Rabatt du den Gutschein gekauft hast – für den Gewinn.</span></div>
+      <div class="row2"><div class="field"><label for="v-p">Gekauft mit Rabatt (%)</label><input class="input n" id="v-p" inputmode="decimal" value="${pct(d0)}"><span class="hint">Für den Gewinn.</span></div>
+        <div class="field"><label for="v-x">Gültig bis (optional)</label><input class="input" type="date" id="v-x"></div></div>
       <details class="v-more"><summary>Mehrere auf einmal einfügen</summary>
         <div class="field" style="margin-top:8px"><textarea class="input" id="v-bulk" style="min-height:110px" placeholder="ABCD-1234 13,20&#10;EFGH-5678 25&#10;JKLM-9012 50 20%"></textarea><span class="hint">Eine Zeile pro Gutschein: Code und Restguthaben, dahinter optional der Rabatt in %.</span></div>
         <div class="hint" id="v-prev"></div></details>
@@ -4442,7 +4467,7 @@ function voucherAddDialog(done) {
   let added = 0, chain = false;
   const disc = () => { const v = parseNum($("#v-p", dlg).value); return okNum(v) ? v / 100 : d0; };
   $("#v-bulk", dlg).oninput = e => { const L = parseVoucherLines(e.target.value, disc()); $("#v-prev", dlg).textContent = L.length ? `${L.length} Gutschein${L.length === 1 ? "" : "e"} · zusammen ${eurPlain(L.reduce((t, x) => t + x.start, 0))}` : ""; $("#v-a", dlg).required = !L.length; };
-  const add = x => { vouchers().push({id: "v" + uid(), label: x.label || "", start: x.start, discount: x.discount, added: todayISO()}); added++; };
+  const add = x => { const ex = $("#v-x", dlg).value; vouchers().push({id: "v" + uid(), label: x.label || "", start: x.start, discount: x.discount, added: todayISO(), ...(ex ? {expires: ex} : {})}); added++; };
   $("#vf", dlg).onsubmit = e => {
     e.preventDefault();
     const bulk = parseVoucherLines($("#v-bulk", dlg).value, disc());
@@ -4460,16 +4485,19 @@ function voucherEditDialog(v, done) {
   openDlg(`<form id="ve"><div class="dlg-h"><h2>${esc(vName(v))}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
     <div class="dlg-b">
       <div class="v-big"><span class="muted">Restguthaben</span><b class="num">${eur(bal)}</b><span class="muted">von ${eur(v.start)} beim Anlegen</span></div>
-      <div class="row2"><div class="field"><label for="ve-l">Gutscheincode</label><div class="inl" style="gap:6px"><input class="input mono" id="ve-l" value="${esc(v.label || "")}" placeholder="optional" spellcheck="false" style="flex:1">${vCopyBtn(v)}</div></div>
+      <div class="row2"><div class="field"><label for="ve-l">Gutscheincode</label><div class="inl" style="gap:6px"><input class="input mono" id="ve-l" type="password" value="${esc(v.label || "")}" placeholder="optional" spellcheck="false" autocomplete="off" style="flex:1"><button type="button" class="gc-b" id="ve-eye" aria-label="Code einblenden">${I.eye}</button>${vCopyBtn(v)}</div></div>
         <div class="field"><label for="ve-p">Gekauft mit Rabatt (%)</label><input class="input n" id="ve-p" inputmode="decimal" value="${((v.discount || 0) * 100).toLocaleString("de-DE", {maximumFractionDigits: 2})}"></div></div>
-      <div class="field"><label for="ve-b">Restguthaben korrigieren</label><input class="input n" id="ve-b" inputmode="decimal" value="${fmtN.format(bal)}"><span class="hint">Falls es nicht mit Lieferando übereinstimmt.</span></div>
+      <div class="row2"><div class="field"><label for="ve-b">Restguthaben korrigieren</label><input class="input n" id="ve-b" inputmode="decimal" value="${fmtN.format(bal)}"><span class="hint">Falls es nicht mit Lieferando übereinstimmt.</span></div>
+        <div class="field"><label for="ve-x">Gültig bis</label><input class="input" type="date" id="ve-x" value="${esc(v.expires || "")}"></div></div>
       ${uses.length ? `<div><div class="eyebrow" style="margin-bottom:6px">Eingelöst bei</div>${uses.map(o => `<div class="plat-row" style="cursor:default"><span class="nm with-logo">${restLogo(o.restaurant || "Lieferando")}<span><b>${esc(o.restaurant || "Lieferando")}</b><small>${fmtDate(o.date)}</small></span></span><span class="num neg">−${eur(orderCalc(o).V)}</span></div>`).join("")}</div>` : '<p class="hint" style="margin:0">Noch nicht eingelöst.</p>'}
     </div>
     <div class="dlg-f"><button class="btn danger" type="button" data-del>Entfernen</button><div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
   bindVCopy(dlg);
+  $("#ve-eye", dlg).onclick = () => { const i = $("#ve-l", dlg), on = i.type === "password"; i.type = on ? "text" : "password"; $("#ve-eye", dlg).innerHTML = on ? I.eyeOff : I.eye; };
   $("#ve", dlg).onsubmit = e => {
     e.preventDefault();
     v.label = $("#ve-l", dlg).value.trim();
+    const ex = $("#ve-x", dlg).value; if (ex) v.expires = ex; else delete v.expires;
     const p = parseNum($("#ve-p", dlg).value); if (okNum(p)) v.discount = p / 100;
     const nb = parseNum($("#ve-b", dlg).value); if (okNum(nb) && Math.abs(nb - bal) >= .005) v.start = round2(v.start + nb - bal);
     save(true); dlg.close(); toast("Gutschein gespeichert"); done?.();
@@ -4482,9 +4510,9 @@ function drawVouchers(root, done) {
   root.innerHTML = !L.length ? `<div class="v-empty"><p class="sub" style="margin:0">Leg deine Lieferando-Gutscheine an – Tracky schlägt dann bei jeder Bestellung den passendsten vor und bucht ihn ab.</p><button class="btn primary" type="button" data-vadd>${I.plus} Gutscheine hinzufügen</button></div>` : `
     <div class="v-sum"><div><span class="eyebrow">Guthaben gesamt</span><b class="num">${eur(sum)}</b><small class="muted">${open.length} Gutschein${open.length === 1 ? "" : "e"} · gekauft für ${eur(paid)}</small></div>
       <div class="v-try"><label for="v-try">Welcher passt für …</label><div class="inl" style="gap:6px"><input class="input n" id="v-try" inputmode="decimal" placeholder="Betrag €" style="width:110px"></div><div class="hint" id="v-tryres"></div></div></div>
-    <div class="v-list">${open.map(x => `<div class="v-chip" role="button" tabindex="0" data-v="${x.v.id}" aria-label="${esc(vName(x.v))}: noch ${eur(x.bal)} – öffnen">${vCopyBtn(x.v)}<span class="v-amt num">${eur(x.bal)}</span><span class="v-meta ${x.v.label ? "mono" : ""}">${esc(x.v.label || "ohne Code")} · ${Math.round((x.v.discount || 0) * 100)} %</span><span class="v-bar"><i style="width:${Math.min(100, x.bal / (x.v.start || x.bal) * 100)}%"></i></span></div>`).join("")}
+    <div class="v-list">${open.map(x => `<div class="v-chip" role="button" tabindex="0" data-v="${x.v.id}" aria-label="${esc(vName(x.v))}: noch ${eur(x.bal)} – öffnen">${vCopyBtn(x.v)}<span class="v-amt num">${eur(x.bal)}</span><span class="v-meta ${x.v.label ? "mono" : ""}">${x.v.label ? "Code ••••••" : "ohne Code"} · ${Math.round((x.v.discount || 0) * 100)} %</span>${x.v.expires ? `<span class="v-meta">${expiryChip(x.v.expires)}</span>` : ""}<span class="v-bar"><i style="width:${Math.min(100, x.bal / (x.v.start || x.bal) * 100)}%"></i></span></div>`).join("")}
       <button type="button" class="v-chip v-add" data-vadd>${I.plus}<span>Hinzufügen</span></button></div>
-    ${empty.length ? `<details class="v-more"><summary>Aufgebraucht (${empty.length})</summary><div class="v-list" style="margin-top:8px">${empty.map(x => `<button type="button" class="v-chip done" data-v="${x.v.id}"><span class="v-amt num">${eur(x.v.start)}</span><span class="v-meta">${esc(x.v.label || "Gutschein")} · aufgebraucht</span></button>`).join("")}</div></details>` : ""}`;
+    ${empty.length ? `<details class="v-more"><summary>Aufgebraucht (${empty.length})</summary><div class="v-list" style="margin-top:8px">${empty.map(x => `<button type="button" class="v-chip done" data-v="${x.v.id}"><span class="v-amt num">${eur(x.v.start)}</span><span class="v-meta">${x.v.label ? "Code ••••" : "ohne Code"} · aufgebraucht</span></button>`).join("")}</div></details>` : ""}`;
   $$("[data-vadd]", root).forEach(b => b.onclick = () => voucherAddDialog(done));
   $$("[data-v]", root).forEach(b => { b.onclick = () => voucherEditDialog(vouchers().find(v => v.id === b.dataset.v), done); b.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); b.click(); } }; });
   bindVCopy(root);
@@ -4492,6 +4520,101 @@ function drawVouchers(root, done) {
   tr?.addEventListener("input", () => { const B = parseNum(tr.value), R = okNum(B) ? rankVouchers(B) : [], best = R[0];
     $("#v-tryres", root).innerHTML = best ? `<b>${esc(vName(best.v))}</b> ${vCopyBtn(best.v)} (noch ${eur(best.bal)}) – ${voucherWhy(best, R)}` : tr.value.trim() ? "Kein Gutschein mit Guthaben." : ""; bindVCopy($("#v-tryres", root)); });
 }
+/* ================= View: Gutscheine (gift cards: digital or physical) ================= */
+const GIFT_SHOPS = {"amazon": "amazon.de", "ikea": "ikea.com", "zalando": "zalando.at", "media markt": "mediamarkt.at", "mediamarkt": "mediamarkt.at", "saturn": "saturn.de", "h&m": "hm.com", "thalia": "thalia.at",
+  "douglas": "douglas.at", "spotify": "spotify.com", "apple": "apple.com", "itunes": "apple.com", "google play": "play.google.com", "steam": "steampowered.com", "netflix": "netflix.com", "playstation": "playstation.com",
+  "xbox": "xbox.com", "nintendo": "nintendo.com", "wolt": "wolt.com", "foodora": "foodora.at", "mjam": "foodora.at", "billa": "billa.at", "spar": "spar.at", "hofer": "hofer.at", "rewe": "rewe.de", "dm": "dm.at",
+  "bipa": "bipa.at", "müller": "mueller.at", "xxxlutz": "xxxlutz.at", "decathlon": "decathlon.at", "about you": "aboutyou.at", "booking": "booking.com", "airbnb": "airbnb.com", "eventim": "eventim.de",
+  "oeticket": "oeticket.com", "cineplexx": "cineplexx.at", "starbucks": "starbucks.at", "zara": "zara.com", "nike": "nike.com", "adidas": "adidas.at", "intersport": "intersport.at", "hervis": "hervis.at",
+  "otto": "otto.de", "ebay": "ebay.at", "lieferando": "lieferando.at", "uber": "uber.com", "bahn": "bahn.de", "öbb": "oebb.at", "obb": "oebb.at", "lego": "lego.com", "flaschenpost": "flaschenpost.de"};
+const giftDomain = g => g.domain || GIFT_SHOPS[Object.keys(GIFT_SHOPS).sort((a, b) => b.length - a.length).find(k => norm(g.shop || "").includes(k))] || guessDomain(g.shop || "") || "";
+const giftcards = () => DB.giftcards || (DB.giftcards = []);
+const giftActive = g => !g.redeemed && (+g.amount || 0) > .004 && !(g.expires && daysUntil(g.expires) < 0);
+/** Masked secret with eye (shows it for 30 s) and copy (works without showing it). */
+const secretRow = (label, kind, id) => `<div class="gc-sec"><span class="gc-sl">${label}</span><span class="gc-code mono" data-sec="${kind}:${id}">••••••••</span>
+  <button type="button" class="gc-b" data-reveal="${kind}:${id}" aria-label="${label} einblenden" title="Einblenden">${I.eye}</button><button type="button" class="gc-b" data-cp="${kind}:${id}" aria-label="${label} kopieren" title="Kopieren">${I.copy}</button></div>`;
+function secretOf(key) {
+  const [kind, id] = key.split(":"), g = kind === "lf" ? vouchers().find(v => v.id === id) : giftcards().find(x => x.id === id.replace(/^pin-/, ""));
+  return kind === "lf" ? g?.label : id.startsWith("pin-") ? g?.pin : g?.code;
+}
+function bindSecrets(root) {
+  $$("[data-reveal]", root).forEach(b => b.onclick = e => { e.stopPropagation();
+    const el = $(`[data-sec="${b.dataset.reveal}"]`, root), on = el.classList.toggle("shown");
+    el.textContent = on ? secretOf(b.dataset.reveal) || "–" : "••••••••"; b.innerHTML = on ? I.eyeOff : I.eye; b.setAttribute("aria-label", on ? "Ausblenden" : "Einblenden");
+    clearTimeout(el._t); if (on) el._t = setTimeout(() => { if (el.isConnected && el.classList.contains("shown")) b.click(); }, 30000); });
+  $$("[data-cp]", root).forEach(b => b.onclick = e => { e.stopPropagation(); const v = secretOf(b.dataset.cp); if (!v) return;
+    copyText(v, null).then(() => { b.classList.add("ok"); setTimeout(() => b.classList.remove("ok"), 1400); toast("Kopiert – ohne dass er angezeigt wurde"); }); });
+}
+function giftDialog(g, done) {
+  const isNew = !g, x = g ? {...g} : {kind: "digital"};
+  const shops = [...new Set([...giftcards().map(z => z.shop).filter(Boolean), "Amazon", "IKEA", "Zalando", "MediaMarkt", "Thalia", "Douglas", "Spotify", "Apple", "Wolt", "dm", "Decathlon"])];
+  openDlg(`<form id="gf"><div class="dlg-h"><h2 class="inl">${I.gift}${isNew ? "Gutschein hinzufügen" : "Gutschein bearbeiten"}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+    <div class="dlg-b">
+      <div class="row2"><div class="field"><label for="g-s">Shop</label><input class="input" id="g-s" value="${esc(x.shop || "")}" list="g-sl" placeholder="z. B. Amazon" required autocomplete="off"><datalist id="g-sl">${shops.map(z => `<option value="${esc(z)}">`).join("")}</datalist></div>
+        <div class="field"><span class="lbl">Art</span><div class="seg" id="g-k"><button type="button" data-v="digital">💳 Digital</button><button type="button" data-v="physisch">🎁 Physisch</button></div></div></div>
+      <div class="row2"><div class="field"><label for="g-a">Betrag / Restwert</label><input class="input n" id="g-a" inputmode="decimal" value="${x.amount != null ? fmtN.format(x.amount) : ""}" placeholder="0,00" required></div>
+        <div class="field"><label for="g-x">Gültig bis</label><input class="input" type="date" id="g-x" value="${esc(x.expires || "")}"></div></div>
+      <div class="row2"><div class="field"><label for="g-c">Gutscheincode</label><div class="inl" style="gap:6px"><input class="input mono" id="g-c" type="${isNew ? "text" : "password"}" value="${esc(x.code || "")}" autocomplete="off" spellcheck="false" placeholder="optional" style="flex:1"><button type="button" class="gc-b" data-eye="g-c" aria-label="Code einblenden">${I.eye}</button></div></div>
+        <div class="field"><label for="g-p">PIN (optional)</label><div class="inl" style="gap:6px"><input class="input mono" id="g-p" type="${isNew ? "text" : "password"}" value="${esc(x.pin || "")}" autocomplete="off" spellcheck="false" inputmode="numeric" style="flex:1"><button type="button" class="gc-b" data-eye="g-p" aria-label="PIN einblenden">${I.eye}</button></div></div></div>
+      <div class="field"><label for="g-n">Notiz</label><input class="input" id="g-n" value="${esc(x.note || "")}" placeholder="z. B. Geburtstag von Oma, liegt in der Schublade"></div>
+      ${!isNew ? `<label class="check"><input type="checkbox" id="g-r" ${x.redeemed ? "checked" : ""}> Komplett eingelöst</label>` : ""}
+      <div class="hint" id="g-msg" aria-live="polite"></div></div>
+    <div class="dlg-f">${!isNew ? '<button class="btn danger" type="button" data-del>Entfernen</button>' : ""}<div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
+  let kind = x.kind || "digital";
+  const paint = () => $$("#g-k button", dlg).forEach(b => b.setAttribute("aria-pressed", b.dataset.v === kind));
+  $$("#g-k button", dlg).forEach(b => b.onclick = () => { kind = b.dataset.v; paint(); }); paint();
+  $$("[data-eye]", dlg).forEach(b => b.onclick = () => { const i = $("#" + b.dataset.eye, dlg), on = i.type === "password"; i.type = on ? "text" : "password"; b.innerHTML = on ? I.eyeOff : I.eye; });
+  $("[data-del]", dlg)?.addEventListener("click", () => { dlg.close(); removeWithUndo(giftcards(), g, `${g.shop} entfernt`, done); done(); });
+  $("#gf", dlg).onsubmit = e => {
+    e.preventDefault();
+    const a = parseNum($("#g-a", dlg).value), shop = $("#g-s", dlg).value.trim();
+    if (!shop || !okNum(a) || a < 0) { $("#g-msg", dlg).innerHTML = '<span class="neg">Bitte Shop und Betrag angeben.</span>'; return; }
+    const rec = {shop, kind, amount: round2(a), code: $("#g-c", dlg).value.trim(), pin: $("#g-p", dlg).value.trim(), expires: $("#g-x", dlg).value || "", note: $("#g-n", dlg).value.trim(), redeemed: !!$("#g-r", dlg)?.checked};
+    if (isNew) giftcards().push({id: "g" + uid(), added: todayISO(), ...rec}); else Object.assign(g, rec);
+    save(true); dlg.close(); toast(isNew ? `${shop}-Gutschein gespeichert` : "Gutschein gespeichert"); done();
+  };
+  $("#g-s", dlg).focus();
+}
+let gcFilter = "alle", gcSort = "ablauf";
+VIEWS.gutscheine = v => {
+  v.innerHTML = `<div class="head"><div><h1>Gutscheine</h1><p>Alle Gutscheine an einem Ort – digital oder physisch, mit Restwert und Ablaufdatum. Codes bleiben verborgen, bis du sie einblendest; kopieren geht auch verborgen.</p></div>
+      <div class="actions"><button class="btn primary" type="button" id="gc-add">${I.plus} Gutschein</button></div></div>
+    <section class="kpis" id="gc-kpis"></section>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><div class="seg" id="gc-f"><button type="button" data-v="alle">Alle</button><button type="button" data-v="digital">Digital</button><button type="button" data-v="physisch">Physisch</button><button type="button" data-v="lieferando">Lieferando</button></div>
+      <div class="seg" id="gc-s"><button type="button" data-v="ablauf">Nach Ablauf</button><button type="button" data-v="betrag">Nach Betrag</button></div></div>
+    <section id="gc-list"></section>`;
+  const render = () => {
+    $$("#gc-f button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === gcFilter)); $$("#gc-s button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === gcSort));
+    const lf = vouchers().map(x => ({lf: true, id: x.id, shop: "Lieferando", kind: "digital", amount: vBal(x), expires: x.expires || "", hasCode: !!x.label, v: x, discount: x.discount})).map(x => ({...x, active: x.amount > .004 && !(x.expires && daysUntil(x.expires) < 0)}));
+    const gc = giftcards().map(g => ({...g, hasCode: !!g.code, active: giftActive(g)}));
+    const all = [...gc, ...lf], act = all.filter(x => x.active), sum = act.reduce((t, x) => t + (+x.amount || 0), 0);
+    const soon = act.filter(x => x.expires && daysUntil(x.expires) <= 30), soonV = soon.reduce((t, x) => t + (+x.amount || 0), 0), expired = all.filter(x => !x.active && x.expires && daysUntil(x.expires) < 0 && (+x.amount || 0) > .004);
+    $("#gc-kpis").innerHTML = kpi("Gesamtwert", eur(sum), `<span class="muted">${act.length} Gutschein${act.length === 1 ? "" : "e"}</span>`, I.gift) +
+      kpi("Läuft bald ab", soon.length ? eur(soonV) : "–", soon.length ? `<span class="neg">${soon.length} in den nächsten 30 Tagen</span>` : '<span class="muted">nichts in den nächsten 30 Tagen</span>', I.calendarDays || I.calendar) +
+      kpi("Digital / physisch", `${act.filter(x => x.kind !== "physisch").length} / ${act.filter(x => x.kind === "physisch").length}`, '<span class="muted">aktive Gutscheine</span>', I.wallet) +
+      kpi("Verfallen", expired.length ? eur(expired.reduce((t, x) => t + (+x.amount || 0), 0)) : "–", expired.length ? `<span class="neg">${expired.length} abgelaufen mit Restwert</span>` : '<span class="muted">nichts verfallen 👍</span>', I.history);
+    const shown = act.filter(x => gcFilter === "alle" || (gcFilter === "lieferando" ? x.lf : !x.lf && x.kind === gcFilter))
+      .sort((a, b) => gcSort === "betrag" ? b.amount - a.amount : (a.expires || "9999") .localeCompare(b.expires || "9999") || b.amount - a.amount);
+    const card = x => { const d = x.lf ? "lieferando.at" : giftDomain(x), key = (x.lf ? "lf:" : "gc:") + x.id;
+      return `<div class="gc ${x.kind === "physisch" ? "phys" : ""} ${x.lf ? "lf" : ""}" data-gc="${key}" role="button" tabindex="0" aria-label="${esc(x.shop)} ${eur(x.amount)} – bearbeiten">
+        <div class="gc-top">${logoBox(d ? favicon(d) : "", x.shop, "lg")}<span class="gc-shop"><b>${esc(x.shop)}</b><small>${x.kind === "physisch" ? "🎁 Physisch" : "💳 Digital"}${x.lf ? ` · ${Math.round((x.discount || 0) * 100)} % Rabatt` : ""}</small></span>${expiryChip(x.expires)}</div>
+        <div class="gc-amt num">${eur(x.amount)}</div>
+        ${x.hasCode ? secretRow("Code", x.lf ? "lf" : "gc", x.id) : '<div class="gc-sec muted" style="font-size:12.5px">ohne Code</div>'}
+        ${!x.lf && x.pin ? secretRow("PIN", "gc", "pin-" + x.id) : ""}
+        ${!x.lf && x.note ? `<div class="gc-note">${esc(x.note)}</div>` : ""}</div>`; };
+    const old = all.filter(x => !x.active);
+    $("#gc-list").innerHTML = (shown.length ? `<div class="gc-grid">${shown.map(card).join("")}</div>` : emptyAnim("emptybox", gcFilter === "alle" ? "Noch keine Gutscheine. Leg mit „Gutschein“ den ersten an." : "Hier ist gerade nichts.", 110)) +
+      (old.length ? `<details class="v-more"><summary>Eingelöst & abgelaufen (${old.length})</summary><div class="gc-grid" style="margin-top:10px">${old.map(card).join("")}</div></details>` : "");
+    playEmpties($("#gc-list"));
+    bindSecrets($("#gc-list"));
+    $$("[data-gc]", v).forEach(el => { const open = () => { const [k, id] = el.dataset.gc.split(":"); k === "lf" ? voucherEditDialog(vouchers().find(x => x.id === id), render) : giftDialog(giftcards().find(x => x.id === id), render); };
+      el.onclick = open; el.onkeydown = e => { if (e.target === el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(); } }; });
+  };
+  $$("#gc-f button").forEach(b => b.onclick = () => { gcFilter = b.dataset.v; render(); });
+  $$("#gc-s button").forEach(b => b.onclick = () => { gcSort = b.dataset.v; render(); });
+  $("#gc-add").onclick = () => giftDialog(null, render);
+  render();
+};
 /* ================= View: Lieferando ================= */
 const WEEKDAYS = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
 function lfStats(orders) {
@@ -5791,7 +5914,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v54";
+const APP_VERSION = "tracky-v55";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));

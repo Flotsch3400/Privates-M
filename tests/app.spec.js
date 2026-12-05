@@ -2,7 +2,7 @@
 const {test, expect} = require("@playwright/test");
 const {offline, openWithDemo, noOverflow} = require("./helpers");
 
-const ROUTES = ["uebersicht", "einkommen", "lieferando", "aktien", "krypto", "edelmetalle", "bewertung", "depot", "verlauf", "konten", "planung", "daten"];
+const ROUTES = ["uebersicht", "einkommen", "lieferando", "gutscheine", "aktien", "krypto", "edelmetalle", "bewertung", "depot", "verlauf", "konten", "planung", "daten"];
 
 test.beforeEach(async ({context}) => offline(context));
 

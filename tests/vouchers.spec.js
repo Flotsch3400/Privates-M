@@ -34,7 +34,7 @@ test("Gutscheine anlegen – einzeln (nur Restguthaben) und mehrere auf einmal",
   // quick check without an order
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await page.fill("#v-try", "24");
-  await expect(page.locator("#v-tryres")).toContainText("Geburtstag");
+  await expect(page.locator("#v-tryres")).toContainText("Gutschein 25,00");
   expect(errors).toEqual([]);
 });
 
@@ -48,20 +48,20 @@ test("Bestellung: empfohlener Gutschein wird vorgeschlagen, abgebucht, bei Ände
   await page.locator('.p-row [data-f="code"]').first().fill("AA");
   await page.locator('.p-row [data-f="food"]').first().fill("8");            // total 15 €
   const pick = page.locator("#o-vp");
-  await expect(pick).toContainText("Klein");
+  await expect(pick).toContainText("Gutschein 14,00");
   await expect(pick).toContainText("Empfehlung");
   await expect(pick).toContainText("nicht anschneiden");
   await expect(page.locator("#o-v")).toHaveValue("14,00");
   await expect(page.locator("#o-p")).toHaveValue("15");
   await page.click('#of button[type="submit"]');
-  await expect(page.locator(".toast")).toContainText("Klein");
+  await expect(page.locator(".toast")).toContainText("Gutschein 14,00");
   const st = () => page.evaluate(() => DB.income.vouchers.map(v => [v.id, vBal(v)]));
   expect(await st()).toEqual([["g50", 50], ["g14", 0]]);
   // edit: switch to the big one → the small one gets its money back
   await page.keyboard.press("Escape");
   const id = await page.evaluate(() => DB.income.orders.at(-1).id);
   await page.click(`#lf-orders [data-o="${id}"]`);
-  await expect(page.locator('#o-vp .v-opt.on')).toContainText("Klein");
+  await expect(page.locator('#o-vp .v-opt.on')).toContainText("14,00");
   await page.click('#o-vp [data-vsel="g50"]');
   await expect(page.locator("#o-v")).toHaveValue("15,00");
   await page.click('#of button[type="submit"]');
@@ -91,7 +91,7 @@ test("Gutscheincode mit einem Klick kopieren; Gutscheine nach Restguthaben abste
   await expect(chips.nth(1).locator("[data-vcopy]")).toHaveCount(0);                            // no code → nothing to copy
   // copy on the card – does not open the voucher
   await chips.nth(0).locator("[data-vcopy]").click();
-  await expect(page.locator(".toast")).toContainText("GROSS-50 kopiert");
+  await expect(page.locator(".toast")).toContainText("Code kopiert");
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("GROSS-50");
   // copy right in the order dialog, next to the recommendation
@@ -101,4 +101,13 @@ test("Gutscheincode mit einem Klick kopieren; Gutscheine nach Restguthaben abste
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("KLEIN-14");
   await expect(page.locator("dialog[open] #of")).toBeVisible();                                 // order stays open
   expect(errors).toEqual([]);
+});
+
+test("Codes sind nirgends im Klartext zu sehen, bis man sie einblendet", async ({page}) => {
+  await openWithDemo(page);
+  await page.evaluate(() => { DB.income.settings.serviceRate = 0; DB.income.vouchers = [{id: "a", label: "GEHEIM-LF-14", start: 14, discount: .1}]; save(true); });
+  await page.goto("./#lieferando");
+  expect(await page.locator("#view").innerText()).not.toContain("GEHEIM-LF-14");
+  await page.click("#lf-new"); await page.fill("#o-e", "7"); await page.locator('.p-row [data-f="code"]').first().fill("AA"); await page.locator('.p-row [data-f="food"]').first().fill("8");
+  expect(await page.locator("dialog").innerText()).not.toContain("GEHEIM-LF-14");
 });
