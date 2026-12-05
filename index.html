@@ -425,6 +425,14 @@ body.t-lf .lf-tabs button[aria-pressed="true"]{background:var(--brand);color:#ff
 .dlg-b .v-copy:not(.big),.v-try .v-copy{background:var(--surface-2);color:var(--ink-2);border:1px solid var(--line-2);width:34px;height:34px}
 .v-try .v-copy{width:26px;height:26px;vertical-align:middle}
 .v-chip .v-meta.mono{font-family:var(--f-mono);letter-spacing:.02em}
+.hc-list{display:grid;gap:8px}
+.hc{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface)}
+.hc.warn{border-color:color-mix(in srgb,var(--warn) 35%,var(--line));background:var(--warn-bg)}
+.hc-i{font-size:20px}.hc-t b{display:block;font-size:14px}.hc-t small{display:block;color:var(--ink-2);font-size:12.5px}
+.hc-ok{display:flex;gap:10px;align-items:center;padding:12px;border-radius:12px;background:var(--pos-bg);color:var(--pos)}.hc-ok b{color:var(--ink)}
+.hc-chip{all:unset;box-sizing:border-box;cursor:pointer;justify-self:start;display:inline-flex;gap:6px;align-items:center;padding:8px 14px;border-radius:999px;background:var(--warn-bg);color:var(--warn);font-size:13.5px;border:1px solid color-mix(in srgb,var(--warn) 30%,transparent)}
+.hc-chip span{text-decoration:underline;text-underline-offset:2px}.hc-chip:focus-visible{outline:2px solid var(--focus)}
+@media (max-width:760px){.hc{grid-template-columns:auto minmax(0,1fr)}.hc .btn{grid-column:2;justify-self:start}}
 .gc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
 .gc{position:relative;display:grid;gap:10px;padding:16px;border-radius:18px;cursor:pointer;color:var(--ink);background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);overflow:hidden;transition:transform .12s,box-shadow .12s}
 .gc::before{content:"";position:absolute;inset:0 0 auto 0;height:5px;background:linear-gradient(90deg,var(--brand),#7C3AED)}
@@ -1054,6 +1062,7 @@ const fmtDate = s => parseD(s).toLocaleDateString(LOCALE, {day: "2-digit", month
 const fmtDateL = s => parseD(s).toLocaleDateString(LOCALE, {day: "numeric", month: "long", year: "numeric"});
 const todayISO = () => isoD(new Date());
 const addMonths = (iso, m) => { const d = parseD(iso); d.setMonth(d.getMonth() + m); return isoD(d); };
+const addDays = (iso, n) => { const d = parseD(iso); d.setDate(d.getDate() + n); return isoD(d); };
 const round2 = v => Math.round(v * 100) / 100;
 /** German/English numbers plus simple arithmetic: "1.234,56", "629*4,69", "=2525/3". */
 function parseNum(str) {
@@ -1332,6 +1341,7 @@ const Sync = {
     this.busy = false;
   },
   apply(data, updatedAt) {
+    RP.save("Vor dem Übernehmen vom anderen Gerät");
     applyingRemote = true;
     DB = data; migrate(); TOT_CACHE = new WeakMap(); try { localStorage.setItem(LS_KEY, JSON.stringify(DB)); } catch {}
     applyingRemote = false;
@@ -1877,7 +1887,7 @@ async function refreshQuotes(silent) {
       allHoldings(true).forEach(({h}) => { const q = j.quotes[hKey(h)]; if (q?.logo && h.type === "crypto" && h.logo !== q.logo) h.logo = q.logo; });
       fillCoinLogos();
       DB.accounts.forEach(a => { if (a.coin && !a.coinLogo) { const q = j.quotes[coinKey(a)]; if (q?.logo) a.coinLogo = q.logo; } });
-      if (Object.keys(j.quotes).length) {
+      if (Object.keys(j.quotes).length) { setTimeout(recordDaily, 0);
         quotesAt = new Date();
         Object.entries(j.quotes).forEach(([k, q]) => DB.lastQuotes[k] = {priceEur: q.priceEur, balance: q.balance, at: quotesAt.toISOString()});
         save(false, true);
@@ -1927,6 +1937,21 @@ function transferAdj(after) {
     if (t.to && !isLive(accById(t.to))) adj[t.to] = (adj[t.to] || 0) + t.amount;
   });
   return adj;
+}
+/** Once a day: today's net worth with live prices (last valuation + live positions + transfers), kept for the 30-day line. */
+function recordDaily() {
+  const L = latest(); if (!L) return;
+  const est = liveEstimate(), v = round2(est ? total({values: est.values}) : total(L)), D = DB.daily ||= {}, t = todayISO();
+  if (D[t] === v) return;
+  D[t] = v;
+  const keys = Object.keys(D).sort(); keys.slice(0, Math.max(0, keys.length - 400)).forEach(k => delete D[k]);
+  save(false, true);
+}
+/** Points for the last n days: daily live values, valuations win on their own day. */
+function dailySeries(days = 30) {
+  const from = addDays(todayISO(), -days), m = {...(DB.daily || {})};
+  DB.snapshots.forEach(s => { m[s.date] = total(s); });
+  return Object.entries(m).filter(([d]) => d >= from).sort((a, b) => a[0].localeCompare(b[0]));
 }
 function liveEstimate() {
   const s = latest(); if (!s) return null;
@@ -2927,7 +2952,7 @@ VIEWS.uebersicht = v => {
   const remind = backupDue() ? `<div class="msg msg-row"><span>Deine Daten liegen nur in diesem Browser. Lade ein Backup herunter, damit nichts verloren geht.</span><a class="btn sm" href="#daten">${I.download} Zum Backup</a></div>` : "";
   const hasLive = allHoldings().length > 0;
 
-  v.innerHTML = remind + recapBanner() + `<div id="ov-nm"></div>` + `
+  v.innerHTML = remind + recapBanner() + healthBanner() + `<div id="ov-nm"></div>` + `
     <section class="hero">
       <div>
         <div class="eyebrow">Nettovermögen · Stichtag ${fmtDateL(L.date)}</div>
@@ -2957,7 +2982,7 @@ VIEWS.uebersicht = v => {
         <div class="card-h"><h2>Entwicklung</h2>
           <div class="actions">
             <div class="seg" id="seg-mode"><button type="button" data-v="total">Gesamt</button><button type="button" data-v="cats">Kategorien</button></div>
-            <div class="seg" id="seg-range"><button type="button" data-v="12">1 J</button><button type="button" data-v="36">3 J</button><button type="button" data-v="all">Alle</button></div>
+            <div class="seg" id="seg-range"><button type="button" data-v="30d">30 T</button><button type="button" data-v="12">1 J</button><button type="button" data-v="36">3 J</button><button type="button" data-v="all">Alle</button></div>
           </div>
         </div>
         <div class="card-b"><div id="ch-main" class="chart"></div></div>
@@ -3064,6 +3089,14 @@ VIEWS.uebersicht = v => {
     $$("#seg-mode button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === mode));
     $$("#seg-range button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === range));
     let sub = S;
+    if (range === "30d") {   // daily live line: totals only
+      const pts = dailySeries(30), lg = $("#legend"); lg.hidden = true;
+      $$("#seg-mode button").forEach(b => b.disabled = true);
+      if (pts.length < 2) { $("#ch-main").innerHTML = `<div class="empty" style="display:grid;place-items:center;height:100%;text-align:center;padding:20px"><div><b>Die Tageslinie startet heute.</b><p class="sub" style="margin:6px 0 0">Tracky merkt sich ab jetzt jeden Tag deinen Live-Stand. In ein paar Tagen siehst du hier, wie sich dein Vermögen täglich bewegt.</p></div></div>`; return; }
+      lineChart($("#ch-main"), {dates: pts.map(p => p[0]), series: [{label: "Nettovermögen (täglich)", color: "var(--chart)", values: pts.map(p => p[1])}], area: true});
+      return;
+    }
+    $$("#seg-mode button").forEach(b => b.disabled = false);
     if (range !== "all") { const iso = addMonths(L.date, -+range); sub = S.filter(s => s.date >= iso); if (sub.length < 2) sub = S.slice(-2); }
     const dates = sub.map(s => s.date), lg = $("#legend");
     if (mode === "total") { lg.hidden = true; lineChart($("#ch-main"), {dates, series: [{label: "Nettovermögen", color: "var(--chart)", values: sub.map(total)}], area: true}); }
@@ -3089,6 +3122,7 @@ VIEWS.uebersicht = v => {
   const paintNew = () => { const el = $("#ov-nm"); if (!el) return; const h = newMoneyMsg(); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; bindNewMoney(el, () => { paintNew(); paintLive(); }); } };
   $$("[data-recap]", v).forEach(b => b.onclick = () => { openRecap(b.dataset.recap); b.remove(); });
   $("#ov-recap")?.addEventListener("click", () => openRecap());
+  $("#hc-open")?.addEventListener("click", healthDialog);
   paintLive(); paintNew(); paintMovers(); onQuotes = () => { paintLive(); paintNew(); paintMovers(); };
   $("#btn-q")?.addEventListener("click", () => refreshQuotes(false));
   if (!countedUp && !reduced() && !PRIV) {
@@ -3336,6 +3370,7 @@ VIEWS.bewertung = v => {
   }));
   $("#v-save").onclick = () => {
     const msg = $("#v-msg");
+    RP.save(editing ? "Vor dem Ändern einer Bewertung" : "Vor einer neuen Bewertung");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.date)) { msg.innerHTML = '<div class="msg">Bitte ein gültiges Datum wählen.</div>'; return; }
     const clash = DB.snapshots.find(s => s.date === draft.date && s !== editing);
     if (clash) { msg.innerHTML = `<div class="msg">Für den ${fmtDate(draft.date)} gibt es schon eine Bewertung. Wähle ein anderes Datum oder <a href="#verlauf">bearbeite sie im Verlauf</a>.</div>`; return; }
@@ -4520,6 +4555,84 @@ function drawVouchers(root, done) {
   tr?.addEventListener("input", () => { const B = parseNum(tr.value), R = okNum(B) ? rankVouchers(B) : [], best = R[0];
     $("#v-tryres", root).innerHTML = best ? `<b>${esc(vName(best.v))}</b> ${vCopyBtn(best.v)} (noch ${eur(best.bal)}) – ${voucherWhy(best, R)}` : tr.value.trim() ? "Kein Gutschein mit Guthaben." : ""; bindVCopy($("#v-tryres", root)); });
 }
+/* ================= Health check: things that are probably not right ================= */
+function healthIssues() {
+  const out = [], add = (sev, icon, title, detail, label, run) => out.push({sev, icon, title, detail, label, run});
+  const nav = h => () => { dlg.open && dlg.close(); location.hash = "#" + h; };
+  const L = latest(), today = todayISO();
+  if (L) { const d = -daysUntil(L.date); if (d > 35) add("warn", "📅", `Letzte Bewertung vor ${d} Tagen`, "Höchste Zeit für einen Monatsabschluss – sonst stimmen Verlauf und Rückblick nicht.", "Neue Bewertung", nav("bewertung")); }
+  const live = DB.accounts.filter(a => !a.archived && isLive(a));
+  const noCost = live.flatMap(a => a.holdings.filter(h => ["stock", "crypto", "metal"].includes(h.type) && !h.cost && +h.qty > 0).map(h => h.name || h.symbol));
+  if (noCost.length) add("info", "🧮", `${noCost.length} Position${noCost.length === 1 ? "" : "en"} ohne Einstand`, `Ohne Kaufpreis fehlt der Gewinn/Verlust: ${noCost.slice(0, 4).join(", ")}${noCost.length > 4 ? " …" : ""}`, "Zu Vermögen", nav("konten"));
+  const dups = []; live.forEach(a => { const seen = {}; a.holdings.forEach(h => { const k = hKey(h); if (seen[k]) dups.push(`${h.name || h.symbol} (${a.provider || a.name})`); seen[k] = 1; }); });
+  if (dups.length) add("warn", "👯", `${dups.length} doppelte Position${dups.length === 1 ? "" : "en"}`, `Zählen sonst doppelt: ${dups.slice(0, 3).join(", ")}`, "Zu Vermögen", nav("konten"));
+  const nq = Object.keys(QERR).length; if (nq) add("warn", "📉", `${nq} Position${nq === 1 ? "" : "en"} ohne Kurs`, "Für diese Positionen wurde kein Live-Kurs gefunden.", "Ansehen", () => { dlg.open && dlg.close(); issuesDialog(); });
+  const S = DB.snapshots.slice(-4);
+  if (S.length === 4) { const same = DB.accounts.filter(a => !a.archived && !isLive(a) && S.every(s => s.values[a.id] != null && Math.abs(s.values[a.id] - S[0].values[a.id]) < .005) && Math.abs(S[0].values[a.id]) >= 1);
+    if (same.length) add("info", "💤", `${same.length} Konto${same.length === 1 ? "" : "en"} seit 4 Bewertungen unverändert`, `Noch aktuell? ${same.slice(0, 4).map(a => a.provider || a.name).join(", ")}`, "Neue Bewertung", nav("bewertung")); }
+  const old = openDebts().map(d => ({...d, oldest: d.items.reduce((m, x) => x.o.date < m ? x.o.date : m, "9999")})).filter(d => -daysUntil(d.oldest) > 14);
+  if (old.length) add("warn", "💸", `${old.length} Kolleg${old.length === 1 ? "e" : "en"} seit über 2 Wochen offen`, old.map(d => `${d.code} ${eur(d.sum)}`).join(" · "), "Zu Lieferando", nav("lieferando"));
+  if (openDebts().length && !myBank()) add("info", "🏦", "Bankverbindung für QR-Codes fehlt", "Dann können Kollegen per QR-Code überweisen.", "Hinterlegen", () => bankDialog());
+  const exp = [...giftcards().filter(giftActive).map(g => ({n: g.shop, a: +g.amount, x: g.expires})), ...vouchers().map(v => ({n: "Lieferando", a: vBal(v), x: v.expires})).filter(v => v.a > .004)].filter(g => g.x);
+  const soon = exp.filter(g => daysUntil(g.x) >= 0 && daysUntil(g.x) <= 30), gone = [...exp, ...giftcards().filter(g => !g.redeemed && +g.amount > .004 && g.expires).map(g => ({n: g.shop, a: +g.amount, x: g.expires}))].filter((g, i, A) => daysUntil(g.x) < 0 && A.findIndex(y => y.n === g.n && y.x === g.x && y.a === g.a) === i);
+  if (soon.length) add("warn", "⏳", `${soon.length} Gutschein${soon.length === 1 ? "" : "e"} läuft bald ab`, soon.map(g => `${g.n} ${eur(g.a)} (${daysUntil(g.x)} T.)`).join(" · "), "Zu Gutscheinen", nav("gutscheine"));
+  if (gone.length) add("info", "🗑️", `${gone.length} abgelaufene${gone.length === 1 ? "r" : ""} Gutschein${gone.length === 1 ? "" : "e"} mit Restwert`, gone.map(g => `${g.n} ${eur(g.a)}`).join(" · ") + " – vielleicht lässt der Shop noch mit sich reden.", "Zu Gutscheinen", nav("gutscheine"));
+  if (backupDue()) add("warn", "💾", "Kein aktuelles Backup", "Deine Daten liegen nur auf diesem Gerät. Sync einrichten oder ein Backup laden.", "Zu Daten", nav("daten"));
+  return out.sort((a, b) => (a.sev === "warn" ? 0 : 1) - (b.sev === "warn" ? 0 : 1));
+}
+function drawHealth(el, inDialog) {
+  const L = healthIssues();
+  el.innerHTML = !L.length ? `<div class="hc-ok">✅ <span><b>Alles in Ordnung.</b> Nichts gefunden, was Aufmerksamkeit braucht.</span></div>`
+    : `<div class="hc-list">${L.map((x, i) => `<div class="hc ${x.sev}"><span class="hc-i">${x.icon}</span><span class="hc-t"><b>${esc(x.title)}</b><small>${esc(x.detail)}</small></span><button class="btn sm" type="button" data-hc="${i}">${esc(x.label)}</button></div>`).join("")}</div>`;
+  $$("[data-hc]", el).forEach(b => b.onclick = () => L[+b.dataset.hc].run());
+}
+const healthBanner = () => { const n = healthIssues().filter(x => x.sev === "warn").length;
+  return n ? `<button class="hc-chip" type="button" id="hc-open">🩺 <b>${n} Hinweis${n === 1 ? "" : "e"}</b> <span>ansehen</span></button>` : ""; };
+function healthDialog() {
+  openDlg(`<div class="dlg-h"><h2>Gesundheitscheck</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div><div class="dlg-b" id="hc-dlg"></div>`);
+  drawHealth($("#hc-dlg", dlg), true);
+}
+/* ================= Restore points: copies of all data before risky steps (and once a day), kept on this device ================= */
+const RP = {
+  max: 20,
+  db() { return this._db ||= new Promise((res, rej) => { const r = indexedDB.open("tracky-restore", 1); r.onupgradeneeded = () => r.result.createObjectStore("points", {keyPath: "id"}); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
+  async tx(mode, fn) { const db = await this.db(); return new Promise((res, rej) => { const t = db.transaction("points", mode), st = t.objectStore("points"), out = fn(st); t.oncomplete = () => res(out?.result ?? out); t.onerror = () => rej(t.error); }); },
+  async list() { try { const all = await this.tx("readonly", st => st.getAll()); return (all || []).sort((a, b) => b.at.localeCompare(a.at)); } catch { return []; } },
+  /** Takes the copy right away (synchronously), stores it in the background. */
+  save(reason) {
+    if (!DB || !window.indexedDB) return Promise.resolve(null);
+    const json = JSON.stringify(DB), at = new Date().toISOString(), p = {id: "rp" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at, reason, size: json.length, json};
+    return (async () => { try {
+      const all = await this.list();
+      if (all[0] && all[0].json === json) return all[0];                 // nothing changed since the last point
+      await this.tx("readwrite", st => { st.put(p); all.slice(this.max - 1).forEach(x => st.delete(x.id)); });
+      return p;
+    } catch { return null; } })();
+  },
+  async restore(id) {
+    const p = (await this.list()).find(x => x.id === id); if (!p) return false;
+    const before = await this.save("Vor dem Zurückholen");
+    DB = JSON.parse(p.json); migrate(); TOT_CACHE = new WeakMap(); save(true); go(true);
+    toast(`Stand vom ${new Date(p.at).toLocaleString(LOCALE, {dateStyle: "short", timeStyle: "short"})} zurückgeholt`, {undo: before ? () => this.restore(before.id) : undefined});
+    return true;
+  },
+  async daily() { const all = await this.list(); if (!all.some(x => x.at.slice(0, 10) === todayISO())) await this.save("Tägliche Sicherung"); },
+};
+async function drawRestorePoints(el) {
+  const L = await RP.list(); if (!el.isConnected) return;
+  const fmt = iso => new Date(iso).toLocaleString(LOCALE, {weekday: "short", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit"});
+  el.innerHTML = !L.length ? '<p class="sub" style="margin:0">Noch keine Wiederherstellungspunkte – der erste entsteht heute automatisch.</p>'
+    : `<div class="rp-list">${L.map(x => `<div class="plat-row" style="cursor:default"><span class="nm"><b>${esc(fmt(x.at))}</b><small>${esc(x.reason)} · ${(x.size / 1024).toLocaleString(LOCALE, {maximumFractionDigits: 0})} KB</small></span>
+      <span class="inl" style="gap:6px"><button class="btn sm" type="button" data-rpdl="${x.id}" title="Als Datei sichern" aria-label="Als Datei sichern">${I.download}</button><button class="btn sm" type="button" data-rp="${x.id}">Zurückholen</button></span></div>`).join("")}</div>`;
+  $$("[data-rp]", el).forEach(b => b.onclick = () => {
+    const x = L.find(y => y.id === b.dataset.rp);
+    openDlg(`<div class="dlg-h"><h2>Stand zurückholen?</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+      <div class="dlg-b"><p style="margin:0">Alle Daten werden auf den Stand vom <b>${esc(fmt(x.at))}</b> gesetzt (${esc(x.reason)}). Dein jetziger Stand wird vorher selbst als Wiederherstellungspunkt gesichert – du kannst also jederzeit zurück.</p></div>
+      <div class="dlg-f"><div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="button" id="rp-go">Zurückholen</button></div></div>`);
+    $("#rp-go", dlg).onclick = async () => { dlg.close(); await RP.restore(x.id); };
+  });
+  $$("[data-rpdl]", el).forEach(b => b.onclick = () => { const x = L.find(y => y.id === b.dataset.rpdl); download(`tracky-${x.at.slice(0, 16).replace(/[:T]/g, "-")}.json`, x.json, "application/json"); });
+}
 /* ================= View: Gutscheine (gift cards: digital or physical) ================= */
 const GIFT_SHOPS = {"amazon": "amazon.de", "ikea": "ikea.com", "zalando": "zalando.at", "media markt": "mediamarkt.at", "mediamarkt": "mediamarkt.at", "saturn": "saturn.de", "h&m": "hm.com", "thalia": "thalia.at",
   "douglas": "douglas.at", "spotify": "spotify.com", "apple": "apple.com", "itunes": "apple.com", "google play": "play.google.com", "steam": "steampowered.com", "netflix": "netflix.com", "playstation": "playstation.com",
@@ -5141,8 +5254,11 @@ VIEWS.daten = v => {
     el.textContent = l == null ? `Version ${mine} · Online-Stand gerade nicht erreichbar` : l === APP_VERSION ? `Version ${mine} · aktuell` : `Version ${mine} · neu verfügbar: ${l.replace("tracky-v", "")}`;
   }, 0);
   setTimeout(() => { const b = $("#ver-reload"); if (b) b.onclick = () => { b.classList.add("spin"); Updater.reload(true); }; }, 0);
+  setTimeout(() => { const el = $("#rp-list"); if (el) drawRestorePoints(el); const hc = $("#hc-card"); if (hc) { drawHealth(hc); $("#hc-re").onclick = () => { drawHealth(hc); toast("Neu geprüft"); }; } }, 0);
   v.innerHTML = `<div class="head"><div><h1>Daten & Einstellungen</h1><p>Darstellung wählen und Daten sichern. ${MODE === "server" ? "Der Server legt zusätzlich jeden Tag eine Sicherung im Ordner „backups“ an." : ""}</p></div></div>
+    <div class="card"><div class="card-h"><h2>Gesundheitscheck</h2><button class="btn ghost sm" type="button" id="hc-re">${I.refresh} Neu prüfen</button></div><div class="card-b" id="hc-card"></div></div>
     <div class="card" id="lock-card"></div>
+    <div class="card"><div class="card-h"><h2>Wiederherstellungspunkte</h2><span class="muted" style="font-size:12.5px">nur auf diesem Gerät</span></div><div class="card-b"><p class="sub" style="margin:0 0 10px">Tracky sichert automatisch einmal am Tag und vor jedem Import, jeder Bewertung, „Depot einfügen“ und vor dem Übernehmen vom anderen Gerät. Die letzten ${RP.max} bleiben.</p><div id="rp-list"><p class="muted" style="margin:0">Wird geladen …</p></div></div></div>
     <div class="card" id="sync-card"></div>
     <div class="card"><div class="card-b" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h3 style="margin:0 0 2px">App-Version</h3><p class="sub" style="margin:0" id="ver-info">Version ${APP_VERSION.replace("tracky-v", "")} · wird geprüft …</p></div><button class="btn" type="button" id="ver-reload">${I.refresh} App aktualisieren</button></div></div>
     <div class="card"><div class="card-h"><h2>Einkommensquellen</h2><span class="muted" style="font-size:12.5px">Webseite eintragen, dann erscheint das Logo</span></div><div class="card-b" id="src-list"></div></div>
@@ -5192,6 +5308,7 @@ $("#file-in").onchange = async e => {
   try {
     const obj = JSON.parse(await f.text());
     if (!obj.accounts || !obj.snapshots) throw 0;
+    if (DB?.snapshots?.length) await RP.save("Vor dem Import einer Datei");
     const doIt = () => { DB = obj; migrate(); store.set("last-backup", new Date().toISOString()); save(true); toast("Daten importiert"); if (location.hash !== "#uebersicht") location.hash = "#uebersicht"; else go(); refreshQuotes(true); };
     if (!DB.snapshots.length) return doIt();
     openDlg(`<div class="dlg-h"><h2>Datei importieren</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
@@ -5847,6 +5964,7 @@ function importDepotDialog(done, preAcc) {
   };
   $("#dp-txt", dlg).oninput = resolve;
   $("#dp-ok", dlg).onclick = () => {
+    RP.save("Vor „Depot einfügen“");
     const def = accById($("#dp-acc", dlg).value), touched = new Set(), created = {};
     const accFor = r => {
       const t = r.target;
@@ -5914,7 +6032,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v55";
+const APP_VERSION = "tracky-v56";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
@@ -5970,6 +6088,7 @@ $("#fab").onclick = quickDialog;
   await loadData();
   go(); setLiveStatus();
   Updater.check(true);
+  setTimeout(() => { RP.daily(); recordDaily(); }, 1500);
   (window.requestIdleCallback || (f => setTimeout(f, 2500)))(() => loadLottie());   // animations ready before they are needed
   if (Sync.on()) { Sync.status("", "Sync wird geprüft …"); Sync.pull(); }
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Sync.on()) Sync.pull(); });
