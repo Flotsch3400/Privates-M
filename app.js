@@ -932,19 +932,116 @@ function transferAdj(after) {
   return adj;
 }
 /** Once a day: today's net worth with live prices (last valuation + live positions + transfers), kept for the 30-day line. */
+/* ================= Daily net worth: recorded every day, and computed backwards from historical prices ================= */
+/* DB.daily[date] = {t: total, c: {category: value}, e?: 1 (computed from history)} – old entries may be plain numbers. */
+const dVal = x => x == null ? null : typeof x === "number" ? x : x.t;
+const dCats = x => x && typeof x === "object" ? x.c || null : null;
+const DAILY_MAX = 800;
+function pruneDaily() { const D = DB.daily || {}, keys = Object.keys(D).sort(); keys.slice(0, Math.max(0, keys.length - DAILY_MAX)).forEach(k => delete D[k]); }
+/** Once a day (and on every price update): today's net worth with live prices, by category. */
 function recordDaily() {
   const L = latest(); if (!L) return;
-  const est = liveEstimate(), v = round2(est ? total({values: est.values}) : total(L)), D = DB.daily ||= {}, t = todayISO();
-  if (D[t] === v) return;
-  D[t] = v;
-  const keys = Object.keys(D).sort(); keys.slice(0, Math.max(0, keys.length - 400)).forEach(k => delete D[k]);
-  save(false, true);
+  const est = liveEstimate(), values = est ? est.values : L.values, c = {};
+  Object.entries(values).forEach(([id, v]) => { const a = accById(id); if (a) c[a.cat] = round2((c[a.cat] || 0) + (+v || 0)); });
+  const D = DB.daily ||= {}, t = todayISO(), rec = {t: round2(Object.values(values).reduce((x, y) => x + (+y || 0), 0)), c};
+  if (D[t] && dVal(D[t]) === rec.t && !D[t].e) return;
+  D[t] = rec; pruneDaily(); save(false, true);
 }
-/** Points for the last n days: daily live values, valuations win on their own day. */
-function dailySeries(days = 30) {
-  const from = addDays(todayISO(), -days), m = {...(DB.daily || {})};
-  DB.snapshots.forEach(s => { m[s.date] = total(s); });
-  return Object.entries(m).filter(([d]) => d >= from).sort((a, b) => a[0].localeCompare(b[0]));
+/** Points for the last n days (all days when n is null): daily values, valuations win on their own day. */
+function dailySeries(days = 30, withCats = false) {
+  const from = days == null ? "0000" : addDays(todayISO(), -days), m = {};
+  Object.entries(DB.daily || {}).forEach(([d, x]) => { m[d] = {t: dVal(x), c: dCats(x)}; });
+  DB.snapshots.forEach(s => { m[s.date] = {t: total(s), c: catTotals(s)}; });
+  const out = Object.entries(m).filter(([d]) => d >= from).sort((a, b) => a[0].localeCompare(b[0]));
+  return withCats ? out : out.map(([d, x]) => [d, x.t]);
+}
+/* --- price history per position (cached for a day on this device) --- */
+const HIST = (() => { try { return JSON.parse(localStorage.getItem("tracky-hist") || "{}"); } catch { return {}; } })();
+const histSave = () => { try { localStorage.setItem("tracky-hist", JSON.stringify(HIST)); } catch {} };
+async function histCoinGecko(id, days) {
+  const j = await getJSON(`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(id)}/market_chart?vs_currency=eur&days=${days}&interval=daily`, {}, 12000);
+  const m = {}; (j.prices || []).forEach(([t, p]) => { m[isoD(new Date(t))] = p; }); return m;
+}
+async function histOnvista(ref, from) {
+  const snap = await getJSON(`${OV}/instruments/${ref.type}/${encodeURIComponent(ref.id)}/snapshot`, {}, 9000);
+  const list = (snap.quoteList?.list || []).filter(x => x.last != null);
+  const q = (snap.quote?.isoCurrency === "EUR" ? snap.quote : null) || list.find(x => x.isoCurrency === "EUR") || snap.quote || list[0];
+  if (!q?.market?.idNotation && !q?.idNotation) throw new Error("no notation");
+  const n = q.market?.idNotation || q.idNotation, fx = await fxToEur(q.isoCurrency || "EUR");
+  const j = await getJSON(`${OV}/instruments/${ref.type}/${encodeURIComponent(ref.id)}/eod_history?idNotation=${n}&range=Y5&startDate=${from}`, {}, 12000);
+  const m = {}; (j.datetimeLast || []).forEach((t, i) => { const p = j.last?.[i]; if (p != null) m[isoD(new Date(t * 1000))] = p * fx; }); return m;
+}
+/** Daily prices of one position since `from`: from the history source, else interpolated between known prices. */
+async function priceHistory(h, from) {
+  const key = hKey(h), c = HIST[key];
+  if (c && c.at === todayISO() && c.from <= from) return c.m;
+  let m = null;
+  try {
+    const days = Math.min(730, Math.ceil((parseD(todayISO()) - parseD(from)) / 864e5) + 2);
+    if (h.type === "crypto" && h.src !== "dex" && !isAddr(h.symbol || "")) m = await histCoinGecko(h.symbol, days);
+    else if (h.type === "wallet" && CHAINS[h.chain]?.coin) m = await histCoinGecko(CHAINS[h.chain].coin, days);
+    else if (h.type === "metal" && METALS[h.symbol]) { try { m = await histOnvista({type: "PRECIOUS_METAL", id: METALS[h.symbol].ov}, from); } catch { if (METALS[h.symbol].cg) m = await histCoinGecko(METALS[h.symbol].cg, days); } }
+    else if (h.type === "stock") { const ref = await ovResolve(h); if (ref) m = await histOnvista(ref, from); }
+  } catch { m = null; }
+  if (m && Object.keys(m).length) { HIST[key] = {at: todayISO(), from, m}; histSave(); }
+  return m && Object.keys(m).length ? m : null;
+}
+/** Known prices from the valuations (detail) and today – used to fill gaps by straight lines. */
+function knownPrices(h) {
+  const k = {}, sym = h.symbol || h.chain;
+  DB.snapshots.forEach(s => Object.values(s.detail || {}).forEach(dt => (dt.items || []).forEach(it => { if (it.type === h.type && it.symbol === sym && it.price != null) k[s.date] = it.price; })));
+  const now = hVal(h).price; if (now != null) k[todayISO()] = now;
+  return k;
+}
+function priceOn(series, known, day) {
+  if (series) { for (let i = 0, d = day; i < 7; i++, d = addDays(d, -1)) if (series[d] != null) return series[d]; }   // weekends: last trading day
+  const ks = Object.keys(known).sort(); if (!ks.length) return null;
+  if (day <= ks[0]) return known[ks[0]]; if (day >= ks.at(-1)) return known[ks.at(-1)];
+  const j = ks.findIndex(x => x >= day), a = ks[j - 1], b = ks[j], f = (parseD(day) - parseD(a)) / (parseD(b) - parseD(a));
+  return known[a] + (known[b] - known[a]) * f;
+}
+/** Quantity of a position on a day: from the last valuation before it (if it lists positions), else today's. */
+function qtyOn(a, h, day) {
+  const sym = h.symbol || h.chain;
+  for (let i = DB.snapshots.length - 1; i >= 0; i--) {
+    const s = DB.snapshots[i]; if (s.date > day) continue;
+    const dt = s.detail?.[a.id]; if (!dt?.items) return null;          // that valuation was typed by hand
+    const it = dt.items.filter(x => x.type === h.type && x.symbol === sym); return it.length ? it.reduce((t, x) => t + (+x.qty || 0), 0) : 0;
+  }
+  return null;
+}
+let backfillBusy = false;
+/** Fills every missing day since the first valuation (max. 2 years) from historical prices. Runs quietly in the background. */
+async function backfillDaily(onProgress) {
+  if (backfillBusy || !DB.snapshots.length) return 0; backfillBusy = true;
+  try {
+    const today = todayISO(), first = DB.snapshots[0].date, from = first > addDays(today, -730) ? first : addDays(today, -730), D = DB.daily ||= {};
+    const days = []; for (let d = from; d < today; d = addDays(d, 1)) if (!D[d] || D[d].e) days.push(d);
+    if (!days.length) return 0;
+    const accs = DB.accounts.filter(a => DB.snapshots.some(s => s.values[a.id] != null) || isLive(a));
+    const liveH = accs.filter(isLive).flatMap(a => a.holdings.filter(h => h.type !== "cash").map(h => ({a, h})));
+    const series = {};
+    for (let i = 0; i < liveH.length; i++) { const k = hKey(liveH[i].h); if (!(k in series)) { series[k] = await priceHistory(liveH[i].h, from); onProgress?.(i + 1, liveH.length); } }
+    const known = Object.fromEntries(liveH.map(({h}) => [hKey(h), knownPrices(h)]));
+    const tAdj = DB.transfers || [];
+    let n = 0;
+    for (const day of days) {
+      const snap = snapAtOrBefore(day); if (!snap) continue;
+      const c = {}; let t = 0;
+      for (const a of accs) {
+        let v = snap.values[a.id] ?? 0;
+        if (isLive(a)) {
+          const parts = a.holdings.map(h => { if (h.type === "cash") return null; const q = qtyOn(a, h, day) ?? (day > DB.snapshots.at(-1).date || !snap.detail?.[a.id] ? (h.type === "wallet" ? hVal(h).qty : +h.qty || 0) : null); const p = priceOn(series[hKey(h)], known[hKey(h)], day); return q != null && p != null ? q * p : null; });
+          const cash = a.holdings.filter(h => h.type === "cash").reduce((x, h) => x + (hVal(h).value || 0), 0);
+          if (parts.every(x => x != null) && (snap.detail?.[a.id] || day > DB.snapshots.at(-1).date)) v = parts.reduce((x, y) => x + y, 0) + cash;
+        } else tAdj.filter(tr => tr.date > snap.date && tr.date <= day).forEach(tr => { if (tr.from === a.id) v -= tr.amount; if (tr.to === a.id) v += tr.amount; });
+        if (!v) continue; t += v; c[a.cat] = round2((c[a.cat] || 0) + v);
+      }
+      D[day] = {t: round2(t), c, e: 1}; n++;
+    }
+    pruneDaily(); save(false, true);
+    return n;
+  } finally { backfillBusy = false; }
 }
 function liveEstimate() {
   const s = latest(); if (!s) return null;
@@ -1862,7 +1959,7 @@ function timeTicks(x0, x1, maxTicks) {
   return {t, yearly: stepM >= 12};
 }
 /** Line/area chart. series: [{key,label,color,values:[number|null],dash?}], dates: ISO strings. */
-function lineChart(el, {dates, series, area = false, tipTitle, tipTotal}) {
+function lineChart(el, {dates, series, area = false, zoom = false, tipTitle, tipTotal}) {
   el.innerHTML = ""; el.classList.add("chart");
   if (!dates.length) { el.innerHTML = '<div class="empty">Noch keine Daten.</div>'; return; }
   const W = el.clientWidth || 600, H = el.clientHeight || 300, m = {t: 12, r: 14, b: 26, l: 58};
@@ -1870,8 +1967,8 @@ function lineChart(el, {dates, series, area = false, tipTitle, tipTotal}) {
   const x0 = xs[0], x1 = xs.length > 1 ? xs.at(-1) : new Date(+xs[0] + 864e5 * 30);
   const all = series.flatMap(s => s.values.filter(v => v != null));
   let ymin = Math.min(...all), ymax = Math.max(...all);
-  if (area) ymin = Math.min(0, ymin);
-  else { const span = (ymax - ymin) || Math.abs(ymax) || 1, lo = ymin; ymax += span * .06; ymin = lo >= 0 ? Math.max(0, lo - span * .06) : lo - span * .03; }
+  if (area && !zoom) ymin = Math.min(0, ymin);
+  else {   /* zoom: the axis follows the values, so daily moves stay visible */ const span = (ymax - ymin) || Math.abs(ymax) || 1, lo = ymin; ymax += span * .06; ymin = lo >= 0 ? Math.max(0, lo - span * .06) : lo - span * .03; }
   const yt = niceTicks(ymin, ymax, H < 260 ? 4 : 5), y0 = yt[0], y1 = yt.at(-1);
   const X = d => m.l + (W - m.l - m.r) * ((d - x0) / ((x1 - x0) || 1));
   const Y = v => m.t + (H - m.t - m.b) * (1 - (v - y0) / ((y1 - y0) || 1));
@@ -2081,25 +2178,22 @@ VIEWS.uebersicht = v => {
   const draw = () => {
     $$("#seg-mode button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === mode));
     $$("#seg-range button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === range));
-    let sub = S;
-    if (range === "30d") {   // daily live line: totals only
-      const pts = dailySeries(30), lg = $("#legend"); lg.hidden = true;
-      $$("#seg-mode button").forEach(b => b.disabled = true);
-      if (pts.length < 2) { $("#ch-main").innerHTML = `<div class="empty" style="display:grid;place-items:center;height:100%;text-align:center;padding:20px"><div><b>Die Tageslinie startet heute.</b><p class="sub" style="margin:6px 0 0">Tracky merkt sich ab jetzt jeden Tag deinen Live-Stand. In ein paar Tagen siehst du hier, wie sich dein Vermögen täglich bewegt.</p></div></div>`; return; }
-      lineChart($("#ch-main"), {dates: pts.map(p => p[0]), series: [{label: "Nettovermögen (täglich)", color: "var(--chart)", values: pts.map(p => p[1])}], area: true});
-      return;
-    }
-    $$("#seg-mode button").forEach(b => b.disabled = false);
-    if (range !== "all") { const iso = addMonths(L.date, -+range); sub = S.filter(s => s.date >= iso); if (sub.length < 2) sub = S.slice(-2); }
-    const dates = sub.map(s => s.date), lg = $("#legend");
-    if (mode === "total") { lg.hidden = true; lineChart($("#ch-main"), {dates, series: [{label: "Nettovermögen", color: "var(--chart)", values: sub.map(total)}], area: true}); }
+    // one point per day: daily values (recorded or computed from historical prices), valuations on their own days
+    const days = range === "30d" ? 30 : range === "all" ? null : Math.round(+range * 30.44);
+    let pts = dailySeries(days, true);
+    if (range !== "30d" && pts.length < 2) pts = S.slice(-2).map(s => [s.date, {t: total(s), c: catTotals(s)}]);
+    if (pts.length < 2) { $("#legend").hidden = true; $("#ch-main").innerHTML = `<div class="empty" style="display:grid;place-items:center;height:100%;text-align:center;padding:20px"><div><b>Die Tageslinie startet heute.</b><p class="sub" style="margin:6px 0 0">Tracky merkt sich ab jetzt jeden Tag deinen Live-Stand und rechnet vergangene Tage aus deinen Kursen nach. Gleich bzw. in ein paar Tagen siehst du hier, wie sich dein Vermögen täglich bewegt.</p></div></div>`; return; }
+    // days without category split (older records) borrow it from the valuation before
+    let lastC = null; pts.forEach(p => { if (p[1].c) lastC = p[1].c; else if (lastC) { const sc = Object.values(lastC).reduce((a, b) => a + b, 0) || 1; p[1].c = Object.fromEntries(Object.entries(lastC).map(([k, v]) => [k, v / sc * p[1].t])); } else p[1].c = catTotals(snapAtOrBefore(p[0]) || S[0]); });
+    const dates = pts.map(p => p[0]), lg = $("#legend");
+    if (mode === "total") { lg.hidden = true; lineChart($("#ch-main"), {dates, series: [{label: "Nettovermögen", color: "var(--chart)", values: pts.map(p => p[1].t)}], area: true, zoom: range === "30d" || range === "12"}); }
     else {
-      const used = DB.categories.filter(c => sub.some(s => catTotals(s)[c.key]));
+      const sub = S, used = DB.categories.filter(c => pts.some(p => p[1].c?.[c.key]));
       lg.hidden = false;
       lg.innerHTML = used.map(c => `<button type="button" data-k="${c.key}" aria-pressed="${!hidden.has(c.key)}"><i class="sw" style="background:${catColor(c.key)}"></i>${esc(c.label)}</button>`).join("");
       $$("button", lg).forEach(b => b.onclick = () => { hidden.has(b.dataset.k) ? hidden.delete(b.dataset.k) : hidden.add(b.dataset.k); store.set("ov-hidden", [...hidden]); draw(); });
-      const series = used.filter(c => !hidden.has(c.key)).map(c => ({label: c.label, color: catColor(c.key), values: sub.map(s => catTotals(s)[c.key])}));
-      lineChart($("#ch-main"), {dates, series: series.length ? series : [{label: "–", color: "var(--ink-3)", values: sub.map(() => 0)}]});
+      const series = used.filter(c => !hidden.has(c.key)).map(c => ({label: c.label, color: catColor(c.key), values: pts.map(p => p[1].c?.[c.key] || 0)}));
+      lineChart($("#ch-main"), {dates, series: series.length ? series : [{label: "–", color: "var(--ink-3)", values: pts.map(() => 0)}]});
     }
   };
   $$("#seg-mode button").forEach(b => b.onclick = () => { mode = b.dataset.v; store.set("ov-mode", mode); draw(); });
@@ -5042,7 +5136,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v58";
+const APP_VERSION = "tracky-v59";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
@@ -5099,6 +5193,7 @@ $("#fab").onclick = quickDialog;
   go(); setLiveStatus();
   Updater.check(true);
   setTimeout(() => { RP.daily(); recordDaily(); }, 1500);
+  setTimeout(async () => { if (store.get("backfill-at", "") === todayISO()) return; const n = await backfillDaily().catch(() => 0); store.set("backfill-at", todayISO()); if (n && route === "uebersicht") go(true); }, 6000);
   (window.requestIdleCallback || (f => setTimeout(f, 2500)))(() => loadLottie());   // animations ready before they are needed
   if (Sync.on()) { Sync.status("", "Sync wird geprüft …"); Sync.pull(); }
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Sync.on()) Sync.pull(); });
