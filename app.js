@@ -3430,6 +3430,7 @@ async function payQRDialog(code, amount, purpose, done) {
     <div class="dlg-b" style="justify-items:center;text-align:center">
       <div class="qr-box" id="qr-box"><span class="muted">QR-Code wird erstellt …</span></div>
       <div><div class="qr-amt num">${eur(amount)}</div><div class="muted" style="font-size:13px">an ${esc(b.name)} · ${esc(ibanFmt(b.iban))}</div><div style="font-size:13px;margin-top:4px">${esc(purpose)}</div></div>
+      <div class="inst-hint">⚡ Bitte als <b>Echtzeitüberweisung</b> senden</div>
       <p class="hint" style="margin:0">Mit der Banking-App scannen („Zahlen mit Code“ / QR-Überweisung) – Empfänger, Betrag und Zweck sind schon ausgefüllt.</p></div>
     <div class="dlg-f"><button class="btn ghost" type="button" id="qr-bank">Bankverbindung</button><div class="r"><button class="btn" type="button" id="qr-share">${I.download} Als Bild teilen</button><button class="btn primary" type="button" data-x>Fertig</button></div></div>`);
   $("#qr-bank", dlg).onclick = () => bankDialog(() => payQRDialog(code, amount, purpose, done));
@@ -3447,7 +3448,7 @@ async function payQRDialog(code, amount, purpose, done) {
 /** Picture of one payment QR: code, amount, recipient, purpose – for sharing or pasting into Teams. */
 async function qrCardPng(code, amount, purpose) {
   const b = myBank(), M = await qrMatrix(epcPayload(b, amount, purpose)), svg = qrSVG(M, code);
-  const S = 12, q = (M.n + 8) * S, W = q + 120, H = q + 330, cv = Object.assign(document.createElement("canvas"), {width: W, height: H}), g = cv.getContext("2d");
+  const S = 12, q = (M.n + 8) * S, W = q + 120, H = q + 420, cv = Object.assign(document.createElement("canvas"), {width: W, height: H}), g = cv.getContext("2d");
   g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.fillStyle = "#FF8000"; g.fillRect(0, 0, W, 16);
   try { g.drawImage(await svgToImg(svg), 60, 60, q, q); } catch { g.fillStyle = "#111"; for (let r = 0; r < M.n; r++) for (let c = 0; c < M.n; c++) if (M.dark(r, c)) g.fillRect(60 + (c + 4) * S, 60 + (r + 4) * S, S, S); }
   const F = (w, sz) => `${w} ${sz}px Inter, system-ui, -apple-system, sans-serif`, mid = t => (W - g.measureText(t).width) / 2;
@@ -3455,6 +3456,10 @@ async function qrCardPng(code, amount, purpose) {
   g.font = F(600, 30); g.fillStyle = "#374151"; const l2 = `${code} → ${b.name}`.slice(0, 60); g.fillText(l2, mid(l2), q + 195);
   g.font = F(500, 26); g.fillStyle = "#6B7280"; const l3 = purpose.slice(0, 60); g.fillText(l3, mid(l3), q + 240);
   const l4 = "Mit der Banking-App scannen"; g.fillText(l4, mid(l4), q + 290);
+  // instant-transfer hint (the QR standard has no field for it)
+  g.font = F(700, 30); const l5 = "⚡ Bitte als Echtzeitüberweisung senden", w5 = g.measureText(l5).width + 48;
+  g.fillStyle = "#FFF1E5"; g.beginPath(); g.roundRect ? g.roundRect((W - w5) / 2, q + 318, w5, 54, 27) : g.rect((W - w5) / 2, q + 318, w5, 54); g.fill();
+  g.fillStyle = "#C2410C"; g.fillText(l5, mid(l5), q + 355);
   return new Promise(r => cv.toBlob(r, "image/png"));
 }
 /** One tap: payment text and QR picture into the clipboard together (paste once in Teams). Falls back to the text where pictures can't be copied. */
@@ -3493,6 +3498,7 @@ async function printOrderQR(o) {
   const sheet = `<div class="ps-sheet">
       <div class="ps-head"><div><div class="ps-eb">Lieferando · ${esc(fmtDate(o.date))}</div><h1>${esc(o.restaurant || "Lieferando")}</h1></div>
         <div class="ps-to">Bitte überweisen an<br><b>${esc(b.name)}</b><br><span class="mono">${esc(ibanFmt(b.iban))}</span>${b.bic ? `<br><span class="mono">${esc(b.bic)}</span>` : ""}</div></div>
+      <div class="inst-hint ps-inst">⚡ Bitte als <b>Echtzeitüberweisung</b> senden</div>
       <p class="ps-hint">Deinen Code mit der Banking-App abfotografieren („Zahlen mit Code“ / QR-Überweisung) – Betrag und Zweck sind schon drin.</p>
       <div class="ps-grid ${cards.length > 9 ? "many" : ""}">${cards.map(k => `<div class="ps-card ${k.x.paid ? "paid" : ""}">${k.x.paid ? `<div class="ps-done">✓ bezahlt</div>` : k.svg}<div class="ps-code">${esc(k.x.code)}</div><div class="ps-amt">${esc(eurPlain(k.amt))}</div></div>`).join("")}</div>
       <div class="ps-foot">Summe offen: <b>${esc(eurPlain(open.reduce((t, k) => t + k.amt, 0)))}</b> · ${open.length} von ${cards.length} · erstellt mit Tracky</div></div>`;
@@ -5136,7 +5142,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v59";
+const APP_VERSION = "tracky-v60";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));

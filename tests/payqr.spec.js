@@ -110,3 +110,16 @@ test("Pro Person mit einem Klick: Text + QR-Bild in die Zwischenablage", async (
   expect(t2).toContain("11,00");
   expect(errors).toEqual([]);
 });
+
+test("Hinweis „Echtzeitüberweisung“ beim QR-Code und auf dem Ausdruck", async ({page}) => {
+  await page.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/qrcode-generator/, r => r.fulfill({body: QRLIB, contentType: "application/javascript"}));
+  await openWithDemo(page);
+  await page.evaluate(() => { DB.income.settings.bank = {name: "Max Mustermann", iban: "AT611904300234573201", bic: ""};
+    DB.income.orders.push({id: "i1", date: todayISO(), restaurant: "Testpizza", own: 12, fee: 0, serviceRate: 0, discount: .1, participants: [{code: "AA", food: 14.5}]}); save(true); window.print = () => {}; });
+  await page.goto("./#lieferando");
+  await page.click('[data-qrd="AA"]');
+  await expect(page.locator("dialog .inst-hint")).toContainText("Echtzeitüberweisung");
+  await page.keyboard.press("Escape");
+  await page.click('#lf-orders [data-texts="i1"]'); await page.click("#m-print");
+  await expect(page.locator("dialog .ps-sheet .inst-hint")).toContainText("Echtzeitüberweisung");
+});
