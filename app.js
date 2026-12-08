@@ -385,7 +385,7 @@ const Lock = {
     if (!c.credId && !("ontouchstart" in window)) setTimeout(() => { if (this.isShown()) $("#lock-pin").focus({preventScroll: true}); }, 250);
     else if (auto) this.bio(true);
   },
-  hide() { $("#lock").hidden = true; document.body.classList.remove("locked"); this.unlockedAt = Date.now(); store.set("tracky-unlocked-at", Date.now()); },
+  hide() { $("#lock").hidden = true; document.body.classList.remove("locked"); this.unlockedAt = Date.now(); store.set("tracky-unlocked-at", Date.now()); hideAmountsOnOpen(); },
   isShown() { return !$("#lock").hidden; },
   dots() { const n = $("#lock-pin").value.length, len = this.cfg?.pinLen || Math.max(4, n), d = $("#lock-dots");
     if (d.children.length !== len) d.innerHTML = "<i></i>".repeat(len);
@@ -408,12 +408,13 @@ const Lock = {
   },
   async pin(pin) {
     const c = this.cfg;
-    if (await this.pinHash(pin, c.salt) === c.pinHash) { this.hide(); return true; }
+    if (await this.pinHash(pin, c.salt) === c.pinHash) { if (!c.pinLen) { c.pinLen = pin.length; this.cfg = c; } this.hide(); return true; }
     $("#lock-msg").textContent = "Falsche PIN."; $("#lock-pin").value = ""; this.dots();
     const d = $("#lock-dots"); d.classList.remove("bad"); void d.offsetWidth; d.classList.add("bad"); navigator.vibrate?.(80);
     $("#lock-pin").focus({preventScroll: true}); return false;
   },
   init() {
+    if (!store.get("lock-pinonly-v1", false)) { const c = this.cfg; if (c?.credId && c.pinHash) { c.credId = null; this.cfg = c; } store.set("lock-pinonly-v1", true); }
     $("#lock-bio").onclick = () => this.bio();
     $("#lock-usepin").onclick = () => { $("#lock-pinf").hidden = false; $("#lock-usepin").hidden = true; if (!("ontouchstart" in window)) $("#lock-pin").focus(); };
     $("#lock-pinf").onsubmit = e => { e.preventDefault(); this.pin($("#lock-pin").value); };
@@ -2232,6 +2233,10 @@ function paintPriv() {
     b.onclick = togglePriv;
   });
 }
+const isPhone = () => window.matchMedia("(max-width: 760px)").matches || /iPhone|Android.*Mobile/.test(navigator.userAgent);
+/** On the phone, amounts start hidden every time Tracky is opened or unlocked (switch under Daten). */
+const privOnOpen = () => isPhone() && store.get("priv-on-open", true);
+function hideAmountsOnOpen() { if (!privOnOpen() || PRIV) return; PRIV = true; store.set("privacy", true); if (DB) go(true); }
 function togglePriv() {
   PRIV = !PRIV; store.set("privacy", PRIV); countedUp = true;
   const y = window.scrollY; go(true); window.scrollTo(0, y);
@@ -4429,6 +4434,8 @@ $("#file-in").onchange = async e => {
     };
   } catch { toast("Die Datei ist kein gültiges Backup"); }
 };
+const privSwitch = () => `<label class="check" style="margin-top:4px"><input type="checkbox" id="priv-open" ${store.get("priv-on-open", true) ? "checked" : ""}> Am Handy beim Öffnen und Entsperren Beträge ausblenden</label>`;
+function bindPrivSwitch() { const c = $("#priv-open"); if (c) c.onchange = () => { store.set("priv-on-open", c.checked); toast(c.checked ? "Am Handy starten die Beträge ab jetzt ausgeblendet" : "Beträge starten wie zuletzt eingestellt"); }; }
 async function drawLockCard() {
   const el = $("#lock-card"); if (!el) return;
   const sup = await Lock.supported(), c = Lock.cfg;
@@ -4437,18 +4444,19 @@ async function drawLockCard() {
   if (!Lock.on()) {
     el.innerHTML = `<div class="card-h"><h2 class="inl">${I.lockIc}App-Sperre</h2><span class="chip">aus</span></div>
       <div class="card-b" style="display:grid;gap:12px"><p class="sub" style="margin:0">Beim Öffnen fragt Tracky nach ${sup ? bioName : "einer PIN"}${sup ? ", falls das nicht klappt nach einer PIN" : ""}. Praktisch, wenn dein Handy mal entsperrt herumliegt.</p>
-        <div class="actions"><button class="btn primary" type="button" id="lock-on">${I.lockIc} App-Sperre einschalten</button></div>
+        <div class="actions"><button class="btn primary" type="button" id="lock-on">${I.lockIc} App-Sperre einschalten</button></div>${privSwitch()}
         ${!sup ? `<p class="hint" style="margin:0">${bioName} ist in diesem Browser nicht verfügbar. Auf dem iPhone funktioniert es in der installierten Tracky-App.</p>` : ""}</div>`;
+    bindPrivSwitch();
     $("#lock-on").onclick = () => {
       openDlg(`<form id="lf"><div class="dlg-h"><h2>App-Sperre einschalten</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
-        <div class="dlg-b">${sup ? `<div class="seg" id="l-mode" role="group" aria-label="Art der Sperre"><button type="button" data-v="bio" aria-pressed="true">${bioName} + PIN</button><button type="button" data-v="pin" aria-pressed="false">Nur PIN</button></div>
+        <div class="dlg-b">${sup ? `<div class="seg" id="l-mode" role="group" aria-label="Art der Sperre"><button type="button" data-v="pin" aria-pressed="true">Nur PIN</button><button type="button" data-v="bio" aria-pressed="false">${bioName} + PIN</button></div>
           <p class="sub" id="l-info" style="margin:0"></p>` : `<p class="sub" style="margin:0">Leg eine PIN fest.</p>`}
           <div class="row2"><div class="field"><label for="lp1">PIN (4 Ziffern empfohlen)</label><input class="input n" id="lp1" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" required></div>
             <div class="field"><label for="lp2">PIN wiederholen</label><input class="input n" id="lp2" type="password" inputmode="numeric" autocomplete="new-password" required></div></div>
           <div class="field"><label for="la">Sperren, wenn Tracky im Hintergrund war für</label><select class="input" id="la"><option value="0">sofort</option><option value="60" selected>1 Minute</option><option value="300">5 Minuten</option><option value="1800">30 Minuten</option></select></div>
           <div id="l-msg"></div></div>
         <div class="dlg-f"><span></span><div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Einschalten</button></div></div></form>`);
-      let useBio = sup;
+      let useBio = false;   // PIN is the default – Face ID (passkey) only on purpose
       const info = () => { const el = $("#l-info", dlg); if (!el) return;
         $$("#l-mode button", dlg).forEach(b => b.setAttribute("aria-pressed", (b.dataset.v === "bio") === useBio));
         el.innerHTML = useBio ? `Websites dürfen ${bioName} nur über einen <b>Passkey</b> nutzen. Nach „Einschalten“ fragt dein Gerät einmal, ob der Passkey <b>„Tracky App-Sperre“</b> gesichert werden soll – einfach bestätigen. Er dient nur zum Entsperren, enthält keine Daten und liegt in der Passwörter-App. Danach reicht beim Öffnen ein Blick; die PIN ist der Ersatz.`
@@ -4471,7 +4479,8 @@ async function drawLockCard() {
   el.innerHTML = `<div class="card-h"><h2 class="inl">${I.lockIc}App-Sperre</h2><span class="chip pos">aktiv</span></div>
     <div class="card-b" style="display:grid;gap:12px"><p class="sub" style="margin:0">${c.credId ? bioName + " und PIN" : "PIN"} · sperrt ${label} im Hintergrund und bei jedem Öffnen.</p>
       ${c.credId ? `<p class="hint" style="margin:0">${bioName} läuft über den Passkey „Tracky App-Sperre“ (Passwörter-App). Den kannst du jederzeit löschen – dann entsperrst du mit der PIN.</p>` : ""}
-      <div class="actions"><button class="btn" type="button" id="lock-now">${I.lockIc} Jetzt sperren</button><button class="btn" type="button" id="lock-chpin">PIN ändern</button>${c.credId ? `<button class="btn" type="button" id="lock-pinonly">Nur noch PIN</button>` : sup ? `<button class="btn" type="button" id="lock-addbio">${bioName} hinzufügen</button>` : ""}<button class="btn danger" type="button" id="lock-off">Ausschalten</button></div></div>`;
+      <div class="actions"><button class="btn" type="button" id="lock-now">${I.lockIc} Jetzt sperren</button><button class="btn" type="button" id="lock-chpin">PIN ändern</button>${c.credId ? `<button class="btn" type="button" id="lock-pinonly">Nur noch PIN</button>` : sup ? `<button class="btn" type="button" id="lock-addbio">${bioName} hinzufügen</button>` : ""}<button class="btn danger" type="button" id="lock-off">Ausschalten</button></div>${privSwitch()}</div>`;
+  bindPrivSwitch();
   $("#lock-now").onclick = () => Lock.show();
   $("#lock-chpin").onclick = () => {
     openDlg(`<form id="cp"><div class="dlg-h"><h2>PIN ändern</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
@@ -5142,7 +5151,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v60";
+const APP_VERSION = "tracky-v61";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
@@ -5193,7 +5202,7 @@ window.addEventListener("pageshow", e => { if (e.persisted) Updater.check(true);
 if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) { const k = $("#kbd-hint"); if (k) k.textContent = "⌘ K"; }
 $("#fab").onclick = quickDialog;
 (async function boot() {
-  PRIV = !!store.get("privacy", false);
+  PRIV = !!store.get("privacy", false) || privOnOpen();
   Lock.init();
   await loadData();
   go(); setLiveStatus();

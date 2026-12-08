@@ -43,3 +43,24 @@ test("Beträge ausblenden – keine Euro-Beträge mehr sichtbar", async ({page})
   await expect(page.locator(".hero-total")).toContainText("77.490");
   expect(errors).toEqual([]);
 });
+
+test("Am Handy: nach dem Öffnen und Entsperren sind die Beträge ausgeblendet; am Computer nicht", async ({page}, info) => {
+  const errors = await openWithDemo(page);
+  await page.evaluate(() => { localStorage.setItem("priv-on-open", "true"); localStorage.setItem("privacy", "false"); });
+  await page.reload();
+  const hidden = await page.evaluate(() => PRIV);
+  expect(hidden).toBe(info.project.name === "iphone");
+  if (info.project.name !== "iphone") return;
+  await expect(page.locator(".hero-total")).toContainText("•••");
+  // show them, lock and unlock → hidden again
+  await page.evaluate(() => togglePriv());
+  expect(await page.evaluate(() => PRIV)).toBe(false);
+  await page.evaluate(async () => { await Lock.enable("1357", 60, false); Lock.show(); });
+  for (const k of ["1", "3", "5", "7"]) await page.click(`.pin-pad [data-k="${k}"]`);
+  await expect.poll(() => page.evaluate(() => PRIV)).toBe(true);
+  // switch under Daten
+  await page.goto("./#daten");
+  await page.uncheck("#priv-open");
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("priv-on-open")))).toBe(false);
+  expect(errors).toEqual([]);
+});

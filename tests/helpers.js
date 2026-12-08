@@ -7,6 +7,7 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
 /** Every request leaves only to localhost; known services get deterministic answers. */
 async function offline(context, {github} = {}) {
+  await showAmounts(context);
   await context.route(/^https?:\/\/(?!localhost)/, route => {
     const url = route.request().url();
     if (/google\.com\/s2\/favicons|img\.test/.test(url)) return route.fulfill({status: 200, contentType: "image/png", body: PNG});
@@ -59,7 +60,10 @@ function fakeGitHub() {
 }
 
 /** Opens Tracky with the demo data imported, collects page errors. */
+/** Tests check amounts – so the phone default "hide amounts when opening" is off unless a test turns it on. */
+const showAmounts = target => target.addInitScript(() => { if (localStorage.getItem("priv-on-open") == null) localStorage.setItem("priv-on-open", "false"); });
 async function openWithDemo(page, hash = "uebersicht") {
+  await showAmounts(page);
   const errors = [];
   page.on("pageerror", e => errors.push(e.message + " @ " + (e.stack || "").split("\n").slice(1, 3).join(" | ")));
   await page.goto("./");

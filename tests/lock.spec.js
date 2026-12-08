@@ -30,6 +30,7 @@ test("App-Sperre mit Face ID: startet von selbst, PIN als Ersatz, Ausschalten", 
 
   await page.goto("./#daten");
   await page.click("#lock-on");
+  await page.click('#l-mode [data-v="bio"]');            // PIN is the default now – Face ID on purpose
   await expect(page.locator("#l-info")).toContainText("Passkey");
   await page.fill("#lp1", "12"); await page.fill("#lp2", "12");
   await page.click("#lf button[type=submit]");
@@ -106,6 +107,7 @@ test("Face ID-Abfrage selbst sperrt nicht erneut (keine Endlosschleife)", async 
   const {errors, locked} = await setup(page, context);
   await page.goto("./#daten");
   await page.click("#lock-on");
+  await page.click('#l-mode [data-v="bio"]');
   await page.fill("#lp1", "2468"); await page.fill("#lp2", "2468");
   await page.click("#lf button[type=submit]");
   await expect.poll(() => page.evaluate(() => !!Lock.cfg?.credId)).toBe(true);
@@ -149,5 +151,21 @@ test("4-stellige PIN: Ziffernblock, entsperrt ohne OK; PIN ändern", async ({pag
   if (info.project.name === "desktop") { await expect(page.locator("#lock-pin")).toBeFocused(); await page.keyboard.type("8642"); }   // keyboard works too
   else for (const k of ["8", "6", "4", "2"]) await page.click(`.pin-pad [data-k="${k}"]`);
   await expect.poll(locked).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test("Bestehende Face-ID-Sperre wird einmalig auf „nur PIN“ umgestellt; PIN-Länge wird gelernt", async ({page, context}) => {
+  const {errors, locked} = await setup(page, context);
+  await page.goto("./#daten");
+  // a lock from before: passkey + 4-digit PIN, length unknown, migration not done yet
+  await page.evaluate(async () => { const salt = b64(crypto.getRandomValues(new Uint8Array(16))); localStorage.setItem("tracky-lock", JSON.stringify({credId: "AAAA", salt, pinHash: await Lock.pinHash("2468", salt), after: 60})); localStorage.removeItem("lock-pinonly-v1"); });
+  await page.reload();
+  expect(await page.evaluate(() => Lock.cfg.credId)).toBe(null);           // no passkey sheet any more
+  await expect(page.locator("#lock-bio")).toBeHidden();
+  await expect(page.locator(".pin-pad")).toBeVisible();
+  for (const k of ["2", "4", "6", "8"]) await page.click(`.pin-pad [data-k="${k}"]`);
+  await page.click(".pin-ok");                                               // length not known yet → OK once
+  await expect.poll(locked).toBe(false);
+  expect(await page.evaluate(() => Lock.cfg.pinLen)).toBe(4);               // next time: unlocks after the 4th digit
   expect(errors).toEqual([]);
 });
