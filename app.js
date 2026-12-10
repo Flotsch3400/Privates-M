@@ -2023,6 +2023,27 @@ function sparkline(values, color, w = 64, h = 14) {
 }
 
 /* ================= View: Übersicht ================= */
+/* Übersicht hero: soft area line of the last year behind the total, and a one-time count-up. */
+function heroSpark() {
+  const el = $("#hero-spark"); if (!el) return;
+  let pts = dailySeries(365); if (pts.length < 2) pts = DB.snapshots.map(s => [s.date, total(s)]);
+  if (pts.length < 2) { el.innerHTML = ""; return; }
+  const t0 = +parseD(pts[0][0]), t1 = +parseD(pts.at(-1)[0]) || t0 + 1, vs = pts.map(p => p[1]);
+  const lo = Math.min(...vs), hi = Math.max(...vs), sp = hi - lo || 1;
+  const P = pts.map(([d, v]) => [((+parseD(d) - t0) / ((t1 - t0) || 1)) * 1000, 292 - (v - lo) / sp * 150]);
+  const line = P.map((q, i) => (i ? "L" : "M") + q[0].toFixed(1) + " " + q[1].toFixed(1)).join("");
+  el.innerHTML = `<defs><linearGradient id="hs-f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#34D399" stop-opacity=".38"/><stop offset="1" stop-color="#34D399" stop-opacity="0"/></linearGradient>
+    <linearGradient id="hs-l" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#34D399" stop-opacity=".15"/><stop offset=".7" stop-color="#6EE7B7"/><stop offset="1" stop-color="#A7F3D0"/></linearGradient></defs>
+    <path d="${line}L1000 300L0 300Z" fill="url(#hs-f)"/><path class="hs-line" d="${line}" fill="none" stroke="url(#hs-l)" stroke-width="2.5" vector-effect="non-scaling-stroke" pathLength="1"/>`;
+}
+let heroCounted = false;
+function heroCount(tot) {
+  const el = $(".hero-ov .hero-total"); if (!el || heroCounted || PRIV || matchMedia("(prefers-reduced-motion: reduce)").matches) { heroCounted = true; return; }
+  heroCounted = true; const from = tot * .94, t0 = performance.now(), D = 900;
+  const step = now => { if (!el.isConnected || PRIV) return; const k = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - k, 3);
+    el.innerHTML = heroHTML(k < 1 ? Math.round(from + (tot - from) * e) : tot); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
 VIEWS.uebersicht = v => {
   const S = DB.snapshots;
   if (!S.length) {
@@ -2044,7 +2065,7 @@ VIEWS.uebersicht = v => {
   const hasLive = allHoldings().length > 0;
 
   v.innerHTML = remind + recapBanner() + healthBanner() + `<div id="ov-nm"></div>` + `
-    <section class="hero">
+    <section class="hero hero-ov"><svg class="hero-spark" id="hero-spark" viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true"></svg>
       <div>
         <div class="eyebrow">Nettovermögen · Stichtag ${fmtDateL(L.date)}</div>
         <div class="hero-row"><div class="hero-total num">${heroHTML(tot)}</div>${privBtn()}</div>
@@ -2069,7 +2090,7 @@ VIEWS.uebersicht = v => {
     <section class="card" id="ov-movers"></section>
     <section class="kpis three" id="ov-month"></section>
     <section class="grid-2">
-      <div class="card">
+      <div class="card ov-dev">
         <div class="card-h"><h2>Entwicklung</h2>
           <div class="actions">
             <div class="seg" id="seg-mode"><button type="button" data-v="total">Gesamt</button><button type="button" data-v="cats">Kategorien</button></div>
@@ -2201,6 +2222,7 @@ VIEWS.uebersicht = v => {
   $$("#seg-range button").forEach(b => b.onclick = () => { range = b.dataset.v; store.set("ov-range", range); draw(); });
   draw(); resizeFns.push(draw);
 
+  heroSpark(); heroCount(tot);
   const paintLive = () => {
     const est = liveEstimate(), el = $("#live-chip"); if (!el) return;
     if (!est) { el.innerHTML = ""; return; }
@@ -5211,7 +5233,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v62";
+const APP_VERSION = "tracky-v63";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
