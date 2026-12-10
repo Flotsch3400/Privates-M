@@ -3421,9 +3421,9 @@ function qrSVG(M, label = "") {
   const badge = label ? `<rect x="${h0 + q + .4}" y="${h0 + q + .4}" width="${hole - .8}" height="${hole - .8}" rx="${hole * .28}" fill="url(#${id}b)"/>
     <text x="${W / 2}" y="${W / 2}" dy=".36em" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-weight="800" font-size="${Math.min(hole * .46, hole * 1.15 / Math.max(2, label.length))}" fill="#fff" letter-spacing=".02em">${esc(label)}</text>` : "";
   return `<svg viewBox="0 0 ${W} ${W}" role="img" aria-label="QR-Code zum Überweisen${label ? " für " + esc(label) : ""}">
-    <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#D9480F"/><stop offset=".55" stop-color="#A3360A"/><stop offset="1" stop-color="#6C2410"/></linearGradient>
-      <linearGradient id="${id}e" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#C2410C"/><stop offset="1" stop-color="#431407"/></linearGradient>
-      <linearGradient id="${id}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8A1F"/><stop offset="1" stop-color="#E64A00"/></linearGradient></defs>
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#334155"/><stop offset=".55" stop-color="#1E293B"/><stop offset="1" stop-color="#0B1120"/></linearGradient>
+      <linearGradient id="${id}e" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1E293B"/><stop offset="1" stop-color="#020617"/></linearGradient>
+      <linearGradient id="${id}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#334155"/><stop offset="1" stop-color="#0F172A"/></linearGradient></defs>
     <rect width="100%" height="100%" rx="3" fill="#fff"/><g fill="url(#${id})">${dots}</g>${eyes}${badge}</svg>`;
 }
 /** Draws an SVG into a canvas (for the shareable picture). */
@@ -3454,7 +3454,7 @@ async function payQRDialog(code, amount, purpose, done) {
 async function qrCardPng(code, amount, purpose) {
   const b = myBank(), M = await qrMatrix(epcPayload(b, amount, purpose)), svg = qrSVG(M, code);
   const S = 12, q = (M.n + 8) * S, W = q + 120, H = q + 420, cv = Object.assign(document.createElement("canvas"), {width: W, height: H}), g = cv.getContext("2d");
-  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.fillStyle = "#FF8000"; g.fillRect(0, 0, W, 16);
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.fillStyle = "#0F172A"; g.fillRect(0, 0, W, 16);
   try { g.drawImage(await svgToImg(svg), 60, 60, q, q); } catch { g.fillStyle = "#111"; for (let r = 0; r < M.n; r++) for (let c = 0; c < M.n; c++) if (M.dark(r, c)) g.fillRect(60 + (c + 4) * S, 60 + (r + 4) * S, S, S); }
   const F = (w, sz) => `${w} ${sz}px Inter, system-ui, -apple-system, sans-serif`, mid = t => (W - g.measureText(t).width) / 2;
   g.fillStyle = "#111"; g.font = F(800, 64); const at = eurPlain(amount); g.fillText(at, mid(at), q + 140);
@@ -3463,8 +3463,8 @@ async function qrCardPng(code, amount, purpose) {
   const l4 = "Mit der Banking-App scannen"; g.fillText(l4, mid(l4), q + 290);
   // instant-transfer hint (the QR standard has no field for it)
   g.font = F(700, 30); const l5 = "⚡ Bitte als Echtzeitüberweisung senden", w5 = g.measureText(l5).width + 48;
-  g.fillStyle = "#FFF1E5"; g.beginPath(); g.roundRect ? g.roundRect((W - w5) / 2, q + 318, w5, 54, 27) : g.rect((W - w5) / 2, q + 318, w5, 54); g.fill();
-  g.fillStyle = "#C2410C"; g.fillText(l5, mid(l5), q + 355);
+  g.fillStyle = "#EEF2FF"; g.beginPath(); g.roundRect ? g.roundRect((W - w5) / 2, q + 318, w5, 54, 27) : g.rect((W - w5) / 2, q + 318, w5, 54); g.fill();
+  g.fillStyle = "#1E3A8A"; g.fillText(l5, mid(l5), q + 355);
   return new Promise(r => cv.toBlob(r, "image/png"));
 }
 /** One tap: payment text and QR picture into the clipboard together (paste once in Teams). Falls back to the text where pictures can't be copied. */
@@ -4231,11 +4231,31 @@ function xirr(flows) {
   for (let i = 0; i < 200; i++) { const mid = (lo + hi) / 2, fm = f(mid); if (Math.abs(fm) < 1e-7) return mid; (flo * fm < 0) ? (hi = mid, fhi = fm) : (lo = mid, flo = fm); }
   return (lo + hi) / 2;
 }
+/* Financial freedom: target = yearly expenses / withdrawal rate; months simulated with monthly compounding. */
+function fireCalc({nw, exp, wr, ret, save}) {
+  const target = wr > 0 ? exp * 12 / wr : Infinity, rm = Math.pow(1 + (ret || 0), 1 / 12) - 1;
+  const run = (start, add) => { let v = start, m = 0; const path = [v]; while (v < target && m < 1200) { v = v * (1 + rm) + add; m++; if (m % 12 === 0) path.push(v); } if (m % 12) path.push(v); return {months: v >= target ? m : Infinity, path}; };
+  const main = run(nw, save || 0), coast = run(nw, 0), more = run(nw, (save || 0) + 100);
+  return {target, prog: target > 0 && isFinite(target) ? Math.max(0, nw / target) : 0, months: main.months, path: main.path, coastMonths: coast.months, moreMonths: more.months, passive: nw * wr / 12, cover: exp > 0 ? nw * wr / 12 / exp : 0};
+}
 VIEWS.planung = v => {
   const L = latest(), P = DB.plan;
   if (!L) { v.innerHTML = `<div class="head"><h1>Ziele & Planung</h1></div><div class="card empty" style="display:grid;justify-items:center;gap:8px"><div data-lottie="growth" style="width:140px;height:140px"></div>Erfasse zuerst eine Bewertung. <a class="link" href="#bewertung">Zur Bewertung</a></div>`; playEmpties(v); return; }
   const tot = total(L), ct = catTotals(L), G = growthStats();
   v.innerHTML = `<div class="head"><div><h1>Ziele & Planung</h1><p>Soll-Aufteilung, Meilensteine, Prognose und deine echte Rendite. Grundlage ist die Bewertung vom ${fmtDate(L.date)} mit ${eur0(tot)}. Alle Eingaben werden sofort gespeichert.</p></div></div>
+    <section class="card fire" id="fire"><div class="card-h"><h2>🔥 Finanzielle Freiheit</h2><span class="chip" id="fire-chip"></span></div>
+      <div class="card-b" style="display:grid;gap:16px">
+        <div class="fire-hero"><div><div class="eyebrow">Dein Freiheits-Ziel</div><div class="fire-big num" id="fire-target"></div><div class="muted" id="fire-sub"></div></div><div class="fire-ring" id="fire-ring"></div></div>
+        <div class="fire-in">
+          <div class="field"><label for="fi-exp">Ausgaben pro Monat</label><input class="input n" id="fi-exp" inputmode="decimal"></div>
+          <div class="field"><label for="fi-save">Sparrate pro Monat</label><input class="input n" id="fi-save" inputmode="decimal"></div>
+          <div class="field"><label for="fi-ret">Rendite p. a. (real) <b class="num" id="fi-ret-v"></b></label><input type="range" id="fi-ret" min="0" max="10" step="0.5"></div>
+          <div class="field"><label for="fi-wr">Entnahmerate <b class="num" id="fi-wr-v"></b></label><input type="range" id="fi-wr" min="2.5" max="5" step="0.25"></div>
+        </div>
+        <div class="kpis flat" id="fire-kpis"></div>
+        <div id="ch-fire" class="chart"></div>
+        <p class="hint" style="margin:0">Faustregel: Mit 4 % Entnahme pro Jahr hat ein breit gestreutes Depot historisch meist 30 Jahre und länger gereicht. Für sehr frühe Freiheit sind 3–3,5 % vorsichtiger. Rechne die Rendite nach Inflation, dann sind alle Beträge in heutiger Kaufkraft.</p>
+      </div></section>
     <section class="card"><div class="card-h"><h2>Soll- und Ist-Aufteilung</h2><span id="t-sum" class="chip"></span></div><div class="tbl-wrap" style="margin-top:8px"><table id="tgt"></table></div></section>
     <section class="grid-2e">
       <div class="card"><div class="card-h"><h2>Meilensteine</h2><span class="muted" style="font-size:12.5px">bei Ø ${G ? eur0(G.perMonth) : "–"} pro Monat</span></div><div class="card-b" id="miles"></div></div>
@@ -4248,6 +4268,46 @@ VIEWS.planung = v => {
       <div class="kpis flat" id="cf-kpis"></div>
       <div class="row3" style="align-items:end"><div class="field"><label for="cf-d">Datum</label><input class="input" type="date" id="cf-d" value="${todayISO()}"></div><div class="field"><label for="cf-a">Betrag</label><input class="input n" id="cf-a" inputmode="decimal" placeholder="z. B. 3.000"></div><div class="field"><label for="cf-n">Notiz</label><div style="display:flex;gap:8px"><input class="input" id="cf-n" placeholder="optional"><button class="btn" type="button" id="cf-add">${I.plus} Hinzufügen</button></div></div></div>
       <div class="tbl-wrap"><table id="cf"></table></div></div></section>`;
+
+  // financial freedom
+  const est = liveEstimate(), nwNow = est ? total({values: est.values}) : tot;
+  P.fire ||= {};
+  const F = P.fire, defExp = +P.budget?.expenses || 0, defSave = (+P.budget?.income || 0) - defExp > 0 ? (+P.budget.income - defExp) : Math.max(0, G ? G.perMonth : 0);
+  const fv = () => ({exp: F.exp ?? defExp, save: F.save ?? Math.round(defSave), ret: F.ret ?? .05, wr: F.wr ?? .04});
+  const yrs = m => !isFinite(m) ? "nicht absehbar" : m <= 0 ? "erreicht" : m < 12 ? `${m} Monat${m > 1 ? "e" : ""}` : `${(m / 12).toLocaleString("de-DE", {maximumFractionDigits: 1})} Jahre`;
+  const drawFire = () => {
+    const c = fv(); $("#fi-exp").value = fmtN.format(c.exp); $("#fi-save").value = fmtN.format(c.save);
+    $("#fi-ret").value = c.ret * 100; $("#fi-wr").value = c.wr * 100;
+    $("#fi-ret-v").textContent = fmtPs.format(c.ret); $("#fi-wr-v").textContent = fmtPs.format(c.wr);
+    if (!(c.exp > 0)) {
+      $("#fire-target").textContent = "–"; $("#fire-sub").textContent = "Trag deine monatlichen Ausgaben ein, dann rechne ich dein Ziel aus.";
+      $("#fire-ring").innerHTML = ""; $("#fire-kpis").innerHTML = ""; $("#ch-fire").innerHTML = ""; $("#fire-chip").textContent = ""; return;
+    }
+    const R = fireCalc({nw: nwNow, ...c}), pct = Math.min(1, R.prog);
+    const when = m => isFinite(m) && m > 0 ? parseD(addMonths(todayISO(), m)).toLocaleDateString(LOCALE, {month: "long", year: "numeric"}) : "";
+    $("#fire-target").textContent = eur0(R.target);
+    $("#fire-sub").textContent = `= ${eur0(c.exp * 12)} Ausgaben im Jahr ÷ ${fmtPs.format(c.wr)} Entnahme`;
+    const rr = 34, cc = 2 * Math.PI * rr;
+    $("#fire-ring").innerHTML = `<svg viewBox="0 0 84 84" width="96" height="96" role="img" aria-label="${fmtPs.format(pct)} erreicht"><circle cx="42" cy="42" r="${rr}" fill="none" stroke="var(--surface-2)" stroke-width="9"/><circle cx="42" cy="42" r="${rr}" fill="none" stroke="url(#fire-g)" stroke-width="9" stroke-linecap="round" stroke-dasharray="${cc * pct} ${cc}" transform="rotate(-90 42 42)"/><defs><linearGradient id="fire-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F59E0B"/><stop offset="1" stop-color="#EF4444"/></linearGradient></defs><text x="42" y="47" text-anchor="middle" font-size="16" font-weight="800" fill="currentColor">${Math.floor(R.prog * 100)} %</text></svg>`;
+    const chip = $("#fire-chip"); chip.textContent = R.months <= 0 ? "frei! 🎉" : isFinite(R.months) ? "frei " + when(R.months) : "Sparrate erhöhen"; chip.className = "chip " + (R.months <= 0 ? "pos" : isFinite(R.months) ? "" : "warn");
+    const gain = isFinite(R.months) && isFinite(R.moreMonths) ? R.months - R.moreMonths : NaN;
+    $("#fire-kpis").innerHTML = kpi("Noch", R.months <= 0 ? "erreicht" : eur0(Math.max(0, R.target - nwNow)), `${fmtPs.format(pct)} von ${eur0(R.target)}`)
+      + kpi("Frei in", yrs(R.months), when(R.months) || "&nbsp;")
+      + kpi("Passives Einkommen heute", eur0(R.passive) + " / Monat", `deckt ${fmtPs.format(R.cover)} deiner Ausgaben`)
+      + kpi("Ohne weiteres Sparen", yrs(R.coastMonths), gain > 0 ? `+100 € Sparrate = ${yrs(gain)} früher` : "&nbsp;");
+    const n = Math.min(R.path.length, 60), path = R.path.slice(0, n);
+    const extra = Math.min(5, 60 - n); let v = path.at(-1); const rm = Math.pow(1 + c.ret, 1 / 12) - 1;
+    for (let i = 0; i < extra && isFinite(R.months); i++) { for (let k = 0; k < 12; k++) v = v * (1 + rm) + c.save; path.push(v); }
+    const dates = path.map((_, y) => addMonths(todayISO(), 12 * y));
+    lineChart($("#ch-fire"), {dates, series: [{label: "Vermögen", color: "var(--chart)", values: path}, {label: "Freiheits-Ziel", color: "#EF4444", values: path.map(() => R.target), dash: true}],
+      tipTitle: (d, i) => i === 0 ? "Heute" : `In ${i} Jahr${i > 1 ? "en" : ""} (${parseD(d).getFullYear()})`});
+  };
+  const fset = (k, val) => { F[k] = val; save(); drawFire(); };
+  $("#fi-exp").onchange = e => { const n = parseNum(e.target.value); okNum(n) && n >= 0 ? fset("exp", n) : e.target.setAttribute("aria-invalid", "true"); };
+  $("#fi-save").onchange = e => { const n = parseNum(e.target.value); okNum(n) ? fset("save", n) : e.target.setAttribute("aria-invalid", "true"); };
+  $("#fi-ret").oninput = e => fset("ret", +e.target.value / 100);
+  $("#fi-wr").oninput = e => fset("wr", +e.target.value / 100);
+  drawFire(); resizeFns.push(drawFire);
 
   // targets
   const drawTargets = () => {
@@ -5151,7 +5211,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v61";
+const APP_VERSION = "tracky-v62";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
