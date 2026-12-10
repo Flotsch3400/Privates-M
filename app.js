@@ -385,7 +385,7 @@ const Lock = {
     $("#lock-pin").value = ""; this.dots(); $("#lock-pinf").classList.toggle("auto", !!c.pinLen);
     // keyboard users type right away; on touch screens the keypad replaces the system keyboard
     if (!c.credId && !("ontouchstart" in window)) setTimeout(() => { if (this.isShown()) $("#lock-pin").focus({preventScroll: true}); }, 250);
-    else if (auto) this.bio(true);
+    else if (auto && c.credId) this.bio(true);   // never ask the system for a passkey without one – that showed a „Mit Passkey anmelden“ sheet on every start
   },
   hide() { $("#lock").hidden = true; document.body.classList.remove("locked"); this.unlockedAt = Date.now(); store.set("tracky-unlocked-at", Date.now()); hideAmountsOnOpen(); },
   isShown() { return !$("#lock").hidden; },
@@ -399,6 +399,7 @@ const Lock = {
   },
   async bio(auto = false) {
     const c = this.cfg, msg = $("#lock-msg");
+    if (!c?.credId) { $("#lock-pinf").hidden = false; $("#lock-usepin").hidden = true; return; }
     if (this.busy) return; this.busy = true;
     try {
       await navigator.credentials.get({publicKey: {challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{type: "public-key", id: unb64(c.credId)}], userVerification: "required", timeout: 60000}});
@@ -5658,7 +5659,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v66";
+const APP_VERSION = "tracky-v67";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));

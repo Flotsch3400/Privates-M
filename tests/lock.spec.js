@@ -169,3 +169,25 @@ test("Bestehende Face-ID-Sperre wird einmalig auf „nur PIN“ umgestellt; PIN-
   expect(await page.evaluate(() => Lock.cfg.pinLen)).toBe(4);               // next time: unlocks after the 4th digit
   expect(errors).toEqual([]);
 });
+
+test("Nur PIN: beim Öffnen und Zurückkehren erscheint nie eine Anmelde-/Passkey-Abfrage", async ({page, context}, info) => {
+  test.skip(info.project.name !== "iphone", "läuft im iPhone-Profil");
+  const {errors, locked, background} = await setup(page, context);
+  await page.addInitScript(() => {
+    window.__credCalls = 0;
+    const get = navigator.credentials.get.bind(navigator.credentials);
+    navigator.credentials.get = (...a) => { window.__credCalls++; return get(...a); };
+  });
+  await page.goto("./#daten");
+  await page.evaluate(async () => { const salt = b64(crypto.getRandomValues(new Uint8Array(16))); localStorage.setItem("tracky-lock", JSON.stringify({credId: null, salt, pinHash: await Lock.pinHash("1357", salt), pinLen: 4, after: 60})); localStorage.setItem("lock-pinonly-v1", "true"); });
+  await page.reload();
+  expect(await locked()).toBe(true);
+  await expect(page.locator(".pin-pad")).toBeVisible();
+  for (const k of ["1", "3", "5", "7"]) await page.click(`.pin-pad [data-k="${k}"]`);
+  await expect.poll(locked).toBe(false);
+  await background();
+  expect(await locked()).toBe(true);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.__credCalls)).toBe(0);
+  expect(errors).toEqual([]);
+});
