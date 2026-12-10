@@ -50,6 +50,17 @@ function parseNum(str) {
   catch { return NaN; }
 }
 const okNum = v => v != null && !Number.isNaN(v);
+/** A tiny tick you can feel: vibration on Android, the system switch "click" on iPhone (iOS 18+). Silent everywhere else. */
+const haptic = (() => { let lab; return () => { try {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (navigator.vibrate) { navigator.vibrate(7); return; }
+  if (!/iPhone|iPad/.test(navigator.userAgent)) return;
+  if (!lab) { lab = document.createElement("label"); lab.setAttribute("aria-hidden", "true"); lab.style.cssText = "position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden"; const i = document.createElement("input"); i.type = "checkbox"; i.tabIndex = -1; i.setAttribute("switch", ""); lab.append(i); }
+  const host = document.querySelector("dialog[open]") || document.body, a = document.activeElement;   // outside an open dialog the page is inert
+  if (lab.parentNode !== host) host.append(lab);
+  lab.click();
+  if (a && a !== document.activeElement && a.focus) a.focus({preventScroll: true});
+} catch {} }; })();
 const heroHTML = v => { if (PRIV) return MASK; const [w, c] = fmtE.format(v || 0).split(","); return `${esc(w)}<span class="cents">,${esc(c || "00")}</span>`; };
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -1129,10 +1140,25 @@ function loadLottie() {
 const reduced = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 async function playLottie(el, name, loop = false) {
   if (reduced()) return false;
-  try { const lottie = await loadLottie(); lottie.loadAnimation({container: el, renderer: "svg", loop, autoplay: true, path: LOTTIE[name]}); return true; }
-  catch { return false; }
+  try {
+    const lottie = await loadLottie(), anim = lottie.loadAnimation({container: el, renderer: "svg", loop, autoplay: true, path: LOTTIE[name]});
+    anim.__el = el;
+    if (loop) { LOOPS.add(anim); lottieIO?.observe(el); }
+    else anim.addEventListener("complete", () => setTimeout(() => { if (!el.isConnected) anim.destroy(); }, 4000));
+    return true;
+  } catch { return false; }
 }
+/* Looping animations only run while you can see them; ones from pages you left are thrown away (they used to keep
+   running invisibly and pile up with every page switch). */
+const LOOPS = new Set();
+const lottieIO = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => { LOOPS.forEach(a => { if (a.__el === e.target) e.isIntersecting && !document.hidden ? a.play() : a.pause(); }); })) : null;
+function lottieSweep() {
+  LOOPS.forEach(a => { if (!a.__el.isConnected) { lottieIO?.unobserve(a.__el); LOOPS.delete(a); } });
+  (window.lottie?.getRegisteredAnimations() || []).forEach(a => { if (!(a.__el || a.wrapper)?.isConnected) try { a.destroy(); } catch {} });
+}
+document.addEventListener("visibilitychange", () => LOOPS.forEach(a => document.hidden ? a.pause() : a.play()));
 async function celebrate(title, sub, big, fx = "confetti", main = "success") {
+  haptic(); setTimeout(haptic, 120);
   const wrap = document.createElement("div"); wrap.className = "celebrate"; wrap.setAttribute("role", "status");
   wrap.innerHTML = `${big ? '<div class="fx"></div>' : ""}<div class="box"><div class="anim"></div><b>${esc(title)}</b>${sub ? `<span class="muted">${esc(sub)}</span>` : ""}</div>`;
   document.body.append(wrap);
@@ -1155,10 +1181,32 @@ function renderNav() {
     e.preventDefault();
     openDlg(`<div class="dlg-h"><h2>Menü</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
       <div class="dlg-b nav" style="gap:2px">${NAVV.map(([k, label, icon]) => `<a href="#${k}" ${route === k ? 'aria-current="page"' : ""}>${icon}<span>${label}</span></a>`).join("")}</div>`);
-    $$(".dlg-b a", dlg).forEach(a => a.onclick = () => dlg.close());
+    $$(".dlg-b a", dlg).forEach(a => a.onclick = () => { navTap = true; dlg.close(); });
   };
+  $$('#tabbar a[href^="#"]:not(#tab-more), #nav a[href^="#"]').forEach(a => a.addEventListener("click", e => {
+    if (a.getAttribute("href") === "#" + route) { e.preventDefault(); if (scrollY > 0) window.scrollTo({top: 0, behavior: reduced() ? "auto" : "smooth"}); haptic(); return; }
+    navTap = true; haptic();
+  }));
 }
+/* Native-app navigation: every tab keeps its scroll position (like Trade Republic), the top bar turns into frosted glass
+   with the page title (on the overview: your net worth) once the big heading has scrolled away. */
+let navTap = false;
+const scrollMem = {};
+function topBar() {
+  const bar = $(".mobile-top"), mt = $("#mt-title"); if (!bar || !mt || getComputedStyle(bar).display === "none") return;
+  const anchor = $("#view .head h1") || $("#view .hero-total"), edge = bar.getBoundingClientRect().bottom;
+  const show = !!anchor && anchor.getBoundingClientRect().bottom < edge - 4;
+  document.body.classList.toggle("mt-scrolled", scrollY > 6);
+  document.body.classList.toggle("mt-show", show);
+  if (show) {
+    const t = route === "uebersicht" && latest() ? (PRIV ? "Nettovermögen" : eur0(total(latest()))) : (NAV.find(n => n[0] === route)?.[1] || "");
+    if (mt.textContent !== t) mt.textContent = t;
+  }
+}
+let topBarRaf = 0;
+window.addEventListener("scroll", () => { if (!topBarRaf) topBarRaf = requestAnimationFrame(() => { topBarRaf = 0; topBar(); }); }, {passive: true});
 const VIEWS = {};
+document.addEventListener("click", e => { const b = e.target.closest?.('.seg button[aria-pressed="false"], .seg button:not([aria-pressed]), [role="radio"][aria-checked="false"], .sp-chips button'); if (b && !b.closest("#hero-rng")) haptic(); }, true);
 /** Swipe a row to the left to remove it (touch). A slight swipe springs back; taps keep working. */
 function swipeRow(el, onRemove) {
   if (!("ontouchstart" in window) || el.dataset.swipe) return;
@@ -1170,7 +1218,8 @@ function swipeRow(el, onRemove) {
     const t = e.touches[0], ddx = t.clientX - x0, ddy = t.clientY - y0;
     if (!axis && (Math.abs(ddx) > 8 || Math.abs(ddy) > 8)) axis = Math.abs(ddx) > Math.abs(ddy) * 1.2 ? "x" : "y";
     if (axis !== "x") return;
-    moved = true; dx = Math.min(0, ddx); el.style.transform = `translateX(${dx}px)`; el.classList.toggle("swipe-armed", dx < -90);
+    moved = true; dx = Math.min(0, ddx); el.style.transform = `translateX(${dx}px)`;
+    if ((dx < -90) !== el.classList.contains("swipe-armed")) { el.classList.toggle("swipe-armed", dx < -90); haptic(); }
   }, {passive: true});
   el.addEventListener("touchend", () => {
     if (x0 == null) return; x0 = null; el.style.transition = "transform .22s cubic-bezier(.2,.8,.2,1)";
@@ -1192,7 +1241,8 @@ function swipeRow(el, onRemove) {
     if (y0 == null) return; dy = e.touches[0].clientY - y0;
     if (dy <= 0 || window.scrollY > 0) { ind.style.opacity = 0; return; }
     const p = Math.min(1, dy / 90);
-    ind.style.opacity = p; ind.style.transform = `translate(-50%, ${Math.min(dy, 110) * .6}px) rotate(${p * 270}deg)`; ind.classList.toggle("armed", p >= 1);
+    ind.style.opacity = p; ind.style.transform = `translate(-50%, ${Math.min(dy, 110) * .6}px) rotate(${p * 270}deg)`;
+    if ((p >= 1) !== ind.classList.contains("armed")) { ind.classList.toggle("armed", p >= 1); if (p >= 1) haptic(); }
   }, {passive: true});
   document.addEventListener("touchend", async () => {
     if (y0 == null) return; y0 = null;
@@ -1853,8 +1903,9 @@ function collapseIntro(v) {
 }
 function go(keep) {
   if (DB && applyBankLink()) keep = false;
-  const h = location.hash.replace("#", "");
+  const h = location.hash.replace("#", ""), prev = route;
   route = NAV.some(n => n[0] === h) ? h : "uebersicht";
+  if (prev !== route) scrollMem[prev] = scrollY;
   if (route !== "bewertung") editId = null;
   if (typeof dirtyView !== "undefined") dirtyView = false;
   document.body.classList.remove("v-guided");
@@ -1868,13 +1919,15 @@ function go(keep) {
   collapseIntro(v);
   overflowMenu(v);
   if (route === "uebersicht") applyOvLayout(v);
-  issuesBar();
-  if (!keep) { v.classList.remove("enter"); void v.offsetWidth; v.classList.add("enter"); }
+  issuesBar(); lottieSweep();
+  if (!keep && !reduced()) v.animate?.([{opacity: 0, transform: "translateY(6px)"}, {opacity: 1, transform: "none"}], {duration: 240, easing: "cubic-bezier(.2,.7,.2,1)"});   // no forced layout, unlike re-adding a CSS class
   paintPriv();
   $$("[data-search]").forEach(b => b.onclick = openSearch);
-  if (!keep) window.scrollTo(0, 0);
+  if (!keep) window.scrollTo({top: navTap ? scrollMem[route] || 0 : 0, behavior: "instant"});
+  navTap = false;
+  topBar();
 }
-window.addEventListener("hashchange", go);
+window.addEventListener("hashchange", () => go());
 
 /* ================= Quick search (Strg/⌘ + K, "/") ================= */
 const norm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ß/g, "ss");
@@ -2045,26 +2098,70 @@ function sparkline(values, color, w = 64, h = 14) {
 }
 
 /* ================= View: Übersicht ================= */
-/* Übersicht hero: soft area line of the last year behind the total, and a one-time count-up. */
-function heroSpark() {
-  const el = $("#hero-spark"); if (!el) return;
-  let pts = dailySeries(365); if (pts.length < 2) pts = DB.snapshots.map(s => [s.date, total(s)]);
-  if (pts.length < 2) { el.innerHTML = ""; return; }
-  const t0 = +parseD(pts[0][0]), t1 = +parseD(pts.at(-1)[0]) || t0 + 1, vs = pts.map(p => p[1]);
-  const lo = Math.min(...vs), hi = Math.max(...vs), sp = hi - lo || 1;
-  const P = pts.map(([d, v]) => [((+parseD(d) - t0) / ((t1 - t0) || 1)) * 1000, 292 - (v - lo) / sp * 150]);
-  const line = P.map((q, i) => (i ? "L" : "M") + q[0].toFixed(1) + " " + q[1].toFixed(1)).join("");
-  el.innerHTML = `<defs><linearGradient id="hs-f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#34D399" stop-opacity=".38"/><stop offset="1" stop-color="#34D399" stop-opacity="0"/></linearGradient>
-    <linearGradient id="hs-l" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#34D399" stop-opacity=".15"/><stop offset=".7" stop-color="#6EE7B7"/><stop offset="1" stop-color="#A7F3D0"/></linearGradient></defs>
-    <path d="${line}L1000 300L0 300Z" fill="url(#hs-f)"/><path class="hs-line" d="${line}" fill="none" stroke="url(#hs-l)" stroke-width="2.5" vector-effect="non-scaling-stroke" pathLength="1"/>`;
+/* Übersicht hero, Trade-Republic style: a real chart under the big number. Pick a range, drag a finger (or the mouse)
+   across it and the big number shows the value of that day; let go and it springs back to today. */
+const HERO_RANGES = [["7", "1W"], ["30", "1M"], ["182", "6M"], ["365", "1J"], ["all", "Max"]];
+const HERO_RANGE_L = {"7": "1 Woche", "30": "1 Monat", "182": "6 Monate", "365": "1 Jahr", all: "seit Beginn"};
+function heroSeries(range) {
+  const days = range === "all" ? null : +range;
+  let pts = dailySeries(days);
+  if (days != null) {   // the line starts at the range start: borrow the valuation before it
+    const from = addDays(todayISO(), -days), before = snapAtOrBefore(from);
+    if (before && (!pts.length || pts[0][0] > from)) pts.unshift([from, total(before)]);
+  }
+  if (pts.length < 2) pts = DB.snapshots.slice(-2).map(s => [s.date, total(s)]);
+  return pts;
 }
-let heroCounted = false;
-function heroCount(tot) {
-  const el = $(".hero-ov .hero-total"); if (!el || heroCounted || PRIV || matchMedia("(prefers-reduced-motion: reduce)").matches) { heroCounted = true; return; }
-  heroCounted = true; const from = tot * .94, t0 = performance.now(), D = 900;
-  const step = now => { if (!el.isConnected || PRIV) return; const k = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - k, 3);
-    el.innerHTML = heroHTML(k < 1 ? Math.round(from + (tot - from) * e) : tot); if (k < 1) requestAnimationFrame(step); };
-  requestAnimationFrame(step);
+function heroChart(tot) {
+  const box = $("#hero-chart"); if (!box) return;
+  let range = store.get("hero-range", "365"); if (!HERO_RANGE_L[range]) range = "365";
+  const dl = $("#hero-dl"), dt = $("#hero-dt"), num = $("#hero-total");
+  let pts = [], W = 0, H = 0, X, Y, idx = -1, lastHap = 0;
+  const label = (a, b) => { const d = b - a, up = d >= 0; dl.hidden = false; dl.className = "chip " + (Math.abs(d) < .5 ? "" : up ? "pos" : "neg"); dl.innerHTML = `${Math.abs(d) < .5 ? "" : up ? "▲ " : "▼ "}${sEur0(d)} · ${pct(a ? b / a - 1 : 0)}`; };
+  const rest = () => {
+    idx = -1; box.classList.remove("scrub"); num.classList.remove("scrubbing"); box.parentElement.classList.remove("scrubbing"); num.innerHTML = heroHTML(tot);
+    if (pts.length > 1) { label(pts[0][1], pts.at(-1)[1]); dt.textContent = HERO_RANGE_L[range]; } else { dl.hidden = true; dt.textContent = ""; }
+  };
+  const draw = () => {
+    pts = heroSeries(range);
+    $$("#hero-rng button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === range));
+    W = box.clientWidth || 600; H = box.clientHeight || 160;
+    if (pts.length < 2) { box.innerHTML = ""; rest(); return; }
+    const t0 = +parseD(pts[0][0]), t1 = +parseD(pts.at(-1)[0]) || t0 + 1, vs = pts.map(p => p[1]);
+    const lo = Math.min(...vs), hi = Math.max(...vs), sp = (hi - lo) || Math.abs(hi) * .02 || 1;
+    X = d => ((+parseD(d) - t0) / ((t1 - t0) || 1)) * (W - 12) + 6;
+    Y = v => 30 + (1 - (v - lo) / sp) * (H - 44);
+    const up = vs.at(-1) >= vs[0], c = up ? "#34D399" : "#F87171", c2 = up ? "#D1FAE5" : "#FEE2E2", gid = "hc" + uid();
+    const line = pts.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1)).join("");
+    const last = pts.at(-1), base = Y(vs[0]);
+    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".3"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>
+      <line class="hc-base" x1="0" x2="${W}" y1="${base}" y2="${base}"/>
+      <path class="hc-area" d="${line}L${X(last[0])} ${H}L${X(pts[0][0])} ${H}Z" fill="url(#${gid})"/>
+      <path class="hc-line" d="${line}" fill="none" stroke="${c}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" pathLength="1"/>
+      <circle class="hc-pulse" cx="${X(last[0])}" cy="${Y(last[1])}" r="5" fill="${c}"/><circle class="hc-now" cx="${X(last[0])}" cy="${Y(last[1])}" r="4.5" fill="${c2}" stroke="${c}" stroke-width="2"/>
+      <g class="hc-hov"><line y1="24" y2="${H}"/><circle r="6.5" fill="${c2}" stroke="${c}" stroke-width="3"/></g></svg><div class="hc-date" aria-hidden="true"></div>`;
+    rest();
+  };
+  const at = clientX => {
+    if (pts.length < 2) return;
+    const r = box.getBoundingClientRect(), px = (clientX - r.left) * (W / (r.width || W));
+    let bi = 0, bd = Infinity; pts.forEach((p, i) => { const d = Math.abs(X(p[0]) - px); if (d < bd) { bd = d; bi = i; } });
+    if (bi === idx) return; idx = bi;
+    const [d, v] = pts[bi], hov = $(".hc-hov", box), x = X(d);
+    box.classList.add("scrub"); num.classList.add("scrubbing"); box.parentElement.classList.add("scrubbing");
+    $("line", hov).setAttribute("x1", x); $("line", hov).setAttribute("x2", x);
+    $("circle", hov).setAttribute("cx", x); $("circle", hov).setAttribute("cy", Y(v));
+    const tag = $(".hc-date", box); tag.textContent = fmtDateL(d); tag.style.left = (Math.min(Math.max(x, 64), W - 64) / W * 100) + "%";
+    num.innerHTML = heroHTML(v); label(pts[0][1], v); dt.textContent = "bis " + fmtDate(d);
+    const now = performance.now(); if (now - lastHap > 45) { lastHap = now; haptic(); }
+  };
+  box.onpointerdown = e => { if (e.pointerType !== "mouse") { try { box.setPointerCapture(e.pointerId); } catch {} } at(e.clientX); };
+  box.onpointermove = e => { if (e.pointerType === "mouse" || box.classList.contains("scrub")) at(e.clientX); };
+  box.onpointerup = box.onpointercancel = e => { if (e.pointerType !== "mouse") rest(); };
+  box.onpointerleave = e => { if (e.pointerType === "mouse") rest(); };
+  box.onlostpointercapture = () => rest();
+  $$("#hero-rng button").forEach(b => b.onclick = () => { if (range === b.dataset.v) return; range = b.dataset.v; store.set("hero-range", range); haptic(); draw(); });
+  draw(); resizeFns.push(() => { if (box.isConnected) draw(); });
 }
 VIEWS.uebersicht = v => {
   const S = DB.snapshots;
@@ -2087,17 +2184,19 @@ VIEWS.uebersicht = v => {
   const hasLive = allHoldings().length > 0;
 
   v.innerHTML = remind + recapBanner() + healthBanner() + `<div id="ov-nm"></div>` + `
-    <section class="hero hero-ov"><svg class="hero-spark" id="hero-spark" viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true"></svg>
-      <div>
-        <div class="eyebrow">Nettovermögen · Stichtag ${fmtDateL(L.date)}</div>
-        <div class="hero-row"><div class="hero-total num">${heroHTML(tot)}</div>${privBtn()}</div>
+    <section class="hero hero-ov">
+      <div class="hero-top">
+        <div class="eyebrow" id="hero-eb">Nettovermögen · Stichtag ${fmtDateL(L.date)}</div>
+        <div class="hero-row"><div class="hero-total num" id="hero-total">${heroHTML(tot)}</div>${privBtn()}</div>
         <div class="hero-meta">
-          ${P ? `<span class="chip ${cls(tot - ptot)}">${sEur(tot - ptot)} · ${pct(tot / ptot - 1)}</span><span>seit ${fmtDate(P.date)}</span>` : ""}
-          <span class="chip ${isAth ? "pos" : ""}">${isAth ? I.trophy + " Allzeithoch" : `${pct(tot / H.v - 1)} unter dem Hoch vom ${fmtDate(H.d)}`}</span>
+          <span class="chip" id="hero-dl"></span><span id="hero-dt"></span>
+          <span class="chip ${isAth ? "pos" : ""} hero-ath">${isAth ? I.trophy + " Allzeithoch" : `${pct(tot / H.v - 1)} unter dem Hoch vom ${fmtDate(H.d)}`}</span>
           <span id="live-chip"></span>
         </div>
       </div>
-      <div class="actions">
+      <div class="hero-chart" id="hero-chart" role="img" aria-label="Verlauf des Nettovermögens – zum Ansehen mit dem Finger darüberziehen"></div>
+      <div class="seg hero-rng" id="hero-rng" role="group" aria-label="Zeitraum">${HERO_RANGES.map(([k, l]) => `<button type="button" data-v="${k}">${l}</button>`).join("")}</div>
+      <div class="actions hero-act">
         ${hasLive ? `<button class="btn icon" id="btn-q" type="button" data-refresh aria-label="Kurse aktualisieren" title="Kurse aktualisieren">${I.refresh}</button>` : ""}
         ${recapDefault() ? `<button class="btn" type="button" id="ov-recap" title="Monatsrückblick">▶ Rückblick</button>` : ""}
         <a class="btn primary" href="#bewertung">${I.plusCircle} Neue Bewertung</a>
@@ -2246,7 +2345,7 @@ VIEWS.uebersicht = v => {
   $$("#seg-range button").forEach(b => b.onclick = () => { range = b.dataset.v; store.set("ov-range", range); draw(); });
   draw(); resizeFns.push(draw);
 
-  heroSpark(); heroCount(tot);
+  heroChart(tot);
   const paintLive = () => {
     const est = liveEstimate(), el = $("#live-chip"); if (!el) return;
     if (!est) { el.innerHTML = ""; return; }
@@ -2262,8 +2361,9 @@ VIEWS.uebersicht = v => {
   if (!countedUp && !reduced() && !PRIV) {
     countedUp = true;
     const el = $(".hero-total"), t0 = performance.now(), from = tot * .96;
-    const step = t => { const k = Math.min(1, (t - t0) / 650), e = 1 - Math.pow(1 - k, 3), [w, c] = eur(from + (tot - from) * e).split(",");
-      if (el.isConnected) el.innerHTML = `${esc(w)}<span class="cents">,${esc(c)}</span>`; if (k < 1) requestAnimationFrame(step); };
+    const step = t => { if (!el.isConnected || el.classList.contains("scrubbing") || PRIV) return;   // a finger on the chart wins
+      const k = Math.min(1, (t - t0) / 650), e = 1 - Math.pow(1 - k, 3), [w, c] = eur(from + (tot - from) * e).split(",");
+      el.innerHTML = `${esc(w)}<span class="cents">,${esc(c)}</span>`; if (k < 1) requestAnimationFrame(step); };
     requestAnimationFrame(step);
   }
 };
@@ -6329,7 +6429,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v69";
+const APP_VERSION = "tracky-v70";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
