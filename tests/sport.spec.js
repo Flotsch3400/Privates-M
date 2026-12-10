@@ -10,7 +10,7 @@ test("Rechenkern: Dauer, Pace, Wochenserie und Abzeichen", async ({page}) => {
     sport().sessions.push(
       {id: "a", type: "run", date: addDays(ws, -14), km: 10, min: 50},
       {id: "b", type: "gym", date: addDays(ws, -13), min: 60, focus: ["Push"]},
-      {id: "c", type: "run", date: addDays(ws, -7), km: 5, min: 27.5},
+      {id: "c", type: "run", date: addDays(ws, -7), km: 5, min: 30},
       {id: "d", type: "other", date: addDays(ws, -6), min: 60, act: "Yoga", via: "myclubs"});
     const st = spStats(), sk = spStreak(st, 2), b = spBadges(st);
     return {dur: [parseDur("45"), parseDur("45:30"), parseDur("1:05"), parseDur("1:05:30"), parseDur("x")], pace: fmtPace(paceOf({type: "run", km: 10, min: 50})),
@@ -89,7 +89,13 @@ test("Sport: Ziele anpassen, Heatmap, Diagramme und Sport-Story", async ({page})
       : i % 3 === 1 ? {id: "g" + i, type: "gym", date: addDays(t, -i * 3), min: 60, focus: ["Pull"]} : {id: "o" + i, type: "other", date: addDays(t, -i * 3), min: 55, act: i % 2 ? "Yoga" : "Boxen", via: "myclubs"});
     save(true); go();
   });
-  await expect(page.locator(".sp-heat i.on").first()).toBeVisible();
+  // calendar: month by default, then 90 days, then the whole year
+  await expect(page.locator("#sp-cal .sp-cd.on").first()).toBeVisible();
+  const inMonth = await page.evaluate(() => new Set(sport().sessions.filter(s => s.date.startsWith(todayISO().slice(0, 7))).map(s => s.date)).size);
+  expect(await page.locator("#sp-cal .sp-cd.on").count()).toBe(inMonth);
+  await page.click('#sp-calmode [data-v="90"]');
+  expect(await page.locator("#sp-cal .sp-cd.on").count()).toBe(30);
+  await page.click('#sp-calmode [data-v="y"]');
   expect(await page.locator(".sp-heat i.on").count()).toBe(40);
   await expect(page.locator(".sp-bar").first()).toBeVisible();
   await expect(page.locator(".sp-pacech")).toBeVisible();
@@ -136,8 +142,10 @@ test("Sport: Schwimmen mit Tempo, Gym mit Myclubs und danach Sauna, Sauna zählt
   expect(ss[1].via).toBe("myclubs");
   expect(ss[2]).toMatchObject({via: "myclubs", rounds: 2, min: 40, date: ss[1].date});
   await expect(page.locator(".sp-row", {hasText: "Sauna · 2 Gänge"})).toContainText("Myclubs");
-  // sauna is recovery: 2 training units this week, the sauna shows separately
-  await expect(page.locator(".sp-big")).toContainText("2");
+  // sauna is recovery and swimming on a gym day is an add-on: 1 unit this week
+  await expect(page.locator(".sp-big .num")).toHaveText("1");
+  await expect(page.locator(".sp-row", {hasText: "Schwimmen"})).toContainText("Zusatz");
+  await expect(page.locator(".sp-row", {hasText: "Sauna · 2"})).toContainText("Erholung");
   await expect(page.locator(".sp-hero")).toContainText("1× Sauna");
   await expect(page.locator(".sp-warm")).toContainText("Nach dem Training");
   await expect(page.locator(".sp-water")).toContainText("1,5 km");
@@ -147,8 +155,8 @@ test("Sport: Schwimmen mit Tempo, Gym mit Myclubs und danach Sauna, Sauna zählt
   await page.click('#sp-ro [data-ro="4"]'); await page.fill("#sp-m", "90");
   await page.click('#spf button[type="submit"]');
   const st = await page.evaluate(() => { const s = spStats(); return {n: s.n, saunas: s.saunas.length, after: s.saunaAfter, rounds: s.rounds, myclubs: s.myclubs, wk: s.weeks[weekStart(todayISO())]}; });
-  expect(st).toMatchObject({n: 2, saunas: 2, after: 2, rounds: 6, myclubs: 2});
-  expect(st.wk.n).toBe(2);
+  expect(st).toMatchObject({n: 1, saunas: 2, after: 2, rounds: 6, myclubs: 2});
+  expect(st.wk.n).toBe(1);
   expect(st.wk.sauna).toBe(2);
   await page.click("#sp-story");
   await expect(page.locator("#story")).toBeVisible();

@@ -188,7 +188,7 @@ function migrate() {
   inc.settings.sourceDomains ||= {};
   inc.settings.sources ||= {}; inc.settings.sources.cashback ||= []; inc.settings.sources.zinsen ||= []; inc.settings.sources.sonstiges ||= [];
   DB.transfers ||= [];
-  DB.sport ||= {}; DB.sport.sessions ||= []; DB.sport.goals ||= {};
+  DB.sport ||= {}; DB.sport.sessions ||= []; DB.sport.goals ||= {}; ["subs", "shoes", "races", "challenges"].forEach(k => DB.sport[k] ||= []);
   DB.version = 2;
 }
 /** quiet: store locally only (e.g. refreshed prices), do not trigger a sync. */
@@ -1207,6 +1207,7 @@ function quickDialog() {
     ["gehalt", I.briefcase, "Gehalt", DB.income.settings.employer || "Einkommen", () => entryDialog("gehalt", null, () => go(true))],
     ["order", lfIcon(), "Lieferando", "Gruppenbestellung", () => orderDialog(null, () => go(true))],
     ["sport", SPI.run, "Sport", "Lauf, Gym, Schwimmen, Sauna", () => sportDialog(spSessions()[0]?.type || "run", null)],
+    ["stoppuhr", SPI.timer, spTimer() ? "Training beenden" : "Stoppuhr", spTimer() ? "Dauer eintragen" : "Training starten", () => spTimer() ? spTimerStop() : spTimerDialog()],
     ["position", I.trendingUp, "Position", "Aktie, Krypto, Gold …", () => holdingDialog(null, null, () => go(true))],
     ["cashback", I.percent, "Cashback", "Einkommen", () => entryDialog("cashback", null, () => go(true))],
     ["zinsen", I.landmark, "Zinsen", "Einkommen", () => entryDialog("zinsen", null, () => go(true))],
@@ -1771,7 +1772,7 @@ function bindPosEditor(root, a, {onValue, redraw, prevAmt}) {
 }
 /* Overview layout: the blocks below the hero can be hidden and reordered (synced with the data). */
 const OV_BLOCKS = [["kpis", "Kennzahlen", "Seit Stichtag, Jahresbeginn, 12 Monate, Ø pro Monat"], ["movers", "Heute live", "Größte Gewinner und Verlierer deiner Live-Positionen"], ["month", "Dieser Monat", "Einkommen, Lieferando, letzte Bewertung"],
-  ["chart", "Entwicklung & Aufteilung", "Verlauf und Verteilung"], ["periods", "Zeitraumvergleich & Struktur", "Tabellen"], ["providers", "Anbieter & Veränderungen", "Nach Plattform, größte Bewegungen"]];
+  ["chart", "Entwicklung & Aufteilung", "Verlauf und Verteilung"], ["periods", "Zeitraumvergleich & Struktur", "Tabellen"], ["providers", "Anbieter & Veränderungen", "Nach Plattform, größte Bewegungen"], ["sport", "Sport", "Wochenziel, Serie, Stoppuhr"]];
 const ovLayout = () => {
   const saved = (DB.ui ||= {}).ov || [], L = saved.filter(x => OV_BLOCKS.some(b => b[0] === x.k)).map(x => ({...x}));
   OV_BLOCKS.forEach((b, i) => { if (L.some(x => x.k === b[0])) return; const prev = OV_BLOCKS.slice(0, i).map(z => z[0]).reverse().find(k => L.some(x => x.k === k)); L.splice(prev ? L.findIndex(x => x.k === prev) + 1 : 0, 0, {k: b[0], on: true}); });
@@ -1892,6 +1893,11 @@ function searchItems() {
   add("Aktionen", "Sauna erfassen", "Sport", SPI.sauna, after(() => sportDialog("sauna", null)), "therme wellness aufguss");
   add("Aktionen", "Myclubs-Einheit erfassen", "Sport", SPI.other, after(() => sportDialog("other", null)), "yoga boxen kurs");
   add("Aktionen", "Sport-Story ansehen", "Sport", SPI.pulse, after(() => openSportStory()), "rückblick wrapped");
+  add("Aktionen", spTimer() ? "Stoppuhr beenden" : "Stoppuhr starten", "Sport", SPI.timer, after(() => spTimer() ? spTimerStop() : spTimerDialog()), "timer training zeit messen");
+  add("Aktionen", "Sport-Abo eintragen", "Sport", SPI.euro, after(() => subDialog(null)), "myclubs fitnessstudio kosten preis besuch");
+  add("Aktionen", "Laufschuh hinzufügen", "Sport", SPI.shoe, after(() => shoeDialog(null)), "schuhe kilometer");
+  add("Aktionen", "Wettkampf eintragen", "Sport", SPI.flag, after(() => raceDialog(null)), "lauf rennen marathon halbmarathon zielzeit");
+  add("Aktionen", "Monats-Challenge setzen", "Sport", SPI.bolt, after(() => challengeDialog(null)), "ziel monat");
   add("Aktionen", "Deal anlegen", "Willhaben & Co.", I.tag, after(() => dealDialog(null, () => go())), "willhaben verkauf");
   add("Aktionen", "Monat erfassen", "Gehalt, Zinsen und Cashback auf einmal", I.calendarDays, after(() => monthDialog(() => go())));
   add("Aktionen", "Neue Bewertung", "Vermögen zum Stichtag erfassen", I.plusCircle, nav("bewertung"), "stichtag");
@@ -2146,7 +2152,9 @@ VIEWS.uebersicht = v => {
         <div class="card-h"><h2>Größte Veränderungen</h2><span class="muted" style="font-size:12.5px">seit ${P ? fmtDate(P.date) : "–"}</span></div>
         <div class="card-b"><div id="movers"></div></div>
       </div>
-    </section>`;
+    </section>
+    <section class="card ov-sport" id="ov-sport"></section>`;
+  spOvCard($("#ov-sport"));
 
   // this month: income, open Lieferando money, valuation reminder
   {
@@ -3865,13 +3873,22 @@ VIEWS.gutscheine = v => {
   render();
 };
 /* ================= View: Sport ================= */
+const spSvg = p => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const SPI = {
-  run: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="14" cy="4" r="2"/><path d="m7 21 3-6 3 2v5"/><path d="M5 11.5 8 8l4 1 3 3 3 1"/><path d="m10 15 2-6"/></svg>`,
-  gym: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M3 9v6M21 9v6M6.5 12h11"/></svg>`,
-  other: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.8H20l-4.9 3.6 1.9 5.8L12 14.6 7 18.2l1.9-5.8L4 8.8h6.1z"/></svg>`,
-  swim: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 19c2 0 2-1.5 4-1.5S8 19 10 19s2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5"/><path d="M2 14.5c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5"/><circle cx="17" cy="6" r="2"/><path d="m5 11 4.5-4.5L13 9"/></svg>`,
-  sauna: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3c-1.5 1.7 1.5 3.3 0 5M12 3c-1.5 1.7 1.5 3.3 0 5M16 3c-1.5 1.7 1.5 3.3 0 5"/><rect x="3" y="12" width="18" height="8" rx="2"/><path d="M3 16h18"/></svg>`,
-  pulse: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>`,
+  run: spSvg(`<circle cx="14" cy="4" r="2"/><path d="m7 21 3-6 3 2v5"/><path d="M5 11.5 8 8l4 1 3 3 3 1"/><path d="m10 15 2-6"/>`),
+  gym: spSvg(`<path d="M6.5 6.5v11M17.5 6.5v11M3 9v6M21 9v6M6.5 12h11"/>`),
+  other: spSvg(`<path d="M12 3l1.9 5.8H20l-4.9 3.6 1.9 5.8L12 14.6 7 18.2l1.9-5.8L4 8.8h6.1z"/>`),
+  swim: spSvg(`<path d="M2 19c2 0 2-1.5 4-1.5S8 19 10 19s2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5"/><path d="M2 14.5c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5"/><circle cx="17" cy="6" r="2"/><path d="m5 11 4.5-4.5L13 9"/>`),
+  sauna: spSvg(`<path d="M8 3c-1.5 1.7 1.5 3.3 0 5M12 3c-1.5 1.7 1.5 3.3 0 5M16 3c-1.5 1.7 1.5 3.3 0 5"/><rect x="3" y="12" width="18" height="8" rx="2"/><path d="M3 16h18"/>`),
+  pulse: spSvg(`<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>`),
+  timer: spSvg(`<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M10 2h4M19 6l1.5-1.5"/>`),
+  repeat: spSvg(`<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>`),
+  shoe: spSvg(`<path d="M3 17h17a1 1 0 0 0 1-1c0-2-1.5-3-4-3.5L13 11l-2-4H8L7 9 4 8 3 12z"/><path d="M3 17v2h18v-3"/><path d="M10 10.5 11.5 9M12 12l1.5-1.5"/>`),
+  flag: spSvg(`<path d="M4 22V4"/><path d="M4 4h12l-1.5 4L16 12H4"/>`),
+  euro: spSvg(`<path d="M18 7a6.5 6.5 0 1 0 0 10"/><path d="M4 10.5h9M4 13.5h9"/>`),
+  bolt: spSvg(`<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>`),
+  up: spSvg(`<path d="M12 19V5M5 12l7-7 7 7"/>`),
+  heart: spSvg(`<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/>`),
 };
 const SPORT = {
   run: {l: "Laufen", e: "🏃", c: "#FF4D6D", c2: "#FF8A5B"},
@@ -3882,16 +3899,27 @@ const SPORT = {
 };
 const SP_SHORT = {run: "Laufen", gym: "Gym", swim: "Schwimmen", sauna: "Sauna", other: "Myclubs"};
 const SP_TRAIN = ["run", "gym", "swim", "other"];
-/** Sauna is recovery: it never counts as a training unit (weekly goal, streak, minutes). */
+/** Sauna is recovery: never a training (no minutes, no unit). */
 const isTrain = s => s.type !== "sauna";
 const GYM_FOCUS = ["Push", "Pull", "Beine", "Oberkörper", "Ganzkörper", "Core", "Cardio"];
 const OTHER_ACTS = ["Yoga", "Pilates", "Boxen", "Spinning", "Bouldern", "Klettern", "Aquafit", "Tennis", "Padel", "HIIT", "Crossfit", "Tanzen", "Rudern", "Radfahren", "Wandern", "Skifahren"];
+const SP_EX = {
+  Push: ["Bankdrücken", "Schrägbankdrücken", "Schulterdrücken", "Dips", "Seitheben", "Trizepsdrücken"],
+  Pull: ["Klimmzüge", "Latziehen", "Rudern", "Kreuzheben", "Bizepscurls", "Face Pulls"],
+  Beine: ["Kniebeugen", "Beinpresse", "Rumänisches Kreuzheben", "Ausfallschritte", "Beinstrecker", "Wadenheben"],
+  Oberkörper: ["Bankdrücken", "Rudern", "Schulterdrücken", "Latziehen", "Bizepscurls", "Trizepsdrücken"],
+  Ganzkörper: ["Kniebeugen", "Bankdrücken", "Kreuzheben", "Klimmzüge", "Schulterdrücken", "Rudern"],
+  Core: ["Plank", "Crunches", "Beinheben", "Russian Twists"],
+  Cardio: ["Rudergerät", "Crosstrainer", "Laufband", "Ergometer"],
+};
 const FEEL = ["😫", "😕", "🙂", "😀", "🔥"];
 const sport = () => DB.sport || (DB.sport = {sessions: [], goals: {}});
-const spGoals = () => ({week: 4, km: 15, min: 150, yearKm: 500, ...(sport().goals || {})});
+const spArr = k => (sport()[k] ||= []);
+const spGoals = () => ({week: 4, km: 15, min: 150, yearKm: 500, unitMin: 30, ...(sport().goals || {})});
 const spSessions = () => [...sport().sessions].sort((a, b) => b.date.localeCompare(a.date) || (b.added || "").localeCompare(a.added || ""));
 const weekStart = iso => { const d = parseD(iso), w = (d.getDay() + 6) % 7; return addDays(iso, -w); };
 const isoWeekNo = iso => { const d = parseD(iso); d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7); const y = new Date(d.getFullYear(), 0, 4); return 1 + Math.round(((d - y) / 864e5 - 3 + (y.getDay() + 6) % 7) / 7); };
+const spNum = (v, max = 1) => (+v || 0).toLocaleString("de-DE", {maximumFractionDigits: max});
 /** "45" = minutes, "45:30" = mm:ss, "1:05" = h:mm, "1:05:30" = h:mm:ss. */
 function parseDur(s) {
   const t = String(s || "").trim().replace(",", "."); if (!t) return NaN;
@@ -3902,30 +3930,80 @@ function parseDur(s) {
 }
 const fmtDur = m => { if (!(m > 0)) return "–"; const tot = Math.round(m * 60), h = Math.floor(tot / 3600), mm = Math.floor(tot % 3600 / 60), ss = tot % 60;
   return h ? `${h} h ${String(mm).padStart(2, "0")} min` : ss ? `${mm}:${String(ss).padStart(2, "0")} min` : `${mm} min`; };
+/** Race times: 1:52:10 / 24:30. */
+const fmtClock = m => { if (!(m > 0)) return "–"; const t = Math.round(m * 60), h = Math.floor(t / 3600), mm = Math.floor(t % 3600 / 60), ss = t % 60;
+  return h ? `${h}:${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}` : `${mm}:${String(ss).padStart(2, "0")}`; };
 const fmtHours = m => (m / 60).toLocaleString("de-DE", {maximumFractionDigits: m >= 600 ? 0 : 1});
 const paceOf = s => s.type === "run" && s.km > 0 && s.min > 0 ? s.min / s.km : null;   // minutes per km
 const fmtPace = p => { if (!(p > 0)) return "–"; const s = Math.round(p * 60); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const fmtKm = k => (+k || 0).toLocaleString("de-DE", {maximumFractionDigits: k >= 100 ? 0 : 1});
 const fmtM = m => m >= 1000 ? (m / 1000).toLocaleString("de-DE", {maximumFractionDigits: 2}) + " km" : Math.round(m).toLocaleString("de-DE") + " m";
+/** Money inside the sport section is always shown (privacy mode only hides the wealth figures). */
+const spEur = (v, d) => (+v || 0).toLocaleString("de-DE", {style: "currency", currency: "EUR", minimumFractionDigits: d ?? (v % 1 ? 2 : 0), maximumFractionDigits: 2});
+const fmtKg = w => (+w || 0).toLocaleString("de-DE", {maximumFractionDigits: 2});
 const swimPace = s => s.type === "swim" && s.m > 0 && s.min > 0 ? s.min / (s.m / 100) : null;   // minutes per 100 m
 const spTitle = s => s.type === "run" ? `Lauf · ${fmtKm(s.km)} km` : s.type === "gym" ? `Gym${(s.focus || []).length ? " · " + s.focus.join(", ") : ""}`
   : s.type === "swim" ? `Schwimmen${s.m ? " · " + fmtM(s.m) : ""}` : s.type === "sauna" ? `Sauna${s.rounds ? ` · ${s.rounds} ${s.rounds === 1 ? "Gang" : "Gänge"}` : ""}` : (s.act || "Training");
 const spIcon = (type, cls = "") => `<span class="sp-ic ${cls}" style="--c:${SPORT[type].c};--c2:${SPORT[type].c2}" aria-hidden="true">${SPI[type]}</span>`;
+const myclubsLogo = (size = "sm") => logoBox(favicon("myclubs.com"), "Myclubs", size);
+const spDayLabel = iso => { const t = todayISO(); return iso === t ? "Heute" : iso === addDays(t, -1) ? "Gestern" : iso === addDays(t, -2) ? "Vorgestern" : `${WEEKDAYS[parseD(iso).getDay()]}, ${fmtDate(iso).slice(0, 6)}`; };
+
+/* ---------- what counts as a unit ---------- */
+/** A training unit ("Einheit") is a real session of its own: sauna never; anything under the threshold (30 min) never;
+    swimming only when nothing else counts that day (then the longest swim) – after the gym it is an add-on, not an extra unit.
+    Kilometres and minutes always count. */
+function spUnits(all, th = spGoals().unitMin) {
+  const set = new Set(), byDay = {};
+  all.forEach(s => (byDay[s.date] ||= []).push(s));
+  Object.values(byDay).forEach(L => {
+    const long = L.filter(s => isTrain(s) && !(+s.min > 0 && +s.min < th)), main = long.filter(s => s.type !== "swim");
+    if (main.length) main.forEach(s => set.add(s));
+    else if (long.length) set.add(long.reduce((b, s) => (+s.min || 0) > (+b.min || 0) ? s : b));
+  });
+  return set;
+}
+/** Why a session is not a unit (shown in the history). */
+const spWhyNot = (s, units, th = spGoals().unitMin) => units.has(s) ? "" : !isTrain(s) ? "Erholung" : +s.min > 0 && +s.min < th ? `unter ${th} min` : "Zusatz";
+
+/* ---------- strength ---------- */
+/** Estimated one-rep max (Epley); reps above 12 say little about the maximum. */
+const e1rm = (w, r) => w > 0 && r > 0 ? (r === 1 ? w : w * (1 + Math.min(r, 12) / 30)) : 0;
+const exKey = n => String(n || "").trim().toLowerCase();
+const setsTxt = sets => { const S = (sets || []).filter(z => z.r > 0); if (!S.length) return "";
+  const same = S.every(z => z.r === S[0].r && (+z.w || 0) === (+S[0].w || 0));
+  return same ? `${S.length}×${S[0].r}${S[0].w ? " · " + fmtKg(S[0].w) + " kg" : " Wdh."}` : S.map(z => z.w ? `${z.r}×${fmtKg(z.w)}` : `${z.r}`).join(" · ") + (S.some(z => z.w) ? " kg" : " Wdh."); };
+/** Every exercise with its history: best set (by estimated max), heaviest weight, volume. Bodyweight exercises rank by reps. */
+function spLifts(list = sport().sessions) {
+  const M = new Map();
+  [...list].filter(s => s.type === "gym" && s.ex?.length).sort((a, b) => a.date.localeCompare(b.date)).forEach(s => s.ex.forEach(e => {
+    const k = exKey(e.n); if (!k) return;
+    const x = M.get(k) || {n: String(e.n).trim(), hist: []};
+    let best = null, vol = 0, maxW = 0, reps = 0;
+    (e.sets || []).forEach(z => { const r = +z.r || 0, w = +z.w || 0; if (!r) return; vol += r * w; reps += r; maxW = Math.max(maxW, w);
+      const v = w > 0 ? e1rm(w, r) : r; if (!best || (w > 0) > (best.w > 0) || ((w > 0) === (best.w > 0) && v > best.v)) best = {v, w, r}; });
+    if (best) { x.hist.push({date: s.date, s, best, vol, maxW, reps, sets: e.sets}); M.set(k, x); }
+  }));
+  return [...M.values()].map(x => ({...x, key: exKey(x.n), last: x.hist.at(-1), bw: x.hist.every(h => !h.maxW),
+    pr: x.hist.reduce((b, h) => !b || h.best.v > b.best.v ? h : b, null), cnt: x.hist.length}))
+    .sort((a, b) => b.cnt - a.cnt || b.last.date.localeCompare(a.last.date));
+}
+const liftVal = (b, bw) => bw ? `${b.r} Wdh.` : `${fmtKg(b.w)} kg × ${b.r}`;
 
 /** All numbers the page, the badges and the story need. */
 function spStats(list = sport().sessions) {
-  const all = [...list].sort((a, b) => a.date.localeCompare(b.date)), S = all.filter(isTrain);
+  const all = [...list].sort((a, b) => a.date.localeCompare(b.date)), S = all.filter(isTrain), unit = spUnits(all), U = all.filter(s => unit.has(s));
   const runs = S.filter(s => s.type === "run"), gyms = S.filter(s => s.type === "gym"), others = S.filter(s => s.type === "other"), swims = S.filter(s => s.type === "swim"), saunas = all.filter(s => s.type === "sauna");
   const sum = (a, f) => a.reduce((t, x) => t + (+f(x) || 0), 0);
-  const weeks = {}; all.forEach(s => { const w = weekStart(s.date), x = weeks[w] ||= {n: 0, km: 0, min: 0, sauna: 0, days: new Set()}; if (!isTrain(s)) { x.sauna++; return; } x.n++; x.km += +s.km || 0; x.min += +s.min || 0; x.days.add(s.date); });
+  const weeks = {}; all.forEach(s => { const w = weekStart(s.date), x = weeks[w] ||= {n: 0, km: 0, min: 0, sauna: 0, days: new Set()};
+    if (!isTrain(s)) { x.sauna++; return; } if (unit.has(s)) x.n++; x.km += s.type === "run" ? +s.km || 0 : 0; x.min += +s.min || 0; x.days.add(s.date); });
   const trainDays = new Set(S.map(s => s.date)), swPaced = swims.filter(w => w.m >= 400 && swimPace(w));
   const paced = runs.filter(r => r.km >= 3 && paceOf(r));
   const best = (arr, f) => arr.reduce((b, x) => (b == null || f(x) > f(b) ? x : b), null);
-  const wd = Array(7).fill(0); S.forEach(s => wd[parseD(s.date).getDay()]++);
+  const wd = Array(7).fill(0); U.forEach(s => wd[parseD(s.date).getDay()]++);
   const focus = {}; gyms.forEach(g => (g.focus || []).forEach(f => focus[f] = (focus[f] || 0) + 1));
   const acts = {}; others.forEach(o => { const k = o.act || "Training"; acts[k] = (acts[k] || 0) + 1; });
   const est = d => { const c = runs.filter(r => r.km >= d && paceOf(r)); const b = c.length ? c.reduce((m, r) => paceOf(r) < paceOf(m) ? r : m) : null; return b ? {r: b, time: paceOf(b) * d} : null; };
-  return {all, S, runs, gyms, others, swims, saunas, n: S.length, km: sum(runs, r => r.km), min: sum(S, s => s.min), weeks, wd, focus, acts,
+  return {all, S, U, unit, runs, gyms, others, swims, saunas, n: U.length, km: sum(runs, r => r.km), min: sum(S, s => s.min), weeks, wd, focus, acts,
     swimM: sum(swims, w => w.m), longestSwim: best(swims.filter(w => w.m > 0), w => +w.m), fastestSwim: swPaced.length ? swPaced.reduce((m, w) => swimPace(w) < swimPace(m) ? w : m) : null,
     saunaMin: sum(saunas, x => x.min), rounds: sum(saunas, x => x.rounds), saunaAfter: saunas.filter(x => trainDays.has(x.date)).length, myclubs: all.filter(x => x.via === "myclubs").length,
     longest: best(runs, r => +r.km || 0), longestSession: best(S, s => +s.min || 0), fastest: paced.length ? paced.reduce((m, r) => paceOf(r) < paceOf(m) ? r : m) : null,
@@ -3944,6 +4022,8 @@ function spStreak(st = spStats(), goal = spGoals().week) {
 }
 function spBadges(st = spStats()) {
   const sk = spStreak(st), fast = st.fastest ? paceOf(st.fastest) : 99, nActs = Object.keys(st.acts).length;
+  const lifts = spLifts(st.all), chDone = spArr("challenges").filter(c => spChValue(c) >= c.target).length;
+  const heavy = Math.max(0, ...lifts.filter(l => !l.bw).map(l => l.pr.best.w)), races = spArr("races").filter(r => spRaceResult(r)).length;
   const B = (id, e, t, sub, have, need) => ({id, e, t, sub, have: Math.min(have, need), need, ok: have >= need});
   return [
     B("first", "👟", "Erster Schritt", "Die erste Einheit", st.n, 1),
@@ -3959,6 +4039,8 @@ function spBadges(st = spStats()) {
     B("sub5", "🚀", "Unter 5:00", "Pace unter 5:00 /km ab 3 km", fast < 5 ? 1 : 0, 1),
     B("g25", "🏋️", "Gym-Stammgast", "25× im Gym", st.gyms.length, 25),
     B("g100", "🦾", "Iron 100", "100× im Gym", st.gyms.length, 100),
+    B("lift10", "📒", "Logbuch", "10 Gym-Einheiten mit Übungen", st.gyms.filter(g => g.ex?.length).length, 10),
+    B("kg100", "🏆", "Dreistellig", "Eine Übung mit 100 kg", heavy, 100),
     B("s4", "🔥", "4 Wochen am Stück", "Wochenziel 4× in Folge", sk.best, 4),
     B("s12", "☄️", "12 Wochen am Stück", "Wochenziel 12× in Folge", sk.best, 12),
     B("w5", "📆", "Volle Woche", "5 Einheiten in einer Woche", st.bestWeekN, 5),
@@ -3970,112 +4052,417 @@ function spBadges(st = spStats()) {
     B("sa25", "♨️", "Aufguss-Profi", "25× Sauna", st.saunas.length, 25),
     B("sasp", "💦", "Erst schwitzen, dann Sauna", "10× Sauna nach dem Training", st.saunaAfter, 10),
     B("my25", "🎟️", "Myclubs-Stammgast", "25 Besuche über Myclubs", st.myclubs, 25),
+    B("ch1", "🎯", "Challenge gemeistert", "Eine Monats-Challenge geschafft", chDone, 1),
+    B("ch6", "🏅", "Challenge-Profi", "6 Monats-Challenges geschafft", chDone, 6),
+    B("race", "🏁", "Startnummer", "Einen Wettkampf gelaufen", races, 1),
   ];
 }
 const spBadgeHTML = (b, big) => `<div class="sp-badge ${b.ok ? "ok" : ""} ${big ? "big" : ""}" title="${esc(b.t)} – ${esc(b.sub)}"><span class="sp-medal"><i>${b.e}</i></span><b>${esc(b.t)}</b><small>${b.ok ? esc(b.sub) : `${b.need > 1 ? `${fmtKm(b.have)} / ${fmtKm(b.need)}` : esc(b.sub)}`}</small>${!b.ok && b.need > 1 ? `<span class="sp-bp"><i style="width:${b.have / b.need * 100}%"></i></span>` : ""}</div>`;
 
+/* ---------- money: subscriptions per visit ---------- */
+const SUB_KINDS = {
+  myclubs: {l: "Myclubs", sub: "alle Besuche über Myclubs", f: s => s.via === "myclubs"},
+  gym: {l: "Fitnessstudio", sub: "Gym-Einheiten (ohne Myclubs)", f: s => s.type === "gym" && s.via !== "myclubs"},
+  swim: {l: "Schwimmbad", sub: "Schwimmen (ohne Myclubs)", f: s => s.type === "swim" && s.via !== "myclubs"},
+  sauna: {l: "Sauna / Therme", sub: "Sauna (ohne Myclubs)", f: s => s.type === "sauna" && s.via !== "myclubs"},
+  place: {l: "Bestimmter Ort", sub: "alles an einem Ort", f: (s, x) => !!x.place && exKey(s.place) === exKey(x.place)},
+  all: {l: "Alles", sub: "jede Einheit", f: () => true},
+};
+const subMonthly = x => (+x.price || 0) / (x.per === "year" ? 12 : 1);
+const subActive = (x, M) => (!x.from || M >= x.from) && (!x.to || M <= x.to);
+/** Visits = days with a matching session (gym + sauna on one day is one visit). */
+const subVisits = (x, from, to) => new Set(sport().sessions.filter(s => s.date.slice(0, 7) >= from && s.date.slice(0, 7) <= to && SUB_KINDS[x.kind || "all"].f(s, x)).map(s => s.date)).size;
+function subCost(x) {
+  const M = todayISO().slice(0, 7), cur = subActive(x, M), vis = subVisits(x, M, M), mo = subMonthly(x);
+  let months = 0, from = M; for (let m = M, i = 0; i < 12; i++, m = prevMonth(m)) if (subActive(x, m)) { months++; from = m; }
+  const v12 = months ? subVisits(x, from, M) : 0, cost12 = months * mo;
+  return {cur, vis, mo, per: vis ? mo / vis : null, months, v12, cost12, per12: v12 ? cost12 / v12 : null, even: x.single > 0 ? Math.ceil(mo / x.single) : null};
+}
+/** What sport costs this year so far: subscriptions + shoes bought this year. */
+function spYearCost(Y = todayISO().slice(0, 4)) {
+  const M = todayISO().slice(0, 7); let subs = 0;
+  spArr("subs").forEach(x => { for (let m = Y + "-01"; m <= M; m = shiftMonth(m, 1)) if (subActive(x, m)) subs += subMonthly(x); });
+  const shoes = spArr("shoes").filter(z => (z.since || "").startsWith(Y)).reduce((t, z) => t + (+z.price || 0), 0);
+  return {subs, shoes, tot: subs + shoes};
+}
+/* ---------- shoes ---------- */
+const shoeKm = z => (+z.km0 || 0) + sport().sessions.filter(s => s.type === "run" && s.shoe === z.id).reduce((t, s) => t + (+s.km || 0), 0);
+const shoeLimit = z => +z.limit || 700;
+const activeShoes = () => spArr("shoes").filter(z => !z.retired);
+const defaultShoe = () => { const act = activeShoes(); if (!act.length) return ""; const last = spSessions().find(s => s.type === "run" && s.shoe); return act.some(z => z.id === last?.shoe) ? last.shoe : act[0].id; };
+/* ---------- races ---------- */
+/** Riegel: T2 = T1 · (D2/D1)^1.06 – the best recent run (last 180 days, else all) predicts the race. */
+function spPredict(km) {
+  const runs = sport().sessions.filter(s => s.type === "run" && s.km >= 3 && s.min > 0), cut = addDays(todayISO(), -180), recent = runs.filter(s => s.date >= cut), pool = recent.length ? recent : runs;
+  let best = null; pool.forEach(r => { const t = r.min * Math.pow(km / r.km, 1.06); if (!best || t < best.t) best = {t, r}; });
+  return best;
+}
+const spRaceResult = x => sport().sessions.filter(s => s.type === "run" && (s.race === x.id || (s.date === x.date && s.km >= x.km * .9))).sort((a, b) => (b.race === x.id) - (a.race === x.id))[0] || null;
+const RACE_DIST = [[5, "5 km"], [10, "10 km"], [21.0975, "Halbmarathon"], [42.195, "Marathon"]];
+const raceDist = km => RACE_DIST.find(d => Math.abs(d[0] - km) < .05)?.[1] || fmtKm(km) + " km";
+/* ---------- monthly challenges ---------- */
+const CH_KINDS = {
+  km: {l: "km laufen", u: "km", v: L => L.filter(s => s.type === "run").reduce((t, s) => t + (+s.km || 0), 0), def: 50, step: 5},
+  units: {l: "Einheiten", u: "Einheiten", v: L => spUnits(L).size, def: 12, step: 1},
+  hours: {l: "Stunden aktiv", u: "h", v: L => L.filter(isTrain).reduce((t, s) => t + (+s.min || 0), 0) / 60, def: 15, step: 1},
+  gym: {l: "Gym-Einheiten", u: "Gym", v: L => L.filter(s => s.type === "gym").length, def: 8, step: 1},
+  swim: {l: "km schwimmen", u: "km", v: L => L.filter(s => s.type === "swim").reduce((t, s) => t + (+s.m || 0), 0) / 1000, def: 5, step: 1},
+  sauna: {l: "Saunagänge", u: "Sauna", v: L => L.filter(s => s.type === "sauna").length, def: 4, step: 1},
+};
+const spChValue = c => CH_KINDS[c.kind]?.v(sport().sessions.filter(s => s.date.startsWith(c.month))) || 0;
+/** Suggested targets: a little more than the average of the last three months. */
+function spChPresets(M = todayISO().slice(0, 7)) {
+  const ms = [prevMonth(M), prevMonth(prevMonth(M)), prevMonth(prevMonth(prevMonth(M)))], all = sport().sessions;
+  return Object.entries(CH_KINDS).map(([k, d]) => {
+    const vals = ms.map(m => d.v(all.filter(s => s.date.startsWith(m)))), avg = vals.reduce((a, b) => a + b, 0) / 3;
+    const used = k === "units" || k === "hours" || vals.some(v => v > 0);
+    const t = Math.max(d.step, Math.round((avg ? avg * 1.15 : d.def) / d.step) * d.step);
+    return used ? {kind: k, target: t} : null;
+  }).filter(Boolean);
+}
+
 /* ---------- capture ---------- */
-function sportDialog(type, s, done = () => go(true)) {
-  const isNew = !s, x = s ? {...s, focus: [...(s.focus || [])]} : {type: type || "run", date: todayISO(), focus: [], via: type === "other" ? "myclubs" : "", feel: 3, rounds: type === "sauna" ? 3 : null};
+/** The day the quick buttons and favourites write to (Heute / Gestern / Vorgestern) – resets on a new day. */
+const spPickDay = () => { const x = store.get("sp-day", null); return x && x.at === todayISO() ? Math.max(0, Math.min(2, x.d | 0)) : 0; };
+const spPickDate = () => addDays(todayISO(), -spPickDay());
+/** One tap per day: the last seven days as buttons, any other date behind the calendar button (it opens the system picker directly). */
+const spDayStrip = (sel, id = "sp-d") => { const t = todayISO(), days = Array.from({length: 7}, (_, i) => addDays(t, -i)), other = !days.includes(sel);
+  return `<div class="sp-dstrip" role="radiogroup" aria-label="Tag">${days.map((d, i) => `<button type="button" role="radio" data-day="${d}" aria-checked="${d === sel}"><small>${i === 0 ? "Heute" : i === 1 ? "Gestern" : WEEKDAYS[parseD(d).getDay()].slice(0, 2)}</small><b>${parseD(d).getDate()}.</b></button>`).join("")}
+    <label class="sp-dpick ${other ? "on" : ""}" title="Anderes Datum">${I.calendar}<span>${other ? esc(fmtDate(sel).slice(0, 6)) : "Datum"}</span><input type="date" id="${id}" value="${esc(sel)}" max="${addDays(t, 1)}" aria-label="Anderes Datum"></label></div>`; };
+function bindDayStrip(root, get, set) {
+  const inp = $(".sp-dstrip input[type=date]", root);
+  const paint = () => { const v = get(), btns = $$(".sp-dstrip [data-day]", root), hit = btns.some(b => b.dataset.day === v);
+    btns.forEach(b => b.setAttribute("aria-checked", b.dataset.day === v)); const pk = $(".sp-dpick", root); pk.classList.toggle("on", !hit);
+    $(".sp-dpick span", root).textContent = hit ? "Datum" : fmtDate(v).slice(0, 6); if (inp.value !== v) inp.value = v; };
+  $$(".sp-dstrip [data-day]", root).forEach(b => b.onclick = () => { set(b.dataset.day); paint(); });
+  inp.onchange = () => { if (inp.value) { set(inp.value); paint(); } };
+  paint(); return paint;
+}
+
+/** After saving: one celebration at most – record, strength record, badge, challenge, weekly goal – else a short toast. */
+function spCelebrate(before, recs, fallback) {
+  const rec = recs[0], after = spStats(), badgesBefore = new Set(spBadges(before).filter(b => b.ok).map(b => b.id)), nb = spBadges(after).find(b => b.ok && !badgesBefore.has(b.id)), g = spGoals().week;
+  const wk = weekStart(rec.date), wkB = before.weeks[wk]?.n || 0, wkA = after.weeks[wk]?.n || 0;
+  const pr = rec.type === "run" && before.runs.length && (rec.km > (+before.longest?.km || 0) ? `Längster Lauf: ${fmtKm(rec.km)} km` : rec.km >= 3 && before.fastest && rec.min / rec.km < paceOf(before.fastest) ? `Schnellste Pace: ${fmtPace(rec.min / rec.km)} /km` : "");
+  let lift = ""; if (rec.type === "gym" && rec.ex?.length) { const L0 = new Map(spLifts(before.all).map(l => [l.key, l])), L1 = spLifts(after.all);
+    for (const e of rec.ex) { const a = L1.find(l => l.key === exKey(e.n)), b = L0.get(exKey(e.n)); if (a && b && !a.bw && a.pr.s === rec && a.pr.best.v > b.pr.best.v + .01) { lift = `${a.n}: ${liftVal(a.pr.best)}`; break; } } }
+  const M = rec.date.slice(0, 7), chNew = spArr("challenges").filter(c => c.month === M).find(c => { const v = CH_KINDS[c.kind].v(before.all.filter(s => s.date.startsWith(M))); return v < c.target && spChValue(c) >= c.target; });
+  if (pr) celebrate("Neuer Rekord! 🏆", pr, true, "confetti", "sptrophy");
+  else if (lift) celebrate("Kraft-Rekord! 💪", lift, true, "confetti", "sptrophy");
+  else if (chNew) celebrate("Challenge geschafft! 🎯", `${fmtKm(chNew.target)} ${CH_KINDS[chNew.kind].l} im ${monthLabel(M).split(" ")[0]}`, true, "confetti", "sptrophy");
+  else if (nb) celebrate(`${nb.e} ${nb.t}`, "Abzeichen freigeschaltet: " + nb.sub, true, "confetti", "sptrophy");
+  else if (wk === weekStart(todayISO()) && wkB < g && wkA >= g) celebrate("Wochenziel geschafft! 🔥", `${g} Einheiten diese Woche`, true);
+  else fallback();
+}
+const spSavedMsg = (recs, unitsBefore) => { const r = recs[0], units = spUnits(sport().sessions), counted = units.has(r), why = spWhyNot(r, units);
+  return `${{run: "Lauf", gym: "Gym", swim: "Schwimmen", sauna: "Sauna", other: r.act || "Training"}[r.type]}${recs.length > 1 ? " + Sauna" : ""} · ${spDayLabel(r.date)} gespeichert${counted ? "" : ` (${why}, keine eigene Einheit)`}`; };
+const spPush = rec => { const s = {id: "sp" + uid(), added: new Date().toISOString(), ...rec}; sport().sessions.push(s); return s; };
+
+function sportDialog(type, s, done = () => go(true), preset = {}) {
+  const isNew = !s, th = spGoals().unitMin;
+  const x = s ? {...s, focus: [...(s.focus || [])], ex: (s.ex || []).map(e => ({n: e.n, sets: (e.sets || []).map(z => ({...z}))}))}
+    : {type: type || "run", date: spPickDate(), focus: [], ex: [], via: type === "other" ? "myclubs" : "", feel: 3, rounds: type === "sauna" ? 3 : null, shoe: defaultShoe(), ...preset};
   let withSauna = false, afterRounds = 3;
   const lastOf = t => spSessions().find(z => z.type === t && z !== s);
+  const lifts = spLifts(), liftOf = n => lifts.find(l => l.key === exKey(n));
+  const minTxt = m => m ? String(Math.round(m * 60) % 60 ? `${Math.floor(m)}:${String(Math.round(m * 60) % 60).padStart(2, "0")}` : Math.round(m)) : "";
   openDlg(`<form id="spf" class="sp-form sp-open"><div class="dlg-h"><h2>${isNew ? "Einheit erfassen" : "Einheit bearbeiten"}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
     <div class="dlg-b">
       <div class="sp-types" role="radiogroup" aria-label="Sportart">${Object.entries(SPORT).map(([k, m]) => `<button type="button" role="radio" data-t="${k}" style="--c:${m.c};--c2:${m.c2}">${SPI[k]}<b>${k === "other" ? "Myclubs & Co." : m.l}</b></button>`).join("")}</div>
-      <div class="row2"><div class="field"><label for="sp-d">Datum</label><input class="input" type="date" id="sp-d" value="${esc(x.date)}" max="${addDays(todayISO(), 1)}" required></div>
-        <div class="field"><label for="sp-m">Dauer</label><input class="input n" id="sp-m" inputmode="decimal" value="${x.min ? esc(String(Math.round(x.min * 60) % 60 ? `${Math.floor(x.min)}:${String(Math.round(x.min * 60) % 60).padStart(2, "0")}` : Math.round(x.min))) : ""}" placeholder="Minuten, z. B. 45 oder 45:30" autocomplete="off"><small class="hint" id="sp-mh"></small></div></div>
-      <div class="sp-chips" id="sp-mq">${[30, 45, 60, 75, 90].map(m => `<button type="button" data-m="${m}">${m} min</button>`).join("")}</div>
+      ${spDayStrip(x.date)}
+      <div class="field"><label for="sp-m">Dauer</label><div class="sp-durrow"><input class="input n" id="sp-m" inputmode="decimal" value="${esc(minTxt(x.min))}" placeholder="Minuten, z. B. 45 oder 45:30" autocomplete="off">
+        <div class="sp-chips" id="sp-mq">${[30, 45, 60, 75, 90].map(m => `<button type="button" data-m="${m}">${m}</button>`).join("")}</div></div><small class="hint" id="sp-mh"></small></div>
       <div data-for="run"><div class="row2"><div class="field"><label for="sp-k">Distanz (km)</label><input class="input n" id="sp-k" inputmode="decimal" value="${x.km ? esc(String(x.km).replace(".", ",")) : ""}" placeholder="z. B. 8,2"></div>
         <div class="field"><label for="sp-e">Höhenmeter <span class="muted">(optional)</span></label><input class="input n" id="sp-e" inputmode="numeric" value="${x.elev || ""}" placeholder="z. B. 120"></div></div>
-        <div class="sp-pace" id="sp-pace" aria-live="polite"></div></div>
+        <div class="sp-chips" id="sp-kq" style="margin-top:8px">${[5, 7.5, 10, 15, 21.1].map(k => `<button type="button" data-k="${k}">${fmtKm(k)} km</button>`).join("")}</div>
+        <div class="sp-pace" id="sp-pace" aria-live="polite"></div>
+        ${spArr("shoes").length ? `<div class="field" style="margin-top:12px"><span class="lbl">Schuh</span><div class="sp-chips" id="sp-sh">${[...activeShoes(), ...spArr("shoes").filter(z => z.retired && z.id === x.shoe)].map(z => `<button type="button" data-sh="${z.id}">👟 ${esc(z.name)}</button>`).join("")}<button type="button" data-sh="">ohne</button></div></div>` : ""}</div>
       <div data-for="swim"><div class="field"><label for="sp-sm">Strecke in Metern <span class="muted">(optional)</span></label><input class="input n" id="sp-sm" inputmode="numeric" value="${x.m || ""}" placeholder="z. B. 1500"></div>
         <div class="sp-chips" id="sp-smq" style="margin-top:8px">${[500, 1000, 1500, 2000, 3000].map(m => `<button type="button" data-sm="${m}">${fmtM(m)}</button>`).join("")}</div>
         <div class="sp-pace swim" id="sp-spc" aria-live="polite"></div></div>
       <div data-for="sauna" class="field"><span class="lbl">Saunagänge</span><div class="sp-chips" id="sp-ro">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-ro="${n}">${n} ${n === 1 ? "Gang" : "Gänge"}</button>`).join("")}</div></div>
       <div data-for="gym" class="field"><span class="lbl">Fokus</span><div class="sp-chips" id="sp-fo">${GYM_FOCUS.map(f => `<button type="button" data-f="${esc(f)}">${esc(f)}</button>`).join("")}</div></div>
+      <div data-for="gym" class="sp-exbox"><div class="sp-exhead"><span class="lbl">Übungen <span class="muted">(optional)</span></span><button type="button" class="btn ghost sm" id="sp-exlast" hidden>${SPI.repeat} Wie letztes Mal</button></div>
+        <div id="sp-ex"></div><div class="sp-chips" id="sp-exq"></div>
+        <datalist id="sp-exl">${[...new Set([...lifts.map(l => l.n), ...Object.values(SP_EX).flat()])].map(n => `<option value="${esc(n)}">`).join("")}</datalist></div>
       <div data-for="other" class="field"><label for="sp-a">Aktivität</label><input class="input" id="sp-a" value="${esc(x.act || "")}" list="sp-al" placeholder="z. B. Yoga, Boxen, Bouldern" autocomplete="off"><datalist id="sp-al">${[...new Set([...spSessions().map(z => z.act).filter(Boolean), ...OTHER_ACTS])].map(a => `<option value="${esc(a)}">`).join("")}</datalist></div>
-      <div data-for="gym swim sauna other" class="sp-via-box"><label class="sp-myc"><input type="checkbox" id="sp-my" ${x.via === "myclubs" ? "checked" : ""}>${logoBox(favicon("myclubs.com"), "Myclubs", "sm")}<span><b>Über Myclubs</b><small>Besuch mit deiner Myclubs-Mitgliedschaft</small></span></label>
+      <div data-for="gym swim sauna other" class="sp-via-box"><label class="sp-myc"><input type="checkbox" id="sp-my" ${x.via === "myclubs" ? "checked" : ""}>${myclubsLogo()}<span><b>Über Myclubs</b><small>Besuch mit deiner Myclubs-Mitgliedschaft</small></span></label>
         <div class="field"><label for="sp-pl">Studio / Ort <span class="muted">(optional)</span></label><input class="input" id="sp-pl" value="${esc(x.place || "")}" list="sp-pll" placeholder="z. B. Studio, Bad, Therme" autocomplete="off"><datalist id="sp-pll">${[...new Set(spSessions().map(z => z.place).filter(Boolean))].map(a => `<option value="${esc(a)}">`).join("")}</datalist></div></div>
-      ${isNew ? `<div data-for="run gym swim other" class="sp-after"><label class="sp-myc"><input type="checkbox" id="sp-af"><span class="sp-ic sm" style="--c:${SPORT.sauna.c};--c2:${SPORT.sauna.c2}">${SPI.sauna}</span><span><b>Danach noch Sauna</b><small>wird als eigene Sauna-Einheit am selben Tag gespeichert</small></span></label>
+      ${isNew ? `<div data-for="run gym swim other" class="sp-after"><label class="sp-myc"><input type="checkbox" id="sp-af"><span class="sp-ic sm" style="--c:${SPORT.sauna.c};--c2:${SPORT.sauna.c2}">${SPI.sauna}</span><span><b>Danach noch Sauna</b><small>wird als Erholung am selben Tag gespeichert</small></span></label>
         <div class="sp-after-b" hidden><div class="sp-chips" id="sp-afr">${[1, 2, 3, 4].map(n => `<button type="button" data-afr="${n}">${n} ${n === 1 ? "Gang" : "Gänge"}</button>`).join("")}</div><div class="field" style="max-width:200px"><label for="sp-afm">Dauer Sauna</label><input class="input n" id="sp-afm" inputmode="decimal" value="45" placeholder="Minuten"></div></div></div>` : ""}
       <div class="field"><span class="lbl">Wie war's?</span><div class="sp-feel" id="sp-fe">${FEEL.map((f, i) => `<button type="button" data-fe="${i + 1}" aria-label="Gefühl ${i + 1} von 5">${f}</button>`).join("")}</div></div>
       <div class="field"><label for="sp-n">Notiz</label><input class="input" id="sp-n" value="${esc(x.note || "")}" placeholder="z. B. Intervalle 6×400 m, neues Bankdrück-Maximum"></div>
       <div class="hint" id="sp-msg" aria-live="polite"></div></div>
-    <div class="dlg-f">${!isNew ? '<button class="btn danger" type="button" data-del>Entfernen</button>' : ""}<div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
+    <div class="dlg-f">${!isNew ? `<div class="inl" style="gap:6px"><button class="btn danger" type="button" data-del>Entfernen</button><button class="btn" type="button" data-again title="Mit denselben Werten heute nochmal eintragen">${SPI.repeat} Heute nochmal</button></div>` : "<span></span>"}<div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
+
+  /* exercises: rebuilt only on structural changes, typing just updates the data */
+  const exSug = () => { const have = new Set(x.ex.map(e => exKey(e.n))), mine = lifts.filter(l => !x.focus.length || l.hist.some(h => (h.s.focus || []).some(f => x.focus.includes(f)))).map(l => l.n);
+    const base = x.focus.length ? x.focus.flatMap(f => SP_EX[f] || []) : SP_EX.Ganzkörper;
+    return [...new Set([...mine, ...base])].filter(n => !have.has(exKey(n))).slice(0, 8); };
+  const prefill = n => { const l = liftOf(n); return l ? l.last.sets.map(z => ({r: z.r, w: z.w})) : [{r: 10, w: ""}, {r: 10, w: ""}, {r: 10, w: ""}]; };
+  const lastGym = () => { const L = spSessions().filter(z => z.type === "gym" && z !== s && z.ex?.length); return L.find(z => x.focus.length && (z.focus || []).some(f => x.focus.includes(f))) || (x.focus.length ? null : L[0]); };
+  const drawEx = () => {
+    $("#sp-ex", dlg).innerHTML = x.ex.map((e, i) => { const l = liftOf(e.n);
+      return `<div class="sp-exb" data-ei="${i}"><div class="sp-exh"><input class="input sp-exn" data-en value="${esc(e.n)}" list="sp-exl" placeholder="Übung, z. B. Bankdrücken" autocomplete="off" aria-label="Übung ${i + 1}"><button type="button" class="btn ghost sm icon" data-exdel aria-label="Übung entfernen">${I.x}</button></div>
+        ${l ? `<small class="sp-exprev">Zuletzt ${esc(fmtDate(l.last.date).slice(0, 6))}: ${esc(setsTxt(l.last.sets))}${l.bw ? "" : ` · Rekord ≈ ${fmtKg(Math.round(l.pr.best.v))} kg`}</small>` : ""}
+        <div class="sp-sets">${e.sets.map((z, j) => `<div class="sp-set" data-si="${j}"><span class="sn">${j + 1}</span><input class="input n" data-r inputmode="numeric" value="${z.r ?? ""}" placeholder="Wdh." aria-label="Wiederholungen Satz ${j + 1}"><span class="x">×</span><input class="input n" data-w inputmode="decimal" value="${z.w ? esc(String(z.w).replace(".", ",")) : ""}" placeholder="kg" aria-label="Gewicht Satz ${j + 1}"><span class="u">kg</span><button type="button" class="sp-setdel" data-sdel aria-label="Satz ${j + 1} entfernen">×</button></div>`).join("")}</div>
+        <button type="button" class="sp-addset" data-sadd>+ Satz</button></div>`; }).join("");
+    $("#sp-exq", dlg).innerHTML = exSug().map(n => `<button type="button" data-exa="${esc(n)}">+ ${esc(n)}</button>`).join("") + `<button type="button" data-exa="">+ Andere Übung</button>`;
+    const lg = lastGym(), b = $("#sp-exlast", dlg); b.hidden = !lg || x.ex.length > 0; if (lg) b.title = `${spTitle(lg)} vom ${fmtDate(lg.date)}`;
+  };
+  $("#sp-exlast", dlg).onclick = () => { const lg = lastGym(); if (!lg) return; x.ex = lg.ex.map(e => ({n: e.n, sets: e.sets.map(z => ({...z}))})); if (!x.focus.length) x.focus = [...(lg.focus || [])]; drawEx(); paint(); };
+  $("#sp-exq", dlg).onclick = e => { const b = e.target.closest("[data-exa]"); if (!b) return; const n = b.dataset.exa; x.ex.push({n, sets: n ? prefill(n) : [{r: 10, w: ""}]}); drawEx();
+    if (!n) $$(".sp-exn", dlg).at(-1)?.focus(); };
+  const exBox = $("#sp-ex", dlg);
+  exBox.oninput = e => { const b = e.target.closest("[data-ei]"); if (!b) return; const E = x.ex[+b.dataset.ei];
+    if (e.target.matches("[data-en]")) { E.n = e.target.value; return; }
+    const st = e.target.closest("[data-si]"), z = E.sets[+st.dataset.si], v = parseNum(e.target.value);
+    if (e.target.matches("[data-r]")) z.r = okNum(v) ? Math.round(v) : null; else z.w = okNum(v) ? v : ""; };
+  exBox.addEventListener("change", e => { if (!e.target.matches("[data-en]")) return; const E = x.ex[+e.target.closest("[data-ei]").dataset.ei];
+    if (liftOf(E.n) && E.sets.every(z => !z.w)) { E.sets = prefill(E.n); drawEx(); } });
+  exBox.onclick = e => { const b = e.target.closest("[data-ei]"); if (!b) return; const i = +b.dataset.ei;
+    if (e.target.closest("[data-exdel]")) { x.ex.splice(i, 1); drawEx(); }
+    else if (e.target.closest("[data-sadd]")) { const S = x.ex[i].sets, l = S.at(-1); S.push(l ? {...l} : {r: 10, w: ""}); drawEx(); }
+    else if (e.target.closest("[data-sdel]")) { x.ex[i].sets.splice(+e.target.closest("[data-si]").dataset.si, 1); drawEx(); } };
+
+  let paintDay = () => {};
   const paint = () => {
     $$(".sp-types button", dlg).forEach(b => b.setAttribute("aria-checked", b.dataset.t === x.type));
     $$("[data-for]", dlg).forEach(el => el.hidden = !el.dataset.for.split(" ").includes(x.type));
     $$("#sp-ro button", dlg).forEach(b => b.setAttribute("aria-pressed", +b.dataset.ro === x.rounds));
     $$("#sp-afr button", dlg).forEach(b => b.setAttribute("aria-pressed", +b.dataset.afr === afterRounds));
+    $$("#sp-sh button", dlg).forEach(b => b.setAttribute("aria-pressed", b.dataset.sh === (x.shoe || "")));
     const ab = $(".sp-after-b", dlg); if (ab) ab.hidden = !withSauna;
     const sm = parseNum($("#sp-sm", dlg).value); $$("#sp-smq button", dlg).forEach(b => b.setAttribute("aria-pressed", +b.dataset.sm === sm));
     $$("#sp-fo button", dlg).forEach(b => b.setAttribute("aria-pressed", x.focus.includes(b.dataset.f)));
     $$("#sp-fe button", dlg).forEach(b => b.setAttribute("aria-pressed", +b.dataset.fe === x.feel));
     const m = parseDur($("#sp-m", dlg).value), k = parseNum($("#sp-k", dlg).value);
     $$("#sp-mq button", dlg).forEach(b => b.setAttribute("aria-pressed", +b.dataset.m === m));
-    $("#sp-mh", dlg).textContent = m > 0 && String($("#sp-m", dlg).value).includes(":") ? "= " + fmtDur(m) : "";
+    $$("#sp-kq button", dlg).forEach(b => b.setAttribute("aria-pressed", +b.dataset.k === k));
+    const short = x.type !== "sauna" && m > 0 && m < th;
+    $("#sp-mh", dlg).innerHTML = [m > 0 && String($("#sp-m", dlg).value).includes(":") ? "= " + fmtDur(m) : "", x.type === "sauna" ? "Sauna zählt als Erholung, nicht als Einheit." : short ? `Unter ${th} min – zählt nicht als eigene Einheit, Minuten${x.type === "run" ? " und Kilometer" : ""} zählen trotzdem.` : x.type === "swim" ? "Schwimmen nach dem Training ist ein Zusatz – als eigene Einheit zählt es nur an Tagen ohne anderes Training." : ""].filter(Boolean).join(" · ");
     const sp = m > 0 && sm > 0 ? m / (sm / 100) : null, lsp = swimPace(lastOf("swim") || {});
     $("#sp-spc", dlg).innerHTML = sp ? `<span class="sp-pv num">${fmtPace(sp)}<small> /100 m</small></span><span>${lsp && isNew ? `<b class="${sp < lsp ? "pos" : sp > lsp ? "neg" : ""}">${sp < lsp ? "schneller" : sp > lsp ? "langsamer" : "gleich schnell"}</b> als beim letzten Mal (${fmtPace(lsp)})` : "Tempo pro 100 m"}</span>` : '<span class="muted">Mit Strecke und Dauer siehst du dein Tempo pro 100 m.</span>';
     const p = m > 0 && k > 0 ? m / k : null, lp = paceOf(lastOf("run") || {});
     $("#sp-pace", dlg).innerHTML = p ? `<span class="sp-pv num">${fmtPace(p)}<small> /km</small></span><span>${(60 / p).toLocaleString("de-DE", {maximumFractionDigits: 1})} km/h${lp && isNew ? ` · <b class="${p < lp ? "pos" : p > lp ? "neg" : ""}">${p < lp ? "schneller" : p > lp ? "langsamer" : "gleich schnell"}</b> als beim letzten Lauf (${fmtPace(lp)})` : ""}</span>` : '<span class="muted">Pace erscheint, sobald Dauer und Distanz da sind.</span>';
+    paintDay();
   };
+  paintDay = bindDayStrip(dlg, () => x.date, d => { x.date = d; });
   $$(".sp-types button", dlg).forEach(b => b.onclick = () => { x.type = b.dataset.t; if (x.type === "other" && isNew && !x.via) x.via = "myclubs", $("#sp-my", dlg).checked = true; if (x.type === "sauna" && !x.rounds) x.rounds = 3; paint(); });
   $$("#sp-ro button", dlg).forEach(b => b.onclick = () => { x.rounds = +b.dataset.ro; paint(); });
+  $$("#sp-sh button", dlg).forEach(b => b.onclick = () => { x.shoe = b.dataset.sh; paint(); });
   $$("#sp-smq button", dlg).forEach(b => b.onclick = () => { $("#sp-sm", dlg).value = b.dataset.sm; paint(); });
+  $$("#sp-kq button", dlg).forEach(b => b.onclick = () => { $("#sp-k", dlg).value = String(b.dataset.k).replace(".", ","); paint(); });
   $$("#sp-afr button", dlg).forEach(b => b.onclick = () => { afterRounds = +b.dataset.afr; paint(); });
   $("#sp-af", dlg)?.addEventListener("change", e => { withSauna = e.target.checked; paint(); });
   $("#sp-sm", dlg).oninput = paint;
   $$("#sp-mq button", dlg).forEach(b => b.onclick = () => { $("#sp-m", dlg).value = b.dataset.m; paint(); });
-  $$("#sp-fo button", dlg).forEach(b => b.onclick = () => { const f = b.dataset.f; x.focus = x.focus.includes(f) ? x.focus.filter(z => z !== f) : [...x.focus, f]; paint(); });
+  $$("#sp-fo button", dlg).forEach(b => b.onclick = () => { const f = b.dataset.f; x.focus = x.focus.includes(f) ? x.focus.filter(z => z !== f) : [...x.focus, f]; paint(); drawEx(); });
   $$("#sp-fe button", dlg).forEach(b => b.onclick = () => { x.feel = +b.dataset.fe; paint(); });
   ["#sp-m", "#sp-k"].forEach(q => $(q, dlg).oninput = paint);
   $("[data-del]", dlg)?.addEventListener("click", () => { dlg.close(); removeWithUndo(sport().sessions, s, `${spTitle(s)} entfernt`, done); done(); });
+  $("[data-again]", dlg)?.addEventListener("click", () => { dlg.close(); spRepeat(s, todayISO(), done); });
+
   $("#spf", dlg).onsubmit = e => {
     e.preventDefault();
-    const min = parseDur($("#sp-m", dlg).value), km = parseNum($("#sp-k", dlg).value), date = $("#sp-d", dlg).value, msg = t => $("#sp-msg", dlg).innerHTML = `<span class="neg">${t}</span>`;
-    if (!date) return msg("Bitte ein Datum wählen.");
+    const min = parseDur($("#sp-m", dlg).value), km = parseNum($("#sp-k", dlg).value), date = x.date, msg = t => $("#sp-msg", dlg).innerHTML = `<span class="neg">${t}</span>`;
+    if (!date) return msg("Bitte einen Tag wählen.");
     if (!(min > 0) || min > 24 * 60) return msg("Bitte die Dauer angeben – z. B. 45 oder 1:05.");
     if (x.type === "run" && !(km > 0 && km < 400)) return msg("Bitte die Distanz in km angeben.");
     const afMin = withSauna ? parseDur($("#sp-afm", dlg).value) : 0;
     if (withSauna && !(afMin > 0 && afMin < 600)) return msg("Bitte die Dauer der Sauna angeben.");
-    const sm = parseNum($("#sp-sm", dlg).value);
-    const before = spStats(), badgesBefore = new Set(spBadges(before).filter(b => b.ok).map(b => b.id)), wk = weekStart(date), wkBefore = before.weeks[wk]?.n || 0;
+    const sm = parseNum($("#sp-sm", dlg).value), before = spStats();
     const rec = {type: x.type, date, min: Math.round(min * 100) / 100, feel: x.feel || null, note: $("#sp-n", dlg).value.trim()};
-    if (x.type === "run") { rec.km = Math.round(km * 100) / 100; const el = parseNum($("#sp-e", dlg).value); if (okNum(el) && el > 0) rec.elev = Math.round(el); }
-    if (x.type === "gym") rec.focus = x.focus;
+    if (x.type === "run") { rec.km = Math.round(km * 100) / 100; const el = parseNum($("#sp-e", dlg).value); if (okNum(el) && el > 0) rec.elev = Math.round(el); if (x.shoe) rec.shoe = x.shoe; }
+    if (x.type === "gym") { rec.focus = x.focus; const ex = x.ex.map(e => ({n: String(e.n || "").trim(), sets: e.sets.filter(z => z.r > 0).map(z => ({r: Math.round(z.r), w: okNum(+z.w) && +z.w > 0 ? Math.round(z.w * 100) / 100 : 0}))})).filter(e => e.n && e.sets.length); if (ex.length) rec.ex = ex; }
     if (x.type === "swim" && okNum(sm) && sm > 0) rec.m = Math.round(sm);
     if (x.type === "sauna") rec.rounds = x.rounds || null;
     if (x.type === "other") rec.act = $("#sp-a", dlg).value.trim() || "Training";
     if (x.type !== "run") { rec.place = $("#sp-pl", dlg).value.trim(); rec.via = $("#sp-my", dlg).checked ? "myclubs" : ""; }
-    if (isNew) sport().sessions.push({id: "sp" + uid(), added: new Date().toISOString(), ...rec});
-    else { ["km", "elev", "focus", "act", "place", "via", "m", "rounds"].forEach(k => delete s[k]); Object.assign(s, rec); }
-    if (isNew && withSauna && isTrain(rec)) sport().sessions.push({id: "sp" + uid(), added: new Date(Date.now() + 1).toISOString(), type: "sauna", date, min: Math.round(afMin * 100) / 100, rounds: afterRounds, feel: null, note: "", place: rec.place || "", via: rec.via || ""});
+    ["src", "race"].forEach(k => { if (s?.[k] != null) rec[k] = s[k]; });
+    let recs;
+    if (isNew) { recs = [spPush(rec)]; if (preset.race) recs[0].race = preset.race; }
+    else { ["km", "elev", "focus", "act", "place", "via", "m", "rounds", "ex", "shoe"].forEach(k => delete s[k]); Object.assign(s, rec); recs = [s]; }
+    if (isNew && withSauna && isTrain(rec)) recs.push(spPush({type: "sauna", date, min: Math.round(afMin * 100) / 100, rounds: afterRounds, feel: null, note: "", place: rec.place || "", via: rec.via || ""}));
+    if (isNew && preset.timer) store.set("sp-timer", null);
     save(true); dlg.close(); done();
+    const sh = rec.shoe && spArr("shoes").find(z => z.id === rec.shoe), shWarn = sh && shoeKm(sh) >= shoeLimit(sh) && shoeKm(sh) - rec.km < shoeLimit(sh);
     if (!isNew) { toast("Einheit gespeichert"); return; }
-    const after = spStats(), nb = spBadges(after).find(b => b.ok && !badgesBefore.has(b.id)), g = spGoals().week;
-    const pr = rec.type === "run" && before.runs.length && (rec.km > (+before.longest?.km || 0) ? `Längster Lauf: ${fmtKm(rec.km)} km` : rec.km >= 3 && before.fastest && rec.min / rec.km < paceOf(before.fastest) ? `Schnellste Pace: ${fmtPace(rec.min / rec.km)} /km` : "");
-    if (pr) celebrate("Neuer Rekord! 🏆", pr, true, "confetti", "sptrophy");
-    else if (nb) celebrate(`${nb.e} ${nb.t}`, "Abzeichen freigeschaltet: " + nb.sub, true, "confetti", "sptrophy");
-    else if (isTrain(rec) && wk === weekStart(todayISO()) && wkBefore < g && wkBefore + 1 >= g) celebrate("Wochenziel geschafft! 🔥", `${g} Einheiten diese Woche`, true);
-    else toast({run: "Lauf", gym: "Gym", swim: "Schwimmen", sauna: "Sauna", other: rec.act}[rec.type] + (withSauna ? " + Sauna" : "") + " gespeichert " + {run: "🏃", gym: "💪", swim: "🏊", sauna: "🧖", other: "✨"}[rec.type] + (withSauna ? "🧖" : ""));
+    spCelebrate(before, recs, () => toast(shWarn ? `👟 ${sh.name} hat jetzt ${fmtKm(shoeKm(sh))} km – Zeit für neue Laufschuhe?` : spSavedMsg(recs), {undo: () => { recs.forEach(r => { const i = sport().sessions.indexOf(r); if (i >= 0) sport().sessions.splice(i, 1); }); save(true); done(); toast("Rückgängig gemacht"); }}));
   };
-  paint(); setTimeout(() => $("#sp-m", dlg)?.focus(), 30);
+  drawEx(); paint();
+  if (!preset.min) setTimeout(() => { if (!("ontouchstart" in window)) $("#sp-m", dlg)?.focus(); }, 30);
 }
+/** Copies a session (and the sauna right after it) to another day – the values are a good start, they can be changed afterwards. */
+function spRepeat(s, date, done = () => go(true)) {
+  const pick = ({type, min, km, elev, focus, m, rounds, act, via, place, shoe, ex}) => ({type, min, km, elev, focus: focus && [...focus], m, rounds, act, via, place, shoe: type === "run" ? (activeShoes().some(z => z.id === shoe) ? shoe : defaultShoe()) || undefined : undefined, ex: ex && ex.map(e => ({n: e.n, sets: e.sets.map(z => ({...z}))}))});
+  const clean = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null && v !== ""));
+  const sa = isTrain(s) ? sport().sessions.find(z => z.type === "sauna" && z.date === s.date) : null, before = spStats();
+  const recs = [spPush({...clean(pick(s)), date, feel: null, note: ""})]; if (sa) recs.push(spPush({...clean(pick(sa)), date, feel: null, note: ""}));
+  save(true); done();
+  spCelebrate(before, recs, () => toast(spSavedMsg(recs), {action: {label: "Rückgängig", fn: () => { recs.forEach(r => { const i = sport().sessions.indexOf(r); if (i >= 0) sport().sessions.splice(i, 1); }); save(true); done(); toast("Rückgängig gemacht"); }}}));
+}
+/** Favourites: the combinations you do most (type, focus, course, Myclubs, place, sauna afterwards), newest values. */
+function spTemplates(limit = 4) {
+  const all = spSessions(), cut = addDays(todayISO(), -120), T = new Map();
+  const trainDays = new Set(all.filter(isTrain).map(s => s.date)), saunaOn = new Map(all.filter(s => s.type === "sauna").map(s => [s.date, s]));
+  all.forEach(s => {
+    if (s.type === "sauna" && trainDays.has(s.date)) return;   // part of that day's training
+    const sa = isTrain(s) ? saunaOn.get(s.date) : null;
+    const key = [s.type, (s.focus || []).slice().sort().join("+"), exKey(s.act), s.via || "", exKey(s.place), sa ? "sa" : ""].join("|");
+    const t = T.get(key) || {key, n: 0, recent: 0, s, sa}; t.n++; if (s.date >= cut) t.recent++; T.set(key, t);
+  });
+  return [...T.values()].sort((a, b) => b.recent - a.recent || b.n - a.n || b.s.date.localeCompare(a.s.date)).slice(0, limit);
+}
+const spTplHTML = (t, i) => { const s = t.s, title = s.type === "run" ? `${fmtKm(s.km)} km` : s.type === "gym" ? ((s.focus || []).join(" · ") || "Gym") : s.type === "swim" ? (s.m ? fmtM(s.m) : "Schwimmen") : s.type === "sauna" ? `Sauna${s.rounds ? " · " + s.rounds + " G." : ""}` : (s.act || "Training");
+  return `<button type="button" class="sp-tpl" data-tpl="${i}" style="--c:${SPORT[s.type].c};--c2:${SPORT[s.type].c2}" title="Mit einem Tipp speichern">${SPI[s.type]}<span><b>${esc(title)}</b><small>${esc(fmtDur(s.min))}${t.sa ? " + 🧖" : ""}</small></span>${s.via === "myclubs" ? myclubsLogo() : ""}</button>`; };
+
+/* ---------- stopwatch ---------- */
+const spTimer = () => store.get("sp-timer", null);
+function spTimerStart(type) { store.set("sp-timer", {type, start: Date.now()}); dlg.open && dlg.close(); toast(`⏱️ ${SP_SHORT[type]} läuft – viel Spaß!`); go(true); }
+function spTimerStop(done = () => go(true)) {
+  const t = spTimer(); if (!t) return;
+  const min = Math.max(1, Math.round((Date.now() - t.start) / 60000)), d = new Date(t.start);
+  sportDialog(t.type, null, done, {date: isoD(d), min, timer: true});
+}
+function spTimerDialog() {
+  openDlg(`<div class="dlg-h"><h2>Stoppuhr starten</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+    <div class="dlg-b"><p class="sub" style="margin:0 0 12px">Was trainierst du? Die Zeit läuft weiter, auch wenn du die App schließt. Beim Beenden ist die Dauer schon eingetragen.</p>
+    <div class="sp-types">${Object.entries(SPORT).map(([k, m]) => `<button type="button" data-tst="${k}" style="--c:${m.c};--c2:${m.c2}">${SPI[k]}<b>${SP_SHORT[k]}</b></button>`).join("")}</div></div>`);
+  $$("[data-tst]", dlg).forEach(b => b.onclick = () => spTimerStart(b.dataset.tst));
+}
+const spTick = el => { const t = spTimer(); if (!t) return; const sec = Math.max(0, Math.floor((Date.now() - t.start) / 1000));
+  el.textContent = `${Math.floor(sec / 3600)}:${String(Math.floor(sec / 60) % 60).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`; };
+let spTickT = 0;
+function spStartTicking() { clearInterval(spTickT); const go_ = () => { const els = $$("[data-tick]"); if (!els.length || !spTimer()) { clearInterval(spTickT); return; } els.forEach(spTick); }; go_(); spTickT = setInterval(go_, 1000); }
+const spLiveHTML = () => { const t = spTimer(); if (!t) return ""; const long = Date.now() - t.start > 5 * 3600e3;
+  return `<div class="sp-live" style="--c:${SPORT[t.type].c};--c2:${SPORT[t.type].c2}"><span class="sp-live-dot" aria-hidden="true"></span>${SPI[t.type]}<span class="t"><small>${esc(SP_SHORT[t.type])} läuft${long ? " – vergessen zu stoppen?" : ""}</small><b class="num" data-tick>0:00:00</b></span>
+    <button type="button" class="sp-live-stop" data-tstop>Fertig</button><button type="button" class="sp-live-x" data-tcancel aria-label="Stoppuhr verwerfen">${I.x}</button></div>`; };
+function bindLive(root, done = () => go(true)) {
+  $("[data-tstop]", root)?.addEventListener("click", () => spTimerStop(done));
+  $("[data-tcancel]", root)?.addEventListener("click", () => { const t = spTimer(); store.set("sp-timer", null); done(); toast("Stoppuhr verworfen", {undo: () => { store.set("sp-timer", t); done(); }}); });
+  spStartTicking();
+}
+
 function spGoalDialog(done) {
   const g = spGoals();
-  openDlg(`<form id="sgf" class="sp-open"><div class="dlg-h"><h2>Deine Wochenziele</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+  openDlg(`<form id="sgf" class="sp-open"><div class="dlg-h"><h2>Deine Ziele</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
     <div class="dlg-b"><div class="row2"><div class="field"><label for="sg-w">Einheiten pro Woche</label><input class="input n" id="sg-w" inputmode="numeric" value="${g.week}"></div>
       <div class="field"><label for="sg-k">Lauf-km pro Woche</label><input class="input n" id="sg-k" inputmode="decimal" value="${g.km}"></div></div>
       <div class="row2"><div class="field"><label for="sg-m">Aktive Minuten pro Woche</label><input class="input n" id="sg-m" inputmode="numeric" value="${g.min}"><small class="hint">Die WHO empfiehlt mindestens 150.</small></div>
-      <div class="field"><label for="sg-y">Lauf-km im Jahr</label><input class="input n" id="sg-y" inputmode="numeric" value="${g.yearKm}"></div></div></div>
+      <div class="field"><label for="sg-y">Lauf-km im Jahr</label><input class="input n" id="sg-y" inputmode="numeric" value="${g.yearKm}"></div></div>
+      <div class="field"><label for="sg-u">Eine Einheit zählt ab</label><div class="inl" style="gap:8px"><input class="input n" id="sg-u" inputmode="numeric" value="${g.unitMin}" style="max-width:110px"><span class="muted">Minuten</span></div>
+        <small class="hint">Kürzere Trainings, Sauna und Schwimmen nach dem Training zählen nicht als eigene Einheit – ihre Minuten und Kilometer schon.</small></div></div>
     <div class="dlg-f"><span></span><div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
   $("#sgf", dlg).onsubmit = e => { e.preventDefault(); const n = id => { const v = parseNum($(id, dlg).value); return okNum(v) && v > 0 ? v : null; };
-    sport().goals = {week: Math.round(n("#sg-w") || g.week), km: n("#sg-k") || g.km, min: Math.round(n("#sg-m") || g.min), yearKm: Math.round(n("#sg-y") || g.yearKm)};
+    const u = parseNum($("#sg-u", dlg).value);
+    sport().goals = {week: Math.round(n("#sg-w") || g.week), km: n("#sg-k") || g.km, min: Math.round(n("#sg-m") || g.min), yearKm: Math.round(n("#sg-y") || g.yearKm), unitMin: okNum(u) && u >= 0 && u <= 240 ? Math.round(u) : g.unitMin};
     save(true); dlg.close(); toast("Ziele gespeichert"); done(); };
+}
+/** A day from the calendar: what happened, and add something right there. */
+function spDaySheet(iso, done = () => go(true)) {
+  const L = spSessions().filter(s => s.date === iso), units = spUnits(sport().sessions), tpl = spTemplates(4), future = iso > todayISO();
+  openDlg(`<div class="dlg-h"><h2>${esc(WEEKDAYS[parseD(iso).getDay()])}, ${esc(fmtDate(iso))}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+    <div class="dlg-b sp-daysheet">${L.length ? `<div class="sp-list in-dlg">${L.map(s => spRowHTML(s, units, false)).join("")}</div>` : `<p class="muted" style="margin:0">${future ? "Dieser Tag kommt erst noch." : "An diesem Tag war kein Training."}</p>`}
+      ${future ? "" : `<div class="eyebrow" style="margin-top:6px">Eintragen für diesen Tag</div>
+      <div class="sp-quick light">${Object.entries(SPORT).map(([k, m]) => `<button type="button" data-dq="${k}" style="--c:${m.c};--c2:${m.c2}">${SPI[k]}<span>${SP_SHORT[k]}</span></button>`).join("")}</div>
+      ${tpl.length ? `<div class="sp-tpls light">${tpl.map(spTplHTML).join("")}</div>` : ""}`}</div>`);
+  $$("[data-sp]", dlg).forEach(r => r.onclick = e => { if (e.target.closest("[data-rep]")) return; sportDialog(null, sport().sessions.find(z => z.id === r.dataset.sp), done); });
+  $$("[data-rep]", dlg).forEach(b => b.onclick = () => { dlg.close(); spRepeat(sport().sessions.find(z => z.id === b.dataset.rep), todayISO(), done); });
+  $$("[data-dq]", dlg).forEach(b => b.onclick = () => sportDialog(b.dataset.dq, null, done, {date: iso}));
+  $$("[data-tpl]", dlg).forEach(b => b.onclick = () => { dlg.close(); spRepeat(tpl[+b.dataset.tpl].s, iso, done); });
+}
+
+/* ---------- subscriptions, shoes, races, challenges ---------- */
+function subDialog(x, done = () => go(true)) {
+  const isNew = !x, d = x ? {...x} : {kind: "myclubs", name: "Myclubs", price: "", per: "month", single: "", from: todayISO().slice(0, 7), to: "", place: ""};
+  openDlg(`<form id="sbf" class="sp-open"><div class="dlg-h"><h2>${isNew ? "Abo hinzufügen" : "Abo bearbeiten"}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+    <div class="dlg-b sp-formgrid"><div class="field"><span class="lbl">Wofür?</span><div class="sp-chips" id="sb-k">${Object.entries(SUB_KINDS).map(([k, m]) => `<button type="button" data-k="${k}">${esc(m.l)}</button>`).join("")}</div><small class="hint" id="sb-kh"></small></div>
+      <div class="field" id="sb-plw"><label for="sb-pl">Ort</label><input class="input" id="sb-pl" value="${esc(d.place || "")}" list="sb-pll" placeholder="wie beim Erfassen, z. B. John Harris"><datalist id="sb-pll">${[...new Set(spSessions().map(z => z.place).filter(Boolean))].map(a => `<option value="${esc(a)}">`).join("")}</datalist></div>
+      <div class="field"><label for="sb-n">Name</label><input class="input" id="sb-n" value="${esc(d.name || "")}" placeholder="z. B. Myclubs Flex"></div>
+      <div class="row2"><div class="field"><label for="sb-p">Preis</label><input class="input n" id="sb-p" inputmode="decimal" value="${d.price ? esc(String(d.price).replace(".", ",")) : ""}" placeholder="z. B. 69"></div>
+        <div class="field"><span class="lbl">pro</span><div class="seg" id="sb-per" role="group"><button type="button" data-per="month">Monat</button><button type="button" data-per="year">Jahr</button></div></div></div>
+      <div class="row2"><div class="field"><label for="sb-f">Seit</label><input class="input" type="month" id="sb-f" value="${esc(d.from || "")}"></div><div class="field"><label for="sb-t">Bis <span class="muted">(leer = läuft)</span></label><input class="input" type="month" id="sb-t" value="${esc(d.to || "")}"></div></div>
+      <div class="field"><label for="sb-s">Einzeleintritt <span class="muted">(optional)</span></label><input class="input n" id="sb-s" inputmode="decimal" value="${d.single ? esc(String(d.single).replace(".", ",")) : ""}" placeholder="z. B. 15"><small class="hint">Dann zeigt Tracky, ab wie vielen Besuchen sich das Abo lohnt.</small></div>
+      <div class="hint" id="sb-msg"></div></div>
+    <div class="dlg-f">${isNew ? "<span></span>" : '<button class="btn danger" type="button" data-del>Entfernen</button>'}<div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
+  const paint = () => { $$("#sb-k button", dlg).forEach(b => b.setAttribute("aria-pressed", b.dataset.k === d.kind)); $$("#sb-per button", dlg).forEach(b => b.setAttribute("aria-pressed", b.dataset.per === d.per));
+    $("#sb-plw", dlg).hidden = d.kind !== "place"; $("#sb-kh", dlg).textContent = "Zählt: " + SUB_KINDS[d.kind].sub; };
+  $$("#sb-k button", dlg).forEach(b => b.onclick = () => { const was = SUB_KINDS[d.kind].l; d.kind = b.dataset.k; const n = $("#sb-n", dlg); if (!n.value || n.value === was || n.value === "Myclubs") n.value = d.kind === "place" ? "" : SUB_KINDS[d.kind].l; paint(); });
+  $$("#sb-per button", dlg).forEach(b => b.onclick = () => { d.per = b.dataset.per; paint(); });
+  $("[data-del]", dlg)?.addEventListener("click", () => { dlg.close(); removeWithUndo(spArr("subs"), x, `${x.name} entfernt`, done); done(); });
+  $("#sbf", dlg).onsubmit = e => { e.preventDefault(); const p = parseNum($("#sb-p", dlg).value), sg = parseNum($("#sb-s", dlg).value);
+    if (!(p > 0)) { $("#sb-msg", dlg).innerHTML = '<span class="neg">Bitte den Preis angeben.</span>'; return; }
+    if (d.kind === "place" && !$("#sb-pl", dlg).value.trim()) { $("#sb-msg", dlg).innerHTML = '<span class="neg">Bitte den Ort angeben.</span>'; return; }
+    const rec = {kind: d.kind, name: $("#sb-n", dlg).value.trim() || SUB_KINDS[d.kind].l, price: Math.round(p * 100) / 100, per: d.per, single: okNum(sg) && sg > 0 ? Math.round(sg * 100) / 100 : null,
+      from: $("#sb-f", dlg).value || "", to: $("#sb-t", dlg).value || "", place: d.kind === "place" ? $("#sb-pl", dlg).value.trim() : ""};
+    if (isNew) spArr("subs").push({id: "sb" + uid(), ...rec}); else Object.assign(x, rec);
+    save(true); dlg.close(); toast(isNew ? "Abo gespeichert" : "Abo aktualisiert"); done(); };
+  paint();
+}
+function shoeDialog(z, done = () => go(true)) {
+  const isNew = !z, d = z ? {...z} : {name: "", price: "", since: todayISO(), limit: 700, km0: "", retired: false};
+  openDlg(`<form id="shf" class="sp-open"><div class="dlg-h"><h2>${isNew ? "Laufschuh hinzufügen" : "Laufschuh bearbeiten"}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+    <div class="dlg-b sp-formgrid"><div class="field"><label for="sh-n">Name</label><input class="input" id="sh-n" value="${esc(d.name)}" placeholder="z. B. Pegasus 41" required></div>
+      <div class="row2"><div class="field"><label for="sh-p">Preis <span class="muted">(optional)</span></label><input class="input n" id="sh-p" inputmode="decimal" value="${d.price ? esc(String(d.price).replace(".", ",")) : ""}" placeholder="z. B. 140"></div>
+        <div class="field"><label for="sh-d">Gekauft am</label><input class="input" type="date" id="sh-d" value="${esc(d.since || "")}"></div></div>
+      <div class="row2"><div class="field"><label for="sh-l">Lebensdauer (km)</label><input class="input n" id="sh-l" inputmode="numeric" value="${d.limit || 700}"><small class="hint">Meist 600–800 km.</small></div>
+        <div class="field"><label for="sh-k">Schon gelaufen (km)</label><input class="input n" id="sh-k" inputmode="decimal" value="${d.km0 || ""}" placeholder="0"><small class="hint">Kilometer vor Tracky.</small></div></div>
+      ${isNew ? "" : `<label class="sp-myc"><input type="checkbox" id="sh-r" ${d.retired ? "checked" : ""}><span>👟</span><span><b>Ausgemustert</b><small>wird beim Erfassen nicht mehr angeboten</small></span></label>`}
+      ${isNew && sport().sessions.some(s => s.type === "run" && !s.shoe) ? `<label class="sp-myc"><input type="checkbox" id="sh-a"><span>🏃</span><span><b>Bisherige Läufe ohne Schuh zuordnen</b><small>${sport().sessions.filter(s => s.type === "run" && !s.shoe && s.date >= (d.since || "")).length} Läufe ab dem Kaufdatum</small></span></label>` : ""}</div>
+    <div class="dlg-f">${isNew ? "<span></span>" : '<button class="btn danger" type="button" data-del>Entfernen</button>'}<div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
+  $("#sh-d", dlg).onchange = () => { const a = $("#sh-a", dlg); if (a) a.closest("label").querySelector("small").textContent = `${sport().sessions.filter(s => s.type === "run" && !s.shoe && s.date >= ($("#sh-d", dlg).value || "")).length} Läufe ab dem Kaufdatum`; };
+  $("[data-del]", dlg)?.addEventListener("click", () => { dlg.close(); removeWithUndo(spArr("shoes"), z, `${z.name} entfernt`, done); done(); });
+  $("#shf", dlg).onsubmit = e => { e.preventDefault(); const n = $("#sh-n", dlg).value.trim(); if (!n) return;
+    const p = parseNum($("#sh-p", dlg).value), l = parseNum($("#sh-l", dlg).value), k0 = parseNum($("#sh-k", dlg).value);
+    const rec = {name: n, price: okNum(p) && p > 0 ? Math.round(p * 100) / 100 : null, since: $("#sh-d", dlg).value || "", limit: okNum(l) && l > 50 ? Math.round(l) : 700, km0: okNum(k0) && k0 > 0 ? Math.round(k0 * 10) / 10 : 0, retired: !!$("#sh-r", dlg)?.checked};
+    if (isNew) { const id = "sh" + uid(); spArr("shoes").push({id, ...rec}); if ($("#sh-a", dlg)?.checked) sport().sessions.filter(s => s.type === "run" && !s.shoe && s.date >= rec.since).forEach(s => s.shoe = id); }
+    else Object.assign(z, rec);
+    save(true); dlg.close(); toast(isNew ? `👟 ${n} angelegt – neue Läufe laufen ab jetzt darauf` : "Schuh gespeichert"); done(); };
+}
+function raceDialog(r, done = () => go(true)) {
+  const isNew = !r, d = r ? {...r} : {name: "", date: addDays(todayISO(), 60), km: 10, goal: null};
+  openDlg(`<form id="rcf" class="sp-open"><div class="dlg-h"><h2>${isNew ? "Wettkampf eintragen" : "Wettkampf bearbeiten"}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+    <div class="dlg-b sp-formgrid"><div class="field"><label for="rc-n">Name</label><input class="input" id="rc-n" value="${esc(d.name)}" placeholder="z. B. Vienna City Marathon" required></div>
+      <div class="field"><label for="rc-d">Datum</label><input class="input" type="date" id="rc-d" value="${esc(d.date)}" required></div>
+      <div class="field"><span class="lbl">Distanz</span><div class="sp-chips" id="rc-q">${RACE_DIST.map(([k, l]) => `<button type="button" data-km="${k}">${l}</button>`).join("")}</div>
+        <input class="input n" id="rc-k" inputmode="decimal" value="${esc(String(d.km).replace(".", ","))}" style="margin-top:8px;max-width:160px" aria-label="Distanz in km"></div>
+      <div class="field"><label for="rc-g">Zielzeit <span class="muted">(optional)</span></label><input class="input n" id="rc-g" inputmode="decimal" value="${d.goal ? esc(fmtClock(d.goal)) : ""}" placeholder="z. B. 1:50:00 oder 49:30"><small class="hint" id="rc-h"></small></div>
+      <div class="hint" id="rc-msg"></div></div>
+    <div class="dlg-f">${isNew ? "<span></span>" : '<button class="btn danger" type="button" data-del>Entfernen</button>'}<div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
+  const goalOf = () => { const t = $("#rc-g", dlg).value.trim(); if (!t) return null; const p = t.split(":").map(Number); if (p.some(x => !isFinite(x))) return NaN; return p.length === 3 ? p[0] * 60 + p[1] + p[2] / 60 : p.length === 2 ? (p[0] >= 10 || +$("#rc-k", dlg).value.replace(",", ".") <= 10 ? p[0] + p[1] / 60 : p[0] * 60 + p[1]) : p[0]; };
+  const paint = () => { const km = parseNum($("#rc-k", dlg).value), g = goalOf(); $$("#rc-q button", dlg).forEach(b => b.setAttribute("aria-pressed", Math.abs(+b.dataset.km - km) < .01));
+    const pr = km > 0 && spPredict(km); $("#rc-h", dlg).innerHTML = [g > 0 && km > 0 ? `Dafür brauchst du <b>${fmtPace(g / km)} /km</b>.` : "", pr ? `Prognose aus deinen Läufen: <b>${fmtClock(pr.t)}</b>` : ""].filter(Boolean).join(" "); };
+  $$("#rc-q button", dlg).forEach(b => b.onclick = () => { $("#rc-k", dlg).value = String(+(+b.dataset.km).toFixed(4)).replace(".", ","); paint(); });
+  ["#rc-k", "#rc-g"].forEach(q => $(q, dlg).oninput = paint);
+  $("[data-del]", dlg)?.addEventListener("click", () => { dlg.close(); removeWithUndo(spArr("races"), r, `${r.name} entfernt`, done); done(); });
+  $("#rcf", dlg).onsubmit = e => { e.preventDefault(); const km = parseNum($("#rc-k", dlg).value), g = goalOf(), name = $("#rc-n", dlg).value.trim(), date = $("#rc-d", dlg).value;
+    const msg = t => $("#rc-msg", dlg).innerHTML = `<span class="neg">${t}</span>`;
+    if (!name || !date) return msg("Bitte Name und Datum angeben."); if (!(km > 0 && km < 400)) return msg("Bitte die Distanz angeben."); if (g !== null && !(g > 0)) return msg("Die Zielzeit bitte als 1:50:00 oder 49:30 eingeben.");
+    const rec = {name, date, km: Math.round(km * 10000) / 10000, goal: g ? Math.round(g * 100) / 100 : null};
+    if (isNew) spArr("races").push({id: "rc" + uid(), ...rec}); else Object.assign(r, rec);
+    save(true); dlg.close(); toast(isNew ? `🏁 ${name} eingetragen` : "Wettkampf gespeichert"); done(); };
+  paint();
+}
+function challengeDialog(c, done = () => go(true)) {
+  const M = c?.month || todayISO().slice(0, 7), isNew = !c, pre = spChPresets(M), d = c ? {...c} : {...(pre[0] || {kind: "units", target: 12}), month: M};
+  openDlg(`<form id="chf" class="sp-open"><div class="dlg-h"><h2>Challenge für ${esc(monthLabel(M))}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+    <div class="dlg-b sp-formgrid"><div class="field"><span class="lbl">Was?</span><div class="sp-chips" id="ch-k">${Object.entries(CH_KINDS).map(([k, m]) => `<button type="button" data-k="${k}">${esc(m.l)}</button>`).join("")}</div></div>
+      <div class="field"><label for="ch-t">Ziel</label><div class="inl" style="gap:8px"><input class="input n" id="ch-t" inputmode="decimal" value="${esc(String(d.target).replace(".", ","))}" style="max-width:140px"><span class="muted" id="ch-u"></span></div><small class="hint" id="ch-h"></small></div></div>
+    <div class="dlg-f">${isNew ? "<span></span>" : '<button class="btn danger" type="button" data-del>Entfernen</button>'}<div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
+  const paint = () => { $$("#ch-k button", dlg).forEach(b => b.setAttribute("aria-pressed", b.dataset.k === d.kind)); $("#ch-u", dlg).textContent = CH_KINDS[d.kind].u;
+    const p = pre.find(x => x.kind === d.kind); $("#ch-h", dlg).textContent = p ? `Vorschlag aus deinen letzten 3 Monaten: ${fmtKm(p.target)} ${CH_KINDS[d.kind].u}` : ""; };
+  $$("#ch-k button", dlg).forEach(b => b.onclick = () => { d.kind = b.dataset.k; const p = pre.find(x => x.kind === d.kind); $("#ch-t", dlg).value = String(p ? p.target : CH_KINDS[d.kind].def).replace(".", ","); paint(); });
+  $("[data-del]", dlg)?.addEventListener("click", () => { dlg.close(); removeWithUndo(spArr("challenges"), c, "Challenge entfernt", done); done(); });
+  $("#chf", dlg).onsubmit = e => { e.preventDefault(); const t = parseNum($("#ch-t", dlg).value); if (!(t > 0)) return;
+    const rec = {month: M, kind: d.kind, target: Math.round(t * 10) / 10};
+    if (isNew) spArr("challenges").push({id: "ch" + uid(), ...rec}); else Object.assign(c, rec);
+    save(true); dlg.close(); toast("🎯 Challenge gesetzt"); done(); };
+  paint();
 }
 
 /* ---------- graphics ---------- */
-function spRings(vals) {   // [{v, goal, c, c2}] outer → inner
+function spRings(vals, size = 140) {   // [{v, goal, c, c2}] outer → inner
   const R = [56, 42, 28];
   return `<svg class="sp-rings" viewBox="0 0 140 140" role="img" aria-label="Wochenziele">
     <defs>${vals.map((x, i) => `<linearGradient id="spr${i}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${x.c2}"/><stop offset="1" stop-color="${x.c}"/></linearGradient>`).join("")}</defs>
@@ -4084,100 +4471,225 @@ function spRings(vals) {   // [{v, goal, c, c2}] outer → inner
       <circle class="sp-ring" cx="70" cy="70" r="${r}" fill="none" stroke="url(#spr${i})" stroke-width="11" stroke-linecap="round" transform="rotate(-90 70 70)" style="--C:${C.toFixed(1)};--o:${(C * (1 - k1)).toFixed(1)};--i:${i}" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - k1)).toFixed(1)}"/>
       ${k > 1 ? `<circle cx="70" cy="${70 - r}" r="4" fill="#fff" opacity=".9"/>` : ""}`; }).join("")}</svg>`;
 }
+/** Single progress ring (challenges, overview card). */
+const spRing1 = (k, c, c2, label = "", cls = "") => { const r = 42, C = 2 * Math.PI * r, k1 = Math.max(0, Math.min(1, k)), id = "sr" + uid();
+  return `<svg class="sp-ring1 ${cls}" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c2}"/><stop offset="1" stop-color="${c}"/></linearGradient></defs>
+    <circle cx="50" cy="50" r="${r}" fill="none" stroke="${c}" stroke-opacity=".16" stroke-width="10"/><circle class="sp-ring" cx="50" cy="50" r="${r}" fill="none" stroke="url(#${id})" stroke-width="10" stroke-linecap="round" transform="rotate(-90 50 50)" style="--C:${C.toFixed(1)};--o:${(C * (1 - k1)).toFixed(1)};--i:0" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - k1)).toFixed(1)}"/>
+    ${label ? `<text x="50" y="55" text-anchor="middle" class="sp-ring1-t">${label}</text>` : ""}</svg>`; };
+
+/** Sessions per day, the most important first: units, then other training, then sauna. */
+function spByDay(all, units) {
+  const m = {}; all.forEach(s => (m[s.date] ||= []).push(s));
+  Object.values(m).forEach(L => L.sort((a, b) => units.has(b) - units.has(a) || isTrain(b) - isTrain(a) || (+b.min || 0) - (+a.min || 0)));
+  return m;
+}
+/** One calendar day: the main session as a coloured symbol, more sessions as small dots in their colour. */
+function spCalCell(iso, L, units, today, small) {
+  const fut = iso > today, d = parseD(iso).getDate();
+  if (!L?.length) return `<button type="button" class="sp-cd ${fut ? "fut" : ""} ${iso === today ? "today" : ""}" data-day="${iso}" ${fut ? "disabled" : ""} aria-label="${esc(fmtDate(iso))}: frei"><span class="dn">${d}</span></button>`;
+  const main = L[0], rest = !units.has(main), more = [...new Set(L.slice(1).map(s => s.type))].slice(0, 3), m = SPORT[main.type];
+  return `<button type="button" class="sp-cd on ${rest ? "rest" : ""} ${iso === today ? "today" : ""}" data-day="${iso}" style="--c:${m.c};--c2:${m.c2}" aria-label="${esc(fmtDate(iso))}: ${esc(L.map(spTitle).join(", "))}" title="${esc(L.map(s => spTitle(s) + " · " + fmtDur(s.min)).join("\n"))}">
+    <span class="dn">${d}</span><span class="ci">${SPI[main.type]}</span>${more.length ? `<span class="dots">${more.map(t => `<i style="--c:${SPORT[t].c}"></i>`).join("")}</span>` : ""}${L.filter(s => units.has(s)).length > 1 ? `<b class="x2">${L.filter(s => units.has(s)).length}</b>` : ""}</button>`;
+}
+const spCalSummary = (L, units) => { const days = new Set(L.filter(isTrain).map(s => s.date)).size, U = L.filter(s => units.has(s)).length, km = L.filter(s => s.type === "run").reduce((t, s) => t + (+s.km || 0), 0), min = L.filter(isTrain).reduce((t, s) => t + (+s.min || 0), 0), sa = L.filter(s => s.type === "sauna").length;
+  return `<div class="sp-calsum"><span><b class="num">${days}</b> Sporttage</span><span><b class="num">${U}</b> Einheiten</span>${km ? `<span><b class="num">${fmtKm(km)}</b> km</span>` : ""}<span><b class="num">${fmtHours(min)}</b> h</span>${sa ? `<span><b class="num">${sa}</b>× Sauna</span>` : ""}</div>`; };
+function spCalMonth(st, M) {
+  const today = todayISO(), first = M + "-01", lead = (parseD(first).getDay() + 6) % 7, n = new Date(+M.slice(0, 4), +M.slice(5, 7), 0).getDate(), by = spByDay(st.all, st.unit);
+  let cells = `<span class="pad"></span>`.repeat(lead);
+  for (let i = 1; i <= n; i++) { const iso = `${M}-${String(i).padStart(2, "0")}`; cells += spCalCell(iso, by[iso], st.unit, today); }
+  return `<div class="sp-cal"><div class="sp-calw">${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map(d => `<span>${d}</span>`).join("")}</div><div class="sp-calg">${cells}</div></div>${spCalSummary(st.all.filter(s => s.date.startsWith(M)), st.unit)}`;
+}
+function spCal90(st) {
+  const today = todayISO(), from = addDays(today, -89), start = weekStart(from), by = spByDay(st.all, st.unit); let rows = "";
+  for (let w = start; w <= today; w = addDays(w, 7)) {
+    const days = Array.from({length: 7}, (_, i) => addDays(w, i)), newM = days.find(d => d.endsWith("-01") && d >= from) || (w === start ? from : null);
+    rows += `<div class="sp-c90r"><span class="ml">${newM ? esc(parseD(newM).toLocaleDateString(LOCALE, {month: "short"}).replace(".", "")) : ""}</span>${days.map(d => d < from ? `<span class="pad"></span>` : spCalCell(d, by[d], st.unit, today, true)).join("")}</div>`;
+  }
+  return `<div class="sp-cal c90"><div class="sp-calw"><span></span>${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map(d => `<span>${d}</span>`).join("")}</div>${rows}</div>${spCalSummary(st.all.filter(s => s.date >= from), st.unit)}`;
+}
 function spHeatmap(st) {
-  const today = todayISO(), start = addDays(weekStart(today), -52 * 7), byDay = {};
-  st.all.forEach(s => { const d = byDay[s.date] ||= {min: 0, top: s, list: []}; d.min += +s.min || 0; d.list.push(s); if ((isTrain(s) && !isTrain(d.top)) || (isTrain(s) === isTrain(d.top) && (+s.min || 0) > (+d.top.min || 0))) d.top = s; });
+  const today = todayISO(), start = addDays(weekStart(today), -52 * 7), by = spByDay(st.all, st.unit);
   let cols = "", months = "", lastM = "";
   for (let w = 0; w < 53; w++) {
     const ws = addDays(start, w * 7), m = ws.slice(0, 7);
     months += `<span style="grid-column:${w + 1}">${m !== lastM && parseD(ws).getDate() <= 7 ? esc(parseD(ws).toLocaleDateString(LOCALE, {month: "short"}).replace(".", "")) : ""}</span>`; if (parseD(ws).getDate() <= 7) lastM = m;
     for (let d = 0; d < 7; d++) {
       const iso = addDays(ws, d); if (iso > today) { cols += `<i class="fut" style="grid-column:${w + 1};grid-row:${d + 1}"></i>`; continue; }
-      const x = byDay[iso], a = x ? Math.min(1, .35 + x.min / 120) : 0, t = SPORT[x?.top.type || "run"];
-      cols += `<i style="grid-column:${w + 1};grid-row:${d + 1}${x ? `;--c:${t.c};--a:${a.toFixed(2)}` : ""}" class="${x ? "on" : ""} ${iso === today ? "today" : ""}" title="${esc(fmtDate(iso))}${x ? " · " + esc(x.list.map(spTitle).join(", ")) + " · " + fmtDur(x.min) : " · frei"}"></i>`;
+      const L = by[iso], min = L ? L.reduce((t, s) => t + (+s.min || 0), 0) : 0, a = L ? Math.min(1, .35 + min / 120) : 0, t = SPORT[L?.[0].type || "run"];
+      cols += `<i data-day="${iso}" style="grid-column:${w + 1};grid-row:${d + 1}${L ? `;--c:${t.c};--a:${a.toFixed(2)}` : ""}" class="${L ? "on" : ""} ${iso === today ? "today" : ""}" title="${esc(fmtDate(iso))}${L ? " · " + esc(L.map(spTitle).join(", ")) + " · " + fmtDur(min) : " · frei"}"></i>`;
     }
   }
-  return `<div class="sp-heat-wrap"><div class="sp-heat-in"><div class="sp-heat-m">${months}</div><div class="sp-heat-row"><div class="sp-heat-d"><span>Mo</span><span></span><span>Mi</span><span></span><span>Fr</span><span></span><span>So</span></div><div class="sp-heat">${cols}</div></div></div></div>`;
+  return `<div class="sp-heat-wrap"><div class="sp-heat-in"><div class="sp-heat-m">${months}</div><div class="sp-heat-row"><div class="sp-heat-d"><span>Mo</span><span></span><span>Mi</span><span></span><span>Fr</span><span></span><span>So</span></div><div class="sp-heat">${cols}</div></div></div></div>${spCalSummary(st.all.filter(s => s.date >= start), st.unit)}`;
 }
 function spWeekBars(st, goal) {
   const W = Array.from({length: 12}, (_, i) => addDays(weekStart(todayISO()), -(11 - i) * 7));
-  const data = W.map(w => { const m = {run: 0, gym: 0, swim: 0, other: 0}; st.S.filter(s => weekStart(s.date) === w).forEach(s => m[s.type] += +s.min || 0); return {w, m, tot: m.run + m.gym + m.swim + m.other, km: st.weeks[w]?.km || 0}; });
+  const data = W.map(w => { const m = {run: 0, gym: 0, swim: 0, other: 0}; st.S.filter(s => weekStart(s.date) === w).forEach(s => m[s.type] += +s.min || 0); return {w, m, tot: m.run + m.gym + m.swim + m.other, km: st.weeks[w]?.km || 0, n: st.weeks[w]?.n || 0}; });
   const max = Math.max(goal, ...data.map(d => d.tot), 60);
-  return `<div class="sp-bars" style="--goal:${(goal / max * 100).toFixed(1)}%">${data.map((d, i) => `<div class="sp-bar ${i === 11 ? "cur" : ""}" title="KW ${isoWeekNo(d.w)}: ${fmtDur(d.tot)}${d.km ? ` · ${fmtKm(d.km)} km gelaufen` : ""}">
-    <div class="st">${i === 11 ? `<em class="sp-gl">Ziel ${goal}</em>` : ""}${["other", "swim", "gym", "run"].map(k => d.m[k] ? `<span style="--h:${(d.m[k] / max * 100).toFixed(1)}%;--c:${SPORT[k].c};--i:${i}"></span>` : "").join("")}</div>
+  return `<div class="sp-bars" style="--goal:${(goal / max * 100).toFixed(1)}%">${data.map((d, i) => `<div class="sp-bar ${i === 11 ? "cur" : ""}" title="KW ${isoWeekNo(d.w)}: ${fmtDur(d.tot)} · ${d.n} Einheiten${d.km ? ` · ${fmtKm(d.km)} km gelaufen` : ""}">
+    <div class="st">${i === 0 ? `<em class="sp-gl">Ziel ${goal}</em>` : ""}${["other", "swim", "gym", "run"].map(k => d.m[k] ? `<span style="--h:${(d.m[k] / max * 100).toFixed(1)}%;--c:${SPORT[k].c};--i:${i}"></span>` : "").join("")}</div>
     <small>${d.km ? `<b>${fmtKm(d.km)}</b>` : "&nbsp;"}</small><small class="kw">KW${isoWeekNo(d.w)}</small></div>`).join("")}</div>`;
 }
-function spPaceChart(runs) {
-  const R = runs.filter(r => paceOf(r) && r.km >= 2).slice(-24); if (R.length < 2) return "";
-  const P = R.map(paceOf), lo = Math.min(...P), hi = Math.max(...P), pad = Math.max(.15, (hi - lo) * .15), y0 = lo - pad, y1 = hi + pad;
-  const W = 600, H = 200, X = i => 34 + i * (W - 48) / (R.length - 1), Y = p => 14 + (p - y0) / (y1 - y0) * (H - 40);   // faster = higher
-  const pts = R.map((r, i) => [X(i), Y(P[i])]);
-  const d = pts.map((q, i) => { if (!i) return `M${q[0]} ${q[1]}`; const p = pts[i - 1], cx = (p[0] + q[0]) / 2; return `C${cx} ${p[1]} ${cx} ${q[1]} ${q[0]} ${q[1]}`; }).join("");
-  const avg = P.reduce((a, b) => a + b, 0) / P.length, best = P.indexOf(lo);
-  const ticks = [lo, avg, hi];
-  return `<svg class="sp-pacech" viewBox="0 0 ${W} ${H}" role="img" aria-label="Pace der letzten Läufe">
-    <defs><linearGradient id="spp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF4D6D" stop-opacity=".28"/><stop offset="1" stop-color="#FF4D6D" stop-opacity="0"/></linearGradient></defs>
-    ${ticks.map(t => `<line x1="34" x2="${W - 14}" y1="${Y(t)}" y2="${Y(t)}" class="gl"/><text x="0" y="${Y(t) + 4}" class="tl">${fmtPace(t)}</text>`).join("")}
-    <path d="${d}L${pts.at(-1)[0]} ${H - 26}L${pts[0][0]} ${H - 26}Z" fill="url(#spp)"/>
-    <path class="sp-pline" d="${d}" fill="none" stroke="#FF4D6D" stroke-width="3" stroke-linecap="round" pathLength="1"/>
-    ${pts.map((q, i) => `<circle cx="${q[0]}" cy="${q[1]}" r="${i === best ? 6 : 3.5}" class="${i === best ? "pb" : "pt"}"><title>${fmtDate(R[i].date)} · ${fmtKm(R[i].km)} km · ${fmtPace(P[i])} /km</title></circle>`).join("")}
-    <text x="${X(best)}" y="${Y(lo) - 12}" text-anchor="middle" class="pbt">Bestwert</text>
-    <text x="34" y="${H - 6}" class="tl">${fmtDate(R[0].date).slice(0, 6)}</text><text x="${W - 14}" y="${H - 6}" text-anchor="end" class="tl">${fmtDate(R.at(-1).date).slice(0, 6)}</text></svg>`;
+/** Smooth line chart; lowerIsBetter puts small values on top (pace). */
+function spLine(pts, {color = "#FF4D6D", fmt = v => v, lowerIsBetter = false, label = "", tip = () => ""} = {}) {
+  if (pts.length < 2) return "";
+  const V = pts.map(p => p.v), lo = Math.min(...V), hi = Math.max(...V), pad = Math.max((hi - lo) * .15, lowerIsBetter ? .15 : Math.max(1, hi * .03)), y0 = lo - pad, y1 = hi + pad;
+  const W = 600, H = 200, X = i => 44 + i * (W - 58) / (pts.length - 1), Y = v => lowerIsBetter ? 14 + (v - y0) / (y1 - y0) * (H - 40) : 14 + (y1 - v) / (y1 - y0) * (H - 40);
+  const P = pts.map((p, i) => [X(i), Y(p.v)]), id = "spl" + uid();
+  const d = P.map((q, i) => { if (!i) return `M${q[0]} ${q[1]}`; const p = P[i - 1], cx = (p[0] + q[0]) / 2; return `C${cx} ${p[1]} ${cx} ${q[1]} ${q[0]} ${q[1]}`; }).join("");
+  const best = lowerIsBetter ? V.indexOf(lo) : V.indexOf(hi), avg = V.reduce((a, b) => a + b, 0) / V.length;
+  return `<svg class="sp-pacech" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".28"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
+    ${[lo, avg, hi].filter((t, i) => i !== 1 || Math.min(Math.abs(Y(t) - Y(lo)), Math.abs(Y(t) - Y(hi))) > 30).map(t => `<line x1="44" x2="${W - 14}" y1="${Y(t)}" y2="${Y(t)}" class="gl"/><text x="0" y="${Y(t) + 4}" class="tl">${esc(fmt(t))}</text>`).join("")}
+    <path d="${d}L${P.at(-1)[0]} ${H - 26}L${P[0][0]} ${H - 26}Z" fill="url(#${id})"/>
+    <path class="sp-pline" d="${d}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round" pathLength="1"/>
+    ${P.map((q, i) => `<circle cx="${q[0]}" cy="${q[1]}" r="${i === best ? 6 : 3.5}" class="${i === best ? "pb" : "pt"}" style="--lc:${color}"><title>${esc(tip(pts[i]))}</title></circle>`).join("")}
+    <text x="${X(best)}" y="${Y(V[best]) - 12}" text-anchor="${X(best) > W - 70 ? "end" : X(best) < 90 ? "start" : "middle"}" class="pbt" style="fill:${color}">Bestwert</text>
+    <text x="44" y="${H - 6}" class="tl">${fmtDate(pts[0].date).slice(0, 6)}</text><text x="${W - 14}" y="${H - 6}" text-anchor="end" class="tl">${fmtDate(pts.at(-1).date).slice(0, 6)}</text></svg>`;
 }
-function spDonut(parts) {   // [{v, c, l}]
+const spPaceChart = runs => spLine(runs.filter(r => paceOf(r) && r.km >= 2).slice(-24).map(r => ({v: paceOf(r), date: r.date, r})), {lowerIsBetter: true, fmt: fmtPace, label: "Pace der letzten Läufe", tip: p => `${fmtDate(p.date)} · ${fmtKm(p.r.km)} km · ${fmtPace(p.v)} /km`});
+const spLiftChart = l => spLine(l.hist.slice(-24).map(h => ({v: l.bw ? h.best.r : h.best.v, date: h.date, h})), {color: "#8B5CF6", fmt: v => l.bw ? Math.round(v) + "" : fmtKg(Math.round(v)), label: `Verlauf ${l.n}`,
+  tip: p => `${fmtDate(p.date)} · ${setsTxt(p.h.sets)}${l.bw ? "" : ` · ≈ ${fmtKg(Math.round(p.v))} kg Maximalkraft`}`});
+function spDonut(parts) {   // [{v, c}]
   const tot = parts.reduce((t, p) => t + p.v, 0) || 1, r = 42, C = 2 * Math.PI * r; let off = 0;
   return `<svg viewBox="0 0 110 110" class="sp-donut" aria-hidden="true">${parts.filter(p => p.v).map((p, i) => { const len = p.v / tot * C, s = `<circle cx="55" cy="55" r="${r}" fill="none" stroke="${p.c}" stroke-width="14" stroke-dasharray="${Math.max(0, len - 2).toFixed(1)} ${C.toFixed(1)}" stroke-dashoffset="${(-off).toFixed(1)}" transform="rotate(-90 55 55)" style="--i:${i}"/>`; off += len; return s; }).join("")}</svg>`;
 }
 
 /* ---------- page ---------- */
-let spShowAll = false;
+let spCalM = null, spFilter = "all", spMonthsShown = 3, spLiftSel = null;
+const spRowHTML = (s, units, repeat = true) => {
+  const p = paceOf(s), wp = swimPace(s), why = spWhyNot(s, units), shoe = s.shoe && spArr("shoes").find(z => z.id === s.shoe);
+  const sub = [WEEKDAYS[parseD(s.date).getDay()].slice(0, 2) + ", " + fmtDate(s.date).slice(0, 6), fmtDur(s.min), p && fmtPace(p) + " /km", wp && fmtPace(wp) + " /100 m", s.elev && `↑ ${s.elev} m`, s.ex?.length && `${s.ex.length} Übung${s.ex.length === 1 ? "" : "en"}`, s.place, shoe && "👟 " + shoe.name].filter(Boolean).join(" · ");
+  return `<div class="sp-row" role="button" tabindex="0" data-sp="${s.id}">${spIcon(s.type)}<span class="sp-rt"><b>${esc(spTitle(s))}${s.via === "myclubs" ? `<span class="sp-via">${myclubsLogo()}Myclubs</span>` : ""}${why ? `<span class="sp-tag ${why === "Erholung" ? "warm" : ""}">${esc(why)}</span>` : ""}</b><small>${esc(sub)}</small>${s.note ? `<small class="sp-note">${esc(s.note)}</small>` : ""}</span>
+    <span class="sp-fe">${s.feel ? FEEL[s.feel - 1] : ""}</span>${repeat ? `<button type="button" class="sp-rep" data-rep="${s.id}" aria-label="${esc(spTitle(s))} heute nochmal eintragen" title="Heute nochmal">${SPI.repeat}</button>` : ""}</div>`;
+};
+/** One line under the big number: what to do this week, in plain words. */
+function spHint(st, g, wk, sk) {
+  const t = todayISO(), dLeft = 7 - (parseD(t).getDay() + 6) % 7, left = g.week - wk.n, last = st.U.at(-1), since = last ? Math.round((parseD(t) - parseD(last.date)) / 864e5) : null;
+  if (left <= 0) return wk.n > g.week ? `Wochenziel geschafft – plus ${wk.n - g.week} Bonus-Einheit${wk.n - g.week === 1 ? "" : "en"}. 🔥` : "Wochenziel geschafft – alles ab jetzt ist Bonus. 🔥";
+  if (since != null && since >= 4) return `Seit ${since} Tagen keine Einheit – heute wär ein guter Tag. 💪`;
+  if (left > dLeft) return `Noch ${left} Einheiten, aber nur ${dLeft} Tag${dLeft === 1 ? "" : "e"} – das wird knapp.`;
+  if (sk.cur) return `Noch ${left} Einheit${left === 1 ? "" : "en"} bis Sonntag, dann sind es ${sk.cur + 1} Wochen in Folge. 🔥`;
+  return wk.n ? `Noch ${left} bis zum Wochenziel – ${dLeft === 1 ? "heute ist der letzte Tag" : `${dLeft} Tage bleiben`}.` : "Neue Woche, neue Chance. Leg los! 💪";
+}
+function spCalHTML(st) {
+  const mode = store.get("sp-cal", "m"), cur = todayISO().slice(0, 7); spCalM ||= cur;
+  const first = (st.all[0]?.date || cur).slice(0, 7);
+  return `<div class="card-h"><h2>Kalender</h2><div class="sp-calbar">${mode === "m" ? `<div class="sp-calnav"><button type="button" class="btn ghost sm icon" data-calm="-1" aria-label="Voriger Monat" ${spCalM <= first ? "disabled" : ""}>‹</button><b>${esc(monthLabel(spCalM))}</b><button type="button" class="btn ghost sm icon" data-calm="1" aria-label="Nächster Monat" ${spCalM >= cur ? "disabled" : ""}>›</button></div>` : ""}
+    <div class="seg" id="sp-calmode">${[["m", "Monat"], ["90", "90 Tage"], ["y", "Jahr"]].map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${mode === k}">${l}</button>`).join("")}</div></div></div>
+    <div class="card-b">${mode === "y" ? spHeatmap(st) : mode === "90" ? spCal90(st) : spCalMonth(st, spCalM)}
+    <div class="sp-legend" style="margin-top:12px">${Object.entries(SPORT).map(([k, m]) => `<span><i style="--c:${m.c}"></i>${k === "other" ? "Kurse" : m.l}</span>`).join("")}<span class="muted">· Tag antippen für Details</span></div></div>`;
+}
+function spLiftsCard(st) {
+  const L = spLifts(st.all); if (!L.length) return `<div class="card sp-liftcard"><div class="card-h"><h2>Kraft</h2></div><div class="card-b"><div class="sp-gymhead"><div class="sp-gymanim" data-lottie="spgym" aria-hidden="true"></div><p class="muted" style="margin:0">Trag beim Gym deine Übungen mit Sätzen und Gewichten ein. Beim nächsten Mal steht alles schon vorausgefüllt da – und hier siehst du deine Rekorde und wie du stärker wirst.</p></div>
+    <button class="btn" type="button" data-addgym style="margin-top:12px">${SPI.gym} Gym mit Übungen erfassen</button></div></div>`;
+  const sel = L.find(l => l.key === spLiftSel) || L.find(l => !l.bw && l.cnt >= 2) || L[0], cut = addDays(todayISO(), -35);
+  const trend = l => { const old = [...l.hist].reverse().find(h => h.date <= cut), now = l.last; if (!old || l.bw) return ""; const d = now.best.v - old.best.v; return Math.abs(d) < .5 ? `<span class="muted">±0</span>` : `<span class="${d > 0 ? "pos" : "neg"}">${d > 0 ? "▲" : "▼"} ${fmtKg(Math.abs(Math.round(d)))} kg</span>`; };
+  return `<div class="card sp-liftcard"><div class="card-h"><h2>Kraft</h2><span class="muted" style="font-size:12.5px">geschätzte Maximalkraft · oben = stärker</span></div><div class="card-b" style="display:grid;gap:14px">
+    <div class="sp-chips" id="sp-lsel">${L.slice(0, 8).map(l => `<button type="button" data-lift="${esc(l.key)}" aria-pressed="${l === sel}">${esc(l.n)}</button>`).join("")}</div>
+    ${spLiftChart(sel) || `<p class="muted" style="margin:0">Ab zwei Einheiten mit ${esc(sel.n)} siehst du hier den Verlauf.</p>`}
+    <div class="sp-lifts">${L.slice(0, 6).map(l => `<div><span class="n"><b>${esc(l.n)}</b><small>${l.cnt}× · zuletzt ${esc(setsTxt(l.last.sets))}</small></span><span class="r"><b class="num">${l.bw ? `${l.pr.best.r} Wdh.` : `≈ ${fmtKg(Math.round(l.pr.best.v))} kg`}</b><small>${l.bw ? "beste Serie" : esc(liftVal(l.pr.best))} ${trend(l)}</small></span></div>`).join("")}</div></div></div>`;
+}
+function spChallengeCard() {
+  const M = todayISO().slice(0, 7), C = spArr("challenges").filter(c => c.month === M), daysLeft = new Date(+M.slice(0, 4), +M.slice(5), 0).getDate() - +todayISO().slice(8) + 1;
+  const pre = spChPresets(M).filter(p => !C.some(c => c.kind === p.kind)).slice(0, 4);
+  const past = spArr("challenges").filter(c => c.month < M).sort((a, b) => b.month.localeCompare(a.month)).slice(0, 6);
+  return `<div class="card sp-chcard"><div class="card-h"><h2>Challenge ${esc(monthLabel(M).split(" ")[0])}</h2><button class="btn ghost sm" type="button" data-chadd>${I.plus} Challenge</button></div><div class="card-b" style="display:grid;gap:12px">
+    ${C.length ? C.map(c => { const v = spChValue(c), d = CH_KINDS[c.kind], k = v / c.target, done = v >= c.target, rest = c.target - v;
+      return `<button type="button" class="sp-ch ${done ? "done" : ""}" data-ch="${c.id}">${spRing1(k, done ? "#84CC16" : "#22D3EE", done ? "#ECFCCB" : "#A5F3FC", Math.min(999, Math.round(k * 100)) + "%")}<span><b class="num">${fmtKm(v)} / ${fmtKm(c.target)} ${esc(d.u)}</b><small>${done ? "Geschafft! 🎉" : `noch ${fmtKm(rest)} ${esc(d.u)} in ${daysLeft} Tag${daysLeft === 1 ? "" : "en"}${daysLeft > 7 ? ` · ≈ ${fmtKm(rest / daysLeft * 7)} pro Woche` : ""}`}</small><small class="muted">${esc(d.l)}</small></span></button>`; }).join("")
+      : `<p class="muted" style="margin:0">Setz dir ein Ziel für diesen Monat – ein Tipp genügt:</p>`}
+    ${pre.length ? `<div class="sp-chips" id="sp-chpre">${pre.map((p, i) => `<button type="button" data-pre="${i}">🎯 ${fmtKm(p.target)} ${esc(CH_KINDS[p.kind].l)}</button>`).join("")}</div>` : ""}
+    ${past.length ? `<div class="sp-chpast">${past.map(c => { const ok = spChValue(c) >= c.target; return `<span class="${ok ? "ok" : ""}" title="${esc(monthLabel(c.month))}: ${fmtKm(spChValue(c))} / ${fmtKm(c.target)} ${esc(CH_KINDS[c.kind].u)}">${ok ? "✓" : "✗"} ${esc(parseD(c.month + "-01").toLocaleDateString(LOCALE, {month: "short"}).replace(".", ""))}</span>`; }).join("")}</div>` : ""}</div></div>`;
+}
+function spRaceCard() {
+  const t = todayISO(), R = spArr("races").slice().sort((a, b) => a.date.localeCompare(b.date)), up = R.filter(r => r.date >= t), past = R.filter(r => r.date < t).reverse().slice(0, 3);
+  const row = r => { const days = Math.round((parseD(r.date) - parseD(t)) / 864e5), pr = spPredict(r.km), res = spRaceResult(r), d = pr && r.goal ? pr.t - r.goal : null;
+    return `<button type="button" class="sp-race ${r.date < t ? "past" : ""}" data-race="${r.id}"><span class="sp-rd"><b class="num">${r.date < t ? "✓" : days === 0 ? "Heute" : days}</b><small>${r.date < t ? "" : days === 0 ? "" : days === 1 ? "Tag" : "Tage"}</small></span>
+      <span class="sp-rt"><b>${esc(r.name)}</b><small>${esc(raceDist(r.km))} · ${esc(fmtDate(r.date))}${r.goal ? ` · Ziel ${fmtClock(r.goal)} (${fmtPace(r.goal / r.km)} /km)` : ""}</small>
+      ${r.date < t ? `<small>${res ? `Ergebnis <b>${fmtClock(res.min)}</b>${r.goal ? (res.min <= r.goal ? ' · <span class="pos">Ziel erreicht ✓</span>' : ` · <span class="neg">${fmtClock(res.min - r.goal)} über Ziel</span>`) : ""}` : "Kein Lauf an diesem Tag erfasst"}</small>`
+        : pr ? `<small>Prognose <b>${fmtClock(pr.t)}</b>${d != null ? ` · <span class="${d <= 0 ? "pos" : "neg"}">${d <= 0 ? "auf Kurs ✓" : fmtClock(d) + " über Ziel"}</span>` : ""}</small>` : `<small class="muted">Prognose ab deinem ersten Lauf über 3 km</small>`}</span></button>`; };
+  return `<div class="card sp-racecard"><div class="card-h"><h2>Wettkämpfe</h2><button class="btn ghost sm" type="button" data-raceadd>${I.plus} Wettkampf</button></div><div class="card-b" style="display:grid;gap:10px">
+    ${up.length || past.length ? [...up, ...past].map(row).join("") : `<p class="muted" style="margin:0">Trag deinen nächsten Lauf ein – Tracky zählt die Tage herunter und rechnet aus deinen Läufen eine Zielzeit hoch (Formel nach Riegel).</p>`}</div></div>`;
+}
+function spShoeCard() {
+  const S = spArr("shoes"), act = S.filter(z => !z.retired), old = S.filter(z => z.retired);
+  const row = z => { const km = shoeKm(z), lim = shoeLimit(z), k = km / lim, col = k >= 1 ? "#E11D48" : k >= .8 ? "#F59E0B" : "#84CC16";
+    return `<button type="button" class="sp-shoe ${z.retired ? "old" : ""}" data-shoe="${z.id}"><span class="sp-ic sm" style="--c:#FF4D6D;--c2:#FF8A5B">${SPI.shoe}</span><span class="sp-rt"><b>${esc(z.name)}${z.retired ? ' <span class="sp-tag">ausgemustert</span>' : ""}</b>
+      <span class="sp-shbar"><i style="width:${Math.min(100, k * 100)}%;background:${col}"></i></span><small><b class="num">${fmtKm(km)}</b> / ${fmtKm(lim)} km${z.price && km ? ` · ${spEur(z.price / km, 2)} pro km` : ""}${k >= 1 ? " · Zeit für neue?" : ""}</small></span></button>`; };
+  return `<div class="card sp-shoecard"><div class="card-h"><h2>Laufschuhe</h2><button class="btn ghost sm" type="button" data-shoeadd>${I.plus} Schuh</button></div><div class="card-b" style="display:grid;gap:10px">
+    ${S.length ? act.map(row).join("") + (old.length ? `<details class="sp-old"><summary>${old.length} ausgemustert</summary>${old.map(row).join("")}</details>` : "") : `<p class="muted" style="margin:0">Leg deine Laufschuhe an: Tracky zählt die Kilometer mit, warnt rechtzeitig vor dem Tausch und zeigt dir, was ein Kilometer kostet.</p>`}</div></div>`;
+}
+function spCostCard() {
+  const S = spArr("subs"), Y = todayISO().slice(0, 4), yc = spYearCost(Y), yU = spStats(sport().sessions.filter(s => s.date.startsWith(Y))).n;
+  const row = x => { const c = subCost(x), k = x.kind === "myclubs" ? myclubsLogo("") : `<span class="sp-ic sm" style="--c:#84CC16;--c2:#BEF264">${SPI.euro}</span>`;
+    return `<button type="button" class="sp-abo ${c.cur ? "" : "old"}" data-sub="${x.id}">${k}<span class="sp-rt"><b>${esc(x.name)}</b><small>${spEur(x.price)} pro ${x.per === "year" ? "Jahr" : "Monat"}${x.per === "year" ? ` (${spEur(c.mo)}/Monat)` : ""} · ${esc(SUB_KINDS[x.kind || "all"].sub)}${c.cur ? "" : " · beendet"}</small>
+      ${c.cur && c.even ? `<span class="sp-shbar"><i style="width:${Math.min(100, c.vis / c.even * 100)}%;background:${c.vis >= c.even ? "#84CC16" : "#22D3EE"}"></i></span><small>${c.vis >= c.even ? `<span class="pos">lohnt sich diesen Monat ✓</span>` : `lohnt sich ab ${c.even} Besuchen – noch ${c.even - c.vis}`}</small>` : ""}
+      ${c.per12 ? `<small class="muted">12 Monate: ${c.v12} Besuche · Ø ${spEur(c.per12, 2)} pro Besuch</small>` : ""}</span>
+      <span class="sp-abov">${c.cur ? `<b class="num">${c.per != null ? spEur(c.per, 2) : "–"}</b><small>${c.vis ? `pro Besuch · ${c.vis}× diesen Monat` : "noch kein Besuch diesen Monat"}</small>` : ""}</span></button>`; };
+  return `<section class="card sp-costcard"><div class="card-h"><h2>Was kostet mich Sport?</h2><button class="btn ghost sm" type="button" data-subadd>${I.plus} Abo</button></div><div class="card-b" style="display:grid;gap:12px">
+    ${S.length || yc.tot ? `<div class="sp-costsum"><div><span class="eyebrow">${Y} bisher</span><b class="num">${spEur(Math.round(yc.tot))}</b><small>${[yc.subs && "Abos " + spEur(Math.round(yc.subs)), yc.shoes && "Schuhe " + spEur(Math.round(yc.shoes))].filter(Boolean).join(" · ")}</small></div>
+      <div><span class="eyebrow">pro Einheit</span><b class="num">${yU ? spEur(yc.tot / yU, 2) : "–"}</b><small>${yU} Einheiten ${Y}</small></div><div><span class="eyebrow">pro Monat</span><b class="num">${spEur(S.filter(x => subActive(x, todayISO().slice(0, 7))).reduce((t, x) => t + subMonthly(x), 0))}</b><small>laufende Abos</small></div></div>` : ""}
+    ${S.length ? `<div class="sp-abos">${S.map(row).join("")}</div>` : `<p class="muted" style="margin:0">Trag deine Abos ein (Myclubs, Fitnessstudio, Bad) – Tracky rechnet aus, was dich ein Besuch kostet und ab wann sich das Abo lohnt.</p>`}</div></section>`;
+}
+
 VIEWS.sport = v => {
-  const st = spStats(), g = spGoals(), today = todayISO(), ws = weekStart(today), wk = st.weeks[ws] || {n: 0, km: 0, min: 0, days: new Set()};
-  const sk = spStreak(st, g.week), Y = today.slice(0, 4), yr = st.S.filter(s => s.date.startsWith(Y)), wkSauna = st.weeks[ws]?.sauna || 0, yrKm = yr.filter(s => s.type === "run").reduce((t, s) => t + (+s.km || 0), 0);
+  const st = spStats(), g = spGoals(), today = todayISO(), ws = weekStart(today), wk = st.weeks[ws] || {n: 0, km: 0, min: 0, sauna: 0, days: new Set()};
+  const sk = spStreak(st, g.week), Y = today.slice(0, 4), yrU = st.U.filter(s => s.date.startsWith(Y)), yrS = st.S.filter(s => s.date.startsWith(Y)), wkSauna = wk.sauna || 0, yrKm = yrS.filter(s => s.type === "run").reduce((t, s) => t + (+s.km || 0), 0);
   const r30 = st.runs.filter(r => r.date > addDays(today, -30) && paceOf(r)), p30 = r30.length ? r30.reduce((t, r) => t + r.min, 0) / r30.reduce((t, r) => t + r.km, 0) : null;
   const rPrev = st.runs.filter(r => r.date <= addDays(today, -30) && r.date > addDays(today, -60) && paceOf(r)), pPrev = rPrev.length ? rPrev.reduce((t, r) => t + r.min, 0) / rPrev.reduce((t, r) => t + r.km, 0) : null;
-  const days = Array.from({length: 7}, (_, i) => addDays(ws, i));
-  const dayDots = days.map((d, i) => { const ss = st.all.filter(s => s.date === d).sort((a, b) => isTrain(b) - isTrain(a)), tr = ss.filter(isTrain), sa = ss.some(s => !isTrain(s));
-    return `<span class="sp-day ${d === today ? "today" : ""} ${d > today ? "fut" : ""}" title="${esc(fmtDate(d))}${ss.length ? " · " + esc(ss.map(spTitle).join(", ")) : ""}"><small>${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][i]}</small><i>${ss.length ? `<em class="${tr.length ? "" : "rest"}" style="--c:${SPORT[ss[0].type].c}">${SPI[ss[0].type]}</em>` : ""}${tr.length && sa ? '<b class="sp-sdot" aria-label="Sauna"></b>' : ""}</i></span>`; }).join("");
-  const left = Math.max(0, g.week - wk.n), badges = spBadges(st), got = badges.filter(b => b.ok).length;
-  v.innerHTML = `<div class="head"><div><h1>Sport</h1><p>Laufen, Gym, Schwimmen, Sauna und alles über Myclubs an einem Ort – mit Wochenzielen, Rekorden, Abzeichen und deiner eigenen Sport-Story.</p></div>
+  const by = spByDay(st.all, st.unit), days = Array.from({length: 7}, (_, i) => addDays(ws, i));
+  const dayDots = days.map((d, i) => { const L = by[d] || [], main = L[0], extra = L.length > 1 && L.slice(1).some(s => s.type === "sauna");
+    return `<button type="button" class="sp-day ${d === today ? "today" : ""} ${d > today ? "fut" : ""}" data-day="${d}" ${d > today ? "disabled" : ""} aria-label="${esc(WEEKDAYS[parseD(d).getDay()])}${L.length ? ": " + esc(L.map(spTitle).join(", ")) : ""}"><small>${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][i]}</small><i>${main ? `<em class="${st.unit.has(main) ? "" : "rest"}" style="--c:${SPORT[main.type].c}">${SPI[main.type]}</em>` : ""}${extra && isTrain(main) ? '<b class="sp-sdot" aria-label="Sauna"></b>' : ""}${L.filter(s => st.unit.has(s)).length > 1 ? `<b class="sp-x2">${L.filter(s => st.unit.has(s)).length}</b>` : ""}</i></button>`; }).join("");
+  const badges = spBadges(st), got = badges.filter(b => b.ok).length, tpl = spTemplates(4), pick = spPickDay();
+  const nextRace = spArr("races").filter(r => r.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0], raceDays = nextRace && Math.round((parseD(nextRace.date) - parseD(today)) / 864e5);
+  const mixMin = SP_TRAIN.map(k => ({k, n: st.S.filter(s => s.type === k).length, min: st.S.filter(s => s.type === k).reduce((t, s) => t + (+s.min || 0), 0)})), totMin = mixMin.reduce((t, x) => t + x.min, 0) || 1;
+  v.innerHTML = `<div class="head"><div><h1>Sport</h1><p>Laufen, Gym, Schwimmen, Sauna und Myclubs – schnell erfasst, schön ausgewertet.</p></div>
       <div class="actions">${st.all.length ? `<button class="btn" type="button" id="sp-story">▶ Sport-Story</button>` : ""}<button class="btn primary" type="button" id="sp-add">${I.plus} Einheit</button></div></div>
     <section class="sp-hero">
       <div class="sp-anim" data-lottie="sprun" aria-hidden="true"></div>
       <div class="sp-hero-t">
+        ${spLiveHTML()}
         <div class="eb">Diese Woche · KW ${isoWeekNo(today)}</div>
         <div class="sp-big"><span class="num">${wk.n}</span><small> / ${g.week} Einheiten</small></div>
-        <div class="sp-sub">${wk.n >= g.week ? "Wochenziel geschafft – alles ab jetzt ist Bonus. 🔥" : wk.n ? `Noch ${left} bis zum Wochenziel. Du schaffst das.` : "Neue Woche, neue Chance. Leg los! 💪"}</div>
+        <div class="sp-sub">${esc(spHint(st, g, wk, sk))}</div>
         <div class="sp-week">${dayDots}</div>
-        <div class="sp-meta">${sk.cur ? `<span class="sp-chip hot"><span class="sp-flame" data-lottie="spfire" aria-hidden="true"></span>${sk.cur} Woche${sk.cur === 1 ? "" : "n"} in Folge</span>` : `<span class="sp-chip">Serie startet mit dem Wochenziel</span>`}${sk.best > sk.cur ? `<span class="sp-chip">Beste Serie ${sk.best}</span>` : ""}${wkSauna ? `<span class="sp-chip warm">🧖 ${wkSauna}× Sauna</span>` : ""}<button type="button" class="sp-chip btn-chip" id="sp-goals">Ziele anpassen</button></div>
-        <div class="sp-quick">${Object.entries(SPORT).map(([k, m]) => `<button type="button" data-spq="${k}" style="--c:${m.c};--c2:${m.c2}">${SPI[k]}<span>${SP_SHORT[k]}</span></button>`).join("")}</div>
+        <div class="sp-meta">${sk.cur ? `<span class="sp-chip hot"><span class="sp-flame" data-lottie="spfire" aria-hidden="true"></span>${sk.cur} Woche${sk.cur === 1 ? "" : "n"} in Folge</span>` : `<span class="sp-chip">Serie startet mit dem Wochenziel</span>`}${sk.best > sk.cur ? `<span class="sp-chip">Beste Serie ${sk.best}</span>` : ""}${wkSauna ? `<span class="sp-chip warm">🧖 ${wkSauna}× Sauna</span>` : ""}${nextRace && raceDays <= 90 ? `<span class="sp-chip">🏁 ${esc(nextRace.name)} ${raceDays === 0 ? "heute" : `in ${raceDays} Tag${raceDays === 1 ? "" : "en"}`}</span>` : ""}<button type="button" class="sp-chip btn-chip" id="sp-goals">Ziele</button></div>
+        <div class="sp-capture">
+          <div class="sp-for" role="radiogroup" aria-label="Für welchen Tag"><span>Für</span>${["Heute", "Gestern", "Vorgestern"].map((l, i) => `<button type="button" role="radio" data-pd="${i}" aria-checked="${pick === i}">${l}</button>`).join("")}</div>
+          <div class="sp-quick">${Object.entries(SPORT).map(([k, m]) => `<button type="button" data-spq="${k}" style="--c:${m.c};--c2:${m.c2}">${SPI[k]}<span>${SP_SHORT[k]}</span></button>`).join("")}${spTimer() ? "" : `<button type="button" class="sp-tbtn" id="sp-timer" title="Stoppuhr: Training starten, beim Ende ist die Dauer schon eingetragen">${SPI.timer}<span>Stoppuhr</span></button>`}</div>
+          ${tpl.length ? `<div class="sp-tplh">Favoriten – ein Tipp speichert für ${["heute", "gestern", "vorgestern"][pick]}</div><div class="sp-tpls">${tpl.map(spTplHTML).join("")}</div>` : ""}
+        </div>
       </div>
       <div class="sp-ringbox">${spRings([{v: wk.n, goal: g.week, c: "#A3E635", c2: "#ECFCCB"}, {v: wk.km, goal: g.km, c: "#FF4D6D", c2: "#FFB199"}, {v: wk.min, goal: g.min, c: "#22D3EE", c2: "#A5F3FC"}])}
         <div class="sp-rl"><span><i style="--c:#A3E635"></i>${wk.n}/${g.week} Einheiten</span><span><i style="--c:#FF4D6D"></i>${fmtKm(wk.km)}/${fmtKm(g.km)} km</span><span><i style="--c:#22D3EE"></i>${Math.round(wk.min)}/${g.min} min</span></div></div>
     </section>
     <section class="kpis sp-kpis">
-      ${kpi(`Einheiten ${Y}`, yr.length.toLocaleString("de-DE"), `<span class="muted">${st.n} insgesamt</span>`, SPI.pulse)}
+      ${kpi(`Einheiten ${Y}`, yrU.length.toLocaleString("de-DE"), `<span class="muted">${st.n} insgesamt</span>`, SPI.pulse)}
       ${kpi(`Gelaufen ${Y}`, fmtKm(yrKm) + " km", `<span class="sp-mini"><i style="width:${Math.min(100, yrKm / g.yearKm * 100)}%"></i></span><span class="muted">${Math.round(yrKm / g.yearKm * 100)} % von ${g.yearKm.toLocaleString("de-DE")} km</span>`, SPI.run)}
-      ${kpi(`Aktiv ${Y}`, fmtHours(yr.reduce((t, s) => t + (+s.min || 0), 0)) + " h", `<span class="muted">Ø ${(yr.length / Math.max(1, Math.ceil((parseD(today) - parseD(Y + "-01-01")) / 6048e5))).toLocaleString("de-DE", {maximumFractionDigits: 1})} Einheiten pro Woche</span>`, I.calendar)}
+      ${kpi(`Aktiv ${Y}`, fmtHours(yrS.reduce((t, s) => t + (+s.min || 0), 0)) + " h", `<span class="muted">Ø ${(yrU.length / Math.max(1, Math.ceil((parseD(today) - parseD(Y + "-01-01") + 864e5) / 6048e5))).toLocaleString("de-DE", {maximumFractionDigits: 1})} Einheiten pro Woche</span>`, I.calendar)}
       ${kpi("Ø Pace 30 Tage", p30 ? fmtPace(p30) + " /km" : "–", p30 && pPrev ? `<span class="${p30 < pPrev ? "pos" : "neg"}">${p30 < pPrev ? "▲ " + fmtPace(pPrev - p30) + " schneller" : "▼ " + fmtPace(p30 - pPrev) + " langsamer"}</span> <span class="muted">als davor</span>` : '<span class="muted">aus deinen Läufen</span>', I.trendingUp)}
     </section>
-    ${st.all.length ? `<section class="card"><div class="card-h"><h2>Dein Sportjahr</h2><span class="sp-legend">${Object.entries(SPORT).map(([k, m]) => `<span><i style="--c:${m.c}"></i>${m.l}</span>`).join("")}</span></div><div class="card-b">${spHeatmap(st)}</div></section>
+    ${st.all.length ? `<section class="card sp-calcard" id="sp-cal">${spCalHTML(st)}</section>
     <section class="grid-2">
       <div class="card sp-volcard"><div class="card-h"><h2>Wochen-Volumen</h2><span class="muted" style="font-size:12.5px">Minuten pro Woche · km gelaufen</span></div><div class="card-b">${spWeekBars(st, g.min)}</div></div>
-      <div class="card"><div class="card-h"><h2>Mix</h2><span class="muted" style="font-size:12.5px">alle Einheiten</span></div><div class="card-b"><div class="sp-mix">${spDonut(SP_TRAIN.map(k => ({v: st.S.filter(s => s.type === k).length, c: SPORT[k].c})))}<div class="sp-mix-c"><b class="num">${st.n}</b><small>Einheiten</small></div></div>
-        <div class="sp-mixl">${SP_TRAIN.map(k => [k, SPORT[k]]).filter(([k]) => k !== "swim" || st.swims.length).map(([k, m]) => { const a = st.S.filter(s => s.type === k); return `<div>${spIcon(k, "sm")}<span><b>${m.l}</b><small>${a.length}× · ${fmtHours(a.reduce((t, s) => t + (+s.min || 0), 0))} h</small></span><b class="num">${Math.round(a.length / (st.n || 1) * 100)} %</b></div>`; }).join("")}${st.saunas.length ? `<div class="sp-mix-rest">${spIcon("sauna", "sm")}<span><b>Sauna</b><small>${st.saunas.length}× · ${fmtHours(st.saunaMin)} h · zählt als Erholung</small></span><b class="num"></b></div>` : ""}</div></div></div>
+      <div class="card"><div class="card-h"><h2>Mix</h2><span class="muted" style="font-size:12.5px">Anteil an deiner Trainingszeit</span></div><div class="card-b"><div class="sp-mix">${spDonut(mixMin.map(x => ({v: x.min, c: SPORT[x.k].c})))}<div class="sp-mix-c"><b class="num">${fmtHours(st.min)}</b><small>Stunden</small></div></div>
+        <div class="sp-mixl">${mixMin.filter(x => x.k !== "swim" || x.n).map(x => `<div>${spIcon(x.k, "sm")}<span><b>${x.k === "other" ? "Kurse & Co." : SPORT[x.k].l}</b><small>${x.n}× · ${fmtHours(x.min)} h</small></span><b class="num">${Math.round(x.min / totMin * 100)} %</b></div>`).join("")}${st.saunas.length ? `<div class="sp-mix-rest">${spIcon("sauna", "sm")}<span><b>Sauna</b><small>${st.saunas.length}× · ${fmtHours(st.saunaMin)} h · zählt als Erholung</small></span><b class="num"></b></div>` : ""}</div></div></div>
     </section>
     <section class="grid-2e">
       <div class="card sp-runcard"><div class="card-h"><h2>Laufen</h2><span class="muted" style="font-size:12.5px">Pace der letzten Läufe · oben = schneller</span></div><div class="card-b" style="display:grid;gap:14px">
         ${spPaceChart(st.runs) || emptyAnim("sprun", st.runs.length ? "Ab zwei Läufen siehst du hier deinen Pace-Verlauf." : "Noch kein Lauf erfasst.", 110)}
         <div class="sp-pr">${[["Längster Lauf", st.longest ? fmtKm(st.longest.km) + " km" : "–", st.longest && fmtDate(st.longest.date)], ["Schnellste Pace", st.fastest ? fmtPace(paceOf(st.fastest)) + " /km" : "–", st.fastest && `${fmtKm(st.fastest.km)} km · ${fmtDate(st.fastest.date)}`], ["Bester 5er", st.best5 ? fmtDur(st.best5.time) : "–", st.best5 && "hochgerechnet aus Pace"], ["Bester 10er", st.best10 ? fmtDur(st.best10.time) : "–", st.best10 && "hochgerechnet aus Pace"], ["Meiste km / Woche", st.bestWeekKm ? fmtKm(st.bestWeekKm) + " km" : "–", ""], ["Gesamt", fmtKm(st.km) + " km", `${st.runs.length} Läufe`]].map(([l, val, sub]) => `<div><span class="eyebrow">${l}</span><b class="num">${val}</b><small>${sub || "&nbsp;"}</small></div>`).join("")}</div></div></div>
-      <div class="card sp-gymcard"><div class="card-h"><h2>Gym & Kurse</h2>${st.myclubs ? `<span class="sp-via">${logoBox(favicon("myclubs.com"), "Myclubs", "sm")}${st.myclubs}× Myclubs</span>` : ""}</div><div class="card-b" style="display:grid;gap:14px">
+      ${spLiftsCard(st)}
+    </section>
+    <section class="grid-2e">
+      <div class="card sp-gymcard"><div class="card-h"><h2>Gym & Kurse</h2>${st.myclubs ? `<span class="sp-via">${myclubsLogo()}${st.myclubs}× Myclubs</span>` : ""}</div><div class="card-b" style="display:grid;gap:14px">
         <div class="sp-gymhead"><div class="sp-gymanim" data-lottie="spgym" aria-hidden="true"></div><div><b class="num" style="font-size:28px">${st.gyms.length}×</b><span class="muted"> im Gym</span><br><span class="muted">${st.others.length}× Myclubs & Co. · längste Einheit ${st.longestSession ? fmtDur(st.longestSession.min) : "–"}</span></div></div>
         ${Object.keys(st.focus).length ? `<div class="sp-fbars">${Object.entries(st.focus).sort((a, b) => b[1] - a[1]).map(([f, n], i, A) => `<div><span>${esc(f)}</span><span class="sp-fb"><i style="--w:${n / A[0][1] * 100}%;--c:${SPORT.gym.c};--i:${i}"></i></span><b class="num">${n}×</b></div>`).join("")}</div>` : '<p class="muted" style="margin:0">Wähle beim Erfassen einen Fokus (Push, Pull, Beine …), dann siehst du hier deine Verteilung.</p>'}
         ${Object.keys(st.acts).length ? `<div class="sp-acts">${Object.entries(st.acts).sort((a, b) => b[1] - a[1]).map(([a, n]) => `<span>${esc(a)} <b>${n}×</b></span>`).join("")}</div>` : ""}
         <div class="sp-wd">${[1, 2, 3, 4, 5, 6, 0].map(d => `<div class="${d === st.topDay ? "top" : ""}"><span style="--h:${st.wd[d] / Math.max(1, ...st.wd) * 100}%"></span><small>${WEEKDAYS[d].slice(0, 2)}</small></div>`).join("")}</div>
         <p class="hint" style="margin:0">Dein Sporttag: <b>${WEEKDAYS[st.topDay]}</b></p></div></div>
+      ${spChallengeCard()}
     </section>
+    <section class="grid-2e">${spRaceCard()}${spShoeCard()}</section>
     <section class="grid-2e">
       <div class="card sp-water"><div class="card-h"><h2>Schwimmen</h2></div><div class="card-b" style="display:grid;gap:14px">
         <div class="sp-gymhead"><div class="sp-gymanim water" data-lottie="spswim" aria-hidden="true"></div><div><b class="num" style="font-size:28px">${st.swims.length}×</b><span class="muted"> im Wasser</span><br><span class="muted">${st.swimM ? fmtM(st.swimM) + " geschwommen · " : ""}${fmtHours(st.swims.reduce((t, w) => t + (+w.min || 0), 0))} h</span></div></div>
@@ -4185,30 +4697,80 @@ VIEWS.sport = v => {
       <div class="card sp-warm"><div class="card-h"><h2>Sauna</h2><span class="muted" style="font-size:12.5px">Erholung · zählt nicht als Einheit</span></div><div class="card-b" style="display:grid;gap:14px">
         <div class="sp-gymhead"><div class="sp-gymanim warm" data-lottie="spsauna" aria-hidden="true"></div><div><b class="num" style="font-size:28px">${st.saunas.length}×</b><span class="muted"> geschwitzt</span><br><span class="muted">${fmtHours(st.saunaMin)} h${st.rounds ? ` · ${st.rounds} Gänge` : ""}</span></div></div>
         ${st.saunas.length ? `<div class="sp-pr two">${[["Nach dem Training", `${st.saunaAfter}×`, `${Math.round(st.saunaAfter / st.saunas.length * 100)} % deiner Saunabesuche`], ["Ø Gänge", st.rounds ? (st.rounds / st.saunas.filter(x => x.rounds).length).toLocaleString("de-DE", {maximumFractionDigits: 1}) : "–", `Ø ${Math.round(st.saunaMin / st.saunas.length)} min pro Besuch`]].map(([l, val, sub]) => `<div><span class="eyebrow">${l}</span><b class="num">${val}</b><small>${sub || "&nbsp;"}</small></div>`).join("")}</div>` : '<p class="muted" style="margin:0">Tipp: Beim Erfassen von Gym oder Schwimmen einfach „Danach noch Sauna“ anhaken.</p>'}</div></div>
-    </section>` : `<section class="card">${emptyAnim("sprun", "Noch keine Einheit – tippe oben auf Laufen, Gym, Schwimmen, Sauna oder Myclubs.", 150)}</section>`}
+    </section>` : `<section class="card">${emptyAnim("sprun", "Noch keine Einheit – tippe oben auf Laufen, Gym, Schwimmen, Sauna oder Myclubs. Oder hol deine Workouts aus Apple Health (ganz unten).", 150)}</section>
+    <section class="grid-2e">${spChallengeCard()}${spRaceCard()}</section>`}
+    ${spCostCard()}
     <section class="card"><div class="card-h"><h2>Abzeichen</h2><span class="chip ${got ? "pos" : ""}">${got} von ${badges.length}</span></div><div class="card-b"><div class="sp-badges">${[...badges.filter(b => b.ok), ...badges.filter(b => !b.ok).sort((a, b) => b.have / b.need - a.have / a.need)].map(b => spBadgeHTML(b)).join("")}</div></div></section>
-    ${st.all.length ? `<section class="card"><div class="card-h"><h2>Verlauf</h2><span class="muted" style="font-size:12.5px">${st.n} Einheiten${st.saunas.length ? ` · ${st.saunas.length}× Sauna` : ""}</span></div><div class="sp-list" id="sp-list"></div></section>` : ""}`;
+    ${st.all.length ? `<section class="card"><div class="card-h"><h2>Verlauf</h2><span class="muted" style="font-size:12.5px">${st.n} Einheiten${st.saunas.length ? ` · ${st.saunas.length}× Sauna` : ""}</span></div><div class="sp-filter" id="sp-filter"></div><div class="sp-list" id="sp-list"></div></section>` : ""}
+    <section class="card sp-hk"><div class="card-b"><div class="sp-hkrow"><span class="sp-ic" style="--c:#FF2D55;--c2:#FF6B8B">${SPI.heart}</span><span><b>Aus Apple Health übernehmen</b><small>Läufe, Schwimmen und Workouts deiner Apple Watch – doppelte werden übersprungen. In der Health-App: Profilbild → „Alle Gesundheitsdaten exportieren“ → Datei sichern, dann hier auswählen.</small></span>
+      <label class="btn" for="sp-hkf">${I.upload} Export wählen</label><input type="file" id="sp-hkf" accept=".zip,.xml,application/zip,text/xml" hidden></div></div></section>`;
 
+  const done = () => go(true);
   const drawList = () => {
     const el = $("#sp-list"); if (!el) return;
-    const all = spSessions(), shown = spShowAll ? all : all.slice(0, 12); let lastM = "";
-    el.innerHTML = shown.map(s => { const M = s.date.slice(0, 7), head = M !== lastM ? `<div class="sp-mh">${esc(parseD(M + "-01").toLocaleDateString(LOCALE, {month: "long", year: "numeric"}))}</div>` : ""; lastM = M;
-      const p = paceOf(s), wp = swimPace(s), sub = [WEEKDAYS[parseD(s.date).getDay()].slice(0, 2) + ", " + fmtDate(s.date).slice(0, 6), fmtDur(s.min), p && fmtPace(p) + " /km", wp && fmtPace(wp) + " /100 m", s.elev && `↑ ${s.elev} m`, s.place].filter(Boolean).join(" · ");
-      return head + `<div class="sp-row" role="button" tabindex="0" data-sp="${s.id}">${spIcon(s.type)}<span class="sp-rt"><b>${esc(spTitle(s))}${s.via === "myclubs" ? `<span class="sp-via">${logoBox(favicon("myclubs.com"), "Myclubs", "sm")}Myclubs</span>` : ""}</b><small>${esc(sub)}</small>${s.note ? `<small class="sp-note">${esc(s.note)}</small>` : ""}</span><span class="sp-fe">${s.feel ? FEEL[s.feel - 1] : ""}</span></div>`; }).join("")
-      + (all.length > 12 ? `<button class="btn ghost sm" type="button" id="sp-more" style="margin:8px 12px 12px">${spShowAll ? "Weniger anzeigen" : `Alle ${all.length} anzeigen`}</button>` : "");
+    const all = spSessions(), F = [["all", "Alle"], ["run", "Laufen"], ["gym", "Gym"], ["swim", "Schwimmen"], ["sauna", "Sauna"], ["other", "Kurse"], ["myclubs", "Myclubs"]].filter(([k]) => k === "all" || all.some(s => k === "myclubs" ? s.via === "myclubs" : s.type === k));
+    if (!F.some(f => f[0] === spFilter)) spFilter = "all";
+    $("#sp-filter").innerHTML = F.length > 2 ? `<div class="sp-chips">${F.map(([k, l]) => `<button type="button" data-flt="${k}" aria-pressed="${k === spFilter}">${l}</button>`).join("")}</div>` : "";
+    const list = all.filter(s => spFilter === "all" || (spFilter === "myclubs" ? s.via === "myclubs" : s.type === spFilter)), months = [...new Set(list.map(s => s.date.slice(0, 7)))], shown = months.slice(0, spMonthsShown);
+    el.innerHTML = shown.map(M => { const L = list.filter(s => s.date.startsWith(M)), U = L.filter(s => st.unit.has(s)).length, km = L.filter(s => s.type === "run").reduce((t, s) => t + (+s.km || 0), 0), min = L.filter(isTrain).reduce((t, s) => t + (+s.min || 0), 0);
+      return `<div class="sp-mh"><span>${esc(monthLabel(M))}</span><span class="sp-mhs">${[U && `${U} Einheit${U === 1 ? "" : "en"}`, km && `${fmtKm(km)} km`, min && `${fmtHours(min)} h`].filter(Boolean).join(" · ")}</span></div>` + L.map(s => spRowHTML(s, st.unit)).join(""); }).join("")
+      + (months.length > spMonthsShown ? `<button class="btn ghost sm" type="button" id="sp-more" style="margin:8px 12px 12px">Ältere Monate anzeigen (${months.length - spMonthsShown})</button>` : "")
+      + (!list.length ? `<p class="muted" style="padding:14px 18px;margin:0">Keine Einträge.</p>` : "");
+    $$("[data-flt]", $("#sp-filter")).forEach(b => b.onclick = () => { spFilter = b.dataset.flt; spMonthsShown = 3; drawList(); });
     $$("[data-sp]", el).forEach(r => { const s = sport().sessions.find(z => z.id === r.dataset.sp), open = () => sportDialog(null, s);
-      r.onclick = open; r.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
+      r.onclick = e => { if (!e.target.closest("[data-rep]")) open(); }; r.onkeydown = e => { if (e.target === r && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(); } };
       swipeRow(r, () => removeWithUndo(sport().sessions, s, `${spTitle(s)} entfernt`)); });
-    $("#sp-more", el)?.addEventListener("click", () => { spShowAll = !spShowAll; drawList(); });
+    $$("[data-rep]", el).forEach(b => b.onclick = e => { e.stopPropagation(); spRepeat(sport().sessions.find(z => z.id === b.dataset.rep), todayISO()); });
+    $("#sp-more", el)?.addEventListener("click", () => { spMonthsShown += 6; drawList(); });
   };
   drawList();
+  const bindCal = () => {
+    const c = $("#sp-cal"); if (!c) return;
+    $$("#sp-calmode button", c).forEach(b => b.onclick = () => { store.set("sp-cal", b.dataset.v); c.innerHTML = spCalHTML(spStats()); bindCal(); });
+    $$("[data-calm]", c).forEach(b => b.onclick = () => { spCalM = shiftMonth(spCalM, +b.dataset.calm); c.innerHTML = spCalHTML(spStats()); bindCal(); });
+    const hw = $(".sp-heat-wrap", c); if (hw && hw.scrollWidth > hw.clientWidth + 8) hw.scrollLeft = hw.scrollWidth;
+  };
+  bindCal();
+  [$(".sp-week", v), $("#sp-cal", v)].filter(Boolean).forEach(el => el.addEventListener("click", e => { const d = e.target.closest("[data-day]"); if (d && !d.disabled) spDaySheet(d.dataset.day); }));
   $("#sp-add").onclick = () => sportDialog(spSessions()[0]?.type || "run", null);
-  $$("[data-spq]", v).forEach(b => b.onclick = () => sportDialog(b.dataset.spq, null));
-  $("#sp-goals").onclick = () => spGoalDialog(() => go(true));
+  $$("[data-spq]", v).forEach(b => b.onclick = () => sportDialog(b.dataset.spq, null, done, {date: spPickDate()}));
+  $$("[data-pd]", v).forEach(b => b.onclick = () => { store.set("sp-day", {d: +b.dataset.pd, at: todayISO()}); go(true); });
+  $$(".sp-hero [data-tpl]", v).forEach(b => b.onclick = () => spRepeat(tpl[+b.dataset.tpl].s, spPickDate()));
+  $("#sp-timer")?.addEventListener("click", spTimerDialog);
+  bindLive(v);
+  $("#sp-goals").onclick = () => spGoalDialog(done);
   $("#sp-story")?.addEventListener("click", () => openSportStory());
+  const bindLift = () => { $$("[data-lift]", v).forEach(b => b.onclick = () => { spLiftSel = b.dataset.lift; $(".sp-liftcard", v).outerHTML = spLiftsCard(spStats()); bindLift(); });
+    $$("[data-addgym]", v).forEach(b => b.onclick = () => sportDialog("gym", null, done, {date: spPickDate()})); };
+  bindLift();
+  const C = spArr("challenges"), pre = spChPresets().filter(p => !C.some(c => c.month === todayISO().slice(0, 7) && c.kind === p.kind)).slice(0, 4);
+  $$("[data-pre]", v).forEach(b => b.onclick = () => { const p = pre[+b.dataset.pre]; C.push({id: "ch" + uid(), month: todayISO().slice(0, 7), ...p}); save(true); toast(`🎯 Challenge: ${fmtKm(p.target)} ${CH_KINDS[p.kind].l}`); done(); });
+  $$("[data-chadd]", v).forEach(b => b.onclick = () => challengeDialog(null, done));
+  $$("[data-ch]", v).forEach(b => b.onclick = () => challengeDialog(C.find(c => c.id === b.dataset.ch), done));
+  $$("[data-raceadd]", v).forEach(b => b.onclick = () => raceDialog(null, done));
+  $$("[data-race]", v).forEach(b => b.onclick = () => raceDialog(spArr("races").find(r => r.id === b.dataset.race), done));
+  $$("[data-shoeadd]", v).forEach(b => b.onclick = () => shoeDialog(null, done));
+  $$("[data-shoe]", v).forEach(b => b.onclick = () => shoeDialog(spArr("shoes").find(z => z.id === b.dataset.shoe), done));
+  $$("[data-subadd]", v).forEach(b => b.onclick = () => subDialog(null, done));
+  $$("[data-sub]", v).forEach(b => b.onclick = () => subDialog(spArr("subs").find(z => z.id === b.dataset.sub), done));
+  $("#sp-hkf").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) healthImport(f); };
   playEmpties(v);
-  const hw = $(".sp-heat-wrap", v); if (hw && hw.scrollWidth > hw.clientWidth + 8) hw.scrollLeft = hw.scrollWidth;
 };
+/** Small card on the overview: this week, streak, a running stopwatch, one tap to add. */
+function spOvCard(el) {
+  if (!el) return;
+  const st = spStats(), g = spGoals(), ws = weekStart(todayISO()), wk = st.weeks[ws] || {n: 0, km: 0, min: 0}, sk = spStreak(st, g.week), by = spByDay(st.all, st.unit), today = todayISO();
+  const days = Array.from({length: 7}, (_, i) => addDays(ws, i));
+  el.innerHTML = `<div class="card-h"><h2>Sport</h2><a class="btn ghost sm" href="#sport">Öffnen ${I.chev}</a></div><div class="card-b sp-ov">
+    ${spTimer() ? spLiveHTML() : ""}
+    <div class="sp-ovrow">${spRing1(wk.n / g.week, "#84CC16", "#D9F99D", `${wk.n}/${g.week}`, "big")}
+      <div class="sp-ovt"><b>${wk.n >= g.week ? "Wochenziel geschafft 🔥" : `Noch ${g.week - wk.n} Einheit${g.week - wk.n === 1 ? "" : "en"} diese Woche`}</b>
+        <small>${[wk.km && `${fmtKm(wk.km)} km gelaufen`, wk.min && `${Math.round(wk.min)} min aktiv`, sk.cur && `🔥 ${sk.cur} Woche${sk.cur === 1 ? "" : "n"} in Folge`].filter(Boolean).join(" · ") || "Diese Woche noch nichts erfasst."}</small>
+        <div class="sp-ovdays">${days.map((d, i) => { const m = by[d]?.[0]; return `<span class="${d === today ? "today" : ""}" title="${esc(fmtDate(d))}">${m ? `<em class="${st.unit.has(m) ? "" : "rest"}" style="--c:${SPORT[m.type].c}">${SPI[m.type]}</em>` : `<small>${["M", "D", "M", "D", "F", "S", "S"][i]}</small>`}</span>`; }).join("")}</div></div>
+      <button class="btn primary sm" type="button" data-ovsp>${I.plus} Einheit</button></div></div>`;
+  $("[data-ovsp]", el).onclick = () => sportDialog(spSessions()[0]?.type || "run", null, () => spOvCard(el));
+  bindLive(el, () => spOvCard(el));
+}
 
 /* ---------- story ---------- */
 const spPeriods = () => { const ms = [...new Set(sport().sessions.map(s => s.date.slice(0, 7)))].sort().reverse(), ys = [...new Set(ms.map(m => m.slice(0, 4)))];
@@ -4218,7 +4780,7 @@ const spDefaultPeriod = () => { const t = todayISO(), cur = t.slice(0, 7), prev 
   return t.slice(8) <= "07" && has(prev) ? prev : has(cur) ? cur : spPeriods()[0]?.[0] || "all"; };
 const KM_TRIPS = [[42.195, "einen Marathon"], [60, "einmal rund um den Neusiedler See (ca. 60 km)"], [185, "von Wien nach Linz (ca. 185 km)"], [300, "von Wien nach Salzburg (ca. 300 km)"], [435, "von Wien nach München (ca. 435 km)"], [680, "von Wien nach Berlin (ca. 680 km)"], [1240, "von Wien nach Paris (ca. 1.240 km)"]];
 function spType(st) {
-  const n = st.n || 1, r = st.runs.length / n, g = st.gyms.length / n, o = st.others.length / n, w = st.swims.length / n;
+  const n = st.S.length || 1, r = st.runs.length / n, g = st.gyms.length / n, o = st.others.length / n, w = st.swims.length / n;
   if (st.saunaAfter >= 3 && st.saunas.length >= n * .3) return ["🧖", "Der Genießer", "Erst Vollgas, dann Sauna – du weißt, wie Erholung geht."];
   if (w >= .5) return ["🏊", "Die Wasserratte", "Bahn für Bahn – im Wasser bist du zu Hause."];
   if (o >= .3 && Object.keys(st.acts).length >= 3) return ["🧭", "Der Entdecker", "Du probierst alles aus – Myclubs ist dein Spielplatz."];
@@ -4248,6 +4810,10 @@ function openSportStory(P = spDefaultPeriod()) {
     <div class="st-big st-in" style="--d:.25s">${cnt(st.gyms.length)}<small style="font-size:.4em">×</small></div>
     <div class="st-anim" data-anim></div>
     ${F.length ? `<div class="st-poslist">${F.slice(0, 4).map(([f, n], i) => `<div class="st-pos st-in" style="--d:${.4 + i * .12}s"><span class="st-rank">${i + 1}</span><span class="n"><b>${esc(f)}</b><span class="st-mini"><i style="--w:${n / mF * 100}%"></i></span></span><b class="num">${n}×</b></div>`).join("")}</div>` : ""}`}); }
+  const L = spLifts(list).filter(l => !l.bw).sort((a, b) => b.pr.best.v - a.pr.best.v).slice(0, 4);
+  if (L.length) S.push({bg: "sp4", html: `<div class="st-top st-in" style="--d:.1s">Deine Kraft</div>
+    <h2 class="st-h st-in" style="--d:.2s">${L.reduce((t, l) => t + l.hist.reduce((u, h) => u + h.vol, 0), 0) >= 1000 ? `${spNum(L.reduce((t, l) => t + l.hist.reduce((u, h) => u + h.vol, 0), 0) / 1000)} Tonnen bewegt` : "Deine stärksten Übungen"}</h2>
+    <div class="st-card st-in" style="--d:.45s"><span class="eb">Beste Sätze</span>${L.map(l => `<div class="row"><b>${esc(l.n)}</b><span class="num">${esc(liftVal(l.pr.best))}</span></div>`).join("")}</div>`});
   if (st.others.length) { const A = Object.entries(st.acts).sort((a, b) => b[1] - a[1]);
     S.push({bg: "sp5", html: `<div class="st-top st-in" style="--d:.1s">Myclubs & Co.</div>
     <h2 class="st-h st-in" style="--d:.2s">${A.length > 1 ? `${A.length} verschiedene Sportarten` : esc(A[0][0])}</h2>
@@ -4273,6 +4839,109 @@ function openSportStory(P = spDefaultPeriod()) {
   return openStory(S, {label: "Sport-Story", cls: "sp", bind: (slide, api) => {
     $$("[data-spp]", slide).forEach(b => b.onclick = e => { e.stopPropagation(); api.close(true); openSportStory(b.dataset.spp); });
   }});
+}
+
+/* ---------- Apple Health import ---------- */
+/* The export (export.zip from the Health app) can be hundreds of MB: it is unzipped and read as a stream, only <Workout> elements are kept. */
+async function zipFind(file, test) {
+  const u8 = async (a, b) => new Uint8Array(await file.slice(a, b).arrayBuffer());
+  const tailLen = Math.min(file.size, 65557), tail = await u8(file.size - tailLen, file.size), tv = new DataView(tail.buffer);
+  let e = -1; for (let i = tail.length - 22; i >= 0; i--) if (tv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error("Das ist keine gültige ZIP-Datei.");
+  let cdSize = tv.getUint32(e + 12, true), cdOff = tv.getUint32(e + 16, true);
+  const u64 = (v, o) => v.getUint32(o, true) + v.getUint32(o + 4, true) * 2 ** 32;
+  if (cdOff === 0xFFFFFFFF || cdSize === 0xFFFFFFFF) {   // ZIP64
+    const locPos = file.size - tailLen + e - 20, loc = new DataView((await u8(locPos, locPos + 20)).buffer);
+    if (loc.getUint32(0, true) !== 0x07064b50) throw new Error("ZIP64-Verzeichnis nicht gefunden.");
+    const z64 = u64(loc, 8), rec = new DataView((await u8(z64, z64 + 56)).buffer); cdSize = u64(rec, 40); cdOff = u64(rec, 48);
+  }
+  const cd = await u8(cdOff, cdOff + cdSize), v = new DataView(cd.buffer), dec = new TextDecoder();
+  for (let p = 0; p + 46 <= cd.length && v.getUint32(p, true) === 0x02014b50;) {
+    const method = v.getUint16(p + 10, true), nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true);
+    let csize = v.getUint32(p + 20, true), usize = v.getUint32(p + 24, true), off = v.getUint32(p + 42, true);
+    const name = dec.decode(cd.subarray(p + 46, p + 46 + nl));
+    if (test(name)) {
+      for (let q = p + 46 + nl, end = q + xl; q + 4 <= end;) { const id = v.getUint16(q, true), sz = v.getUint16(q + 2, true);
+        if (id === 1) { let r = q + 4; if (usize === 0xFFFFFFFF) { usize = u64(v, r); r += 8; } if (csize === 0xFFFFFFFF) { csize = u64(v, r); r += 8; } if (off === 0xFFFFFFFF) off = u64(v, r); }
+        q += 4 + sz; }
+      const lh = new DataView((await u8(off, off + 30)).buffer);
+      return {name, method, csize, usize, start: off + 30 + lh.getUint16(26, true) + lh.getUint16(28, true)};
+    }
+    p += 46 + nl + xl + cl;
+  }
+  return null;
+}
+const HK_ACTS = {Cycling: "Radfahren", Yoga: "Yoga", Pilates: "Pilates", Boxing: "Boxen", Kickboxing: "Kickboxen", Climbing: "Klettern", Hiking: "Wandern", Walking: "Gehen", Rowing: "Rudern", Tennis: "Tennis", PaddleSports: "Paddeln",
+  Dance: "Tanzen", SocialDance: "Tanzen", CardioDance: "Tanzen", Elliptical: "Crosstrainer", MixedCardio: "Cardio", HighIntensityIntervalTraining: "HIIT", CrossTraining: "Crosstraining", Cooldown: "Cooldown", FlexibilityTraining: "Dehnen",
+  DownhillSkiing: "Skifahren", CrossCountrySkiing: "Langlauf", Snowboarding: "Snowboarden", StairClimbing: "Treppensteigen", Stairs: "Treppensteigen", Soccer: "Fußball", Basketball: "Basketball", Volleyball: "Volleyball",
+  Badminton: "Badminton", TableTennis: "Tischtennis", Squash: "Squash", Pickleball: "Pickleball", MartialArts: "Kampfsport", Barre: "Barre", MindAndBody: "Mind & Body", JumpRope: "Seilspringen", Golf: "Golf", Skating: "Skaten"};
+const hkAttr = (s, n) => { const m = s.match(new RegExp(`\\s${n}="([^"]*)"`)); return m ? m[1] : null; };
+/** One <Workout> element → a session (or null). Distances come from the attribute (older iOS) or from WorkoutStatistics (iOS 16+). */
+function hkWorkout(el) {
+  const tag = el.slice(0, el.indexOf(">") + 1), raw = (hkAttr(tag, "workoutActivityType") || "").replace("HKWorkoutActivityType", ""), start = hkAttr(tag, "startDate") || "";
+  let min = +hkAttr(tag, "duration") || 0; const du = hkAttr(tag, "durationUnit"); if (du === "s") min /= 60; else if (du === "h" || du === "hr") min *= 60;
+  const date = start.slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !(min > 0)) return null;
+  const dist = (re) => { let v = null, u = null; const a = hkAttr(tag, "totalDistance"); if (a) { v = +a; u = hkAttr(tag, "totalDistanceUnit"); }
+    const m = el.match(new RegExp(`<WorkoutStatistics[^>]*type="HKQuantityTypeIdentifier${re}"[^>]*>`)); if (m) { v = +hkAttr(m[0], "sum"); u = hkAttr(m[0], "unit"); }
+    if (!(v > 0)) return null; return u === "m" ? v / 1000 : u === "mi" ? v * 1.609344 : u === "yd" ? v * .0009144 : u === "ft" ? v * .0003048 : v; };   // km
+  const base = {date, min: Math.round(min * 100) / 100, src: "hk:" + start, feel: null, note: "Apple Health", raw};
+  if (raw === "Running") { const km = dist("DistanceWalkingRunning"); return km ? {...base, type: "run", km: Math.round(km * 100) / 100} : {...base, type: "other", act: "Laufen"}; }
+  if (raw === "Swimming") { const km = dist("DistanceSwimming"); return {...base, type: "swim", ...(km ? {m: Math.round(km * 1000)} : {})}; }
+  if (raw === "TraditionalStrengthTraining" || raw === "FunctionalStrengthTraining") return {...base, type: "gym", focus: []};
+  if (raw === "CoreTraining") return {...base, type: "gym", focus: ["Core"]};
+  return {...base, type: "other", act: HK_ACTS[raw] || raw.replace(/([a-z])([A-Z])/g, "$1 $2") || "Training"};
+}
+async function hkRead(file, onProg = () => {}) {
+  let src, total;
+  if (/\.xml$/i.test(file.name)) { src = file.stream(); total = file.size; }
+  else {
+    const e = await zipFind(file, n => /(^|\/)export\.xml$/i.test(n)); if (!e) throw new Error("In der ZIP-Datei ist keine export.xml – bitte den Export aus der Health-App wählen.");
+    if (e.method !== 0 && e.method !== 8) throw new Error("Unbekannte Kompression in der ZIP-Datei.");
+    if (e.method === 8 && typeof DecompressionStream === "undefined") throw new Error("Dieser Browser kann ZIP-Dateien nicht entpacken. Bitte export.xml auswählen.");
+    src = file.slice(e.start, e.start + e.csize).stream(); total = e.csize; if (e.method === 8) { let read = 0; src = src.pipeThrough(new TransformStream({transform(c, ctl) { read += c.byteLength; onProg(read / total); ctl.enqueue(c); }})).pipeThrough(new DecompressionStream("deflate-raw")); }
+  }
+  const reader = src.pipeThrough(new TextDecoderStream()).getReader(), out = [];
+  let buf = "", got = 0;
+  for (;;) {
+    const {done, value} = await reader.read(); if (done) break;
+    buf += value; if (/\.xml$/i.test(file.name)) { got += value.length; onProg(Math.min(1, got / total)); }
+    for (;;) {
+      const i = buf.indexOf("<Workout "); if (i < 0) { buf = buf.slice(-12); break; }
+      const j = buf.indexOf(">", i); if (j < 0) { buf = buf.slice(i); break; }
+      let end; if (buf[j - 1] === "/") end = j + 1; else { const k = buf.indexOf("</Workout>", j); if (k < 0) { buf = buf.slice(i); break; } end = k + 10; }
+      const w = hkWorkout(buf.slice(i, end)); if (w) out.push(w); buf = buf.slice(end);
+    }
+  }
+  return out;
+}
+/** Already there: same Apple-Health start time, or the same kind of session on that day with about the same duration. */
+const hkDupe = (w, list) => list.some(s => s.src === w.src || (s.date === w.date && s.type === w.type && Math.abs((+s.min || 0) - w.min) <= 5 && (w.type !== "run" || Math.abs((+s.km || 0) - w.km) < .3)));
+async function healthImport(file) {
+  openDlg(`<div class="dlg-h"><h2>Apple Health</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+    <div class="dlg-b" id="hk-b"><p class="sub" style="margin:0 0 10px">Workouts werden gelesen … große Exporte brauchen einen Moment.</p><div class="sp-shbar"><i id="hk-p" style="width:2%;background:#FF2D55"></i></div></div>`);
+  let W; const box = () => $("#hk-b", dlg);
+  try { W = await hkRead(file, k => { const p = $("#hk-p", dlg); if (p) p.style.width = Math.max(2, Math.round(k * 100)) + "%"; }); }
+  catch (e) { if (box()) box().innerHTML = `<p class="neg" style="margin:0">${esc(e.message || "Die Datei konnte nicht gelesen werden.")}</p>`; return; }
+  if (!box()) return;
+  const have = sport().sessions, fresh = W.filter(w => !hkDupe(w, have)), groups = {};
+  fresh.forEach(w => { const k = w.type === "other" ? w.act : SPORT[w.type].l; (groups[k] ||= {k, type: w.type, list: []}).list.push(w); });
+  const G = Object.values(groups).sort((a, b) => b.list.length - a.list.length), first = W.map(w => w.date).sort()[0], last = W.map(w => w.date).sort().at(-1);
+  if (!W.length) { box().innerHTML = `<p style="margin:0">In diesem Export sind keine Workouts.</p>`; return; }
+  box().innerHTML = `<p style="margin:0 0 4px"><b>${W.length} Workouts</b> gefunden (${esc(fmtDate(first))} – ${esc(fmtDate(last))}).</p>
+    <p class="muted" style="margin:0 0 12px">${W.length - fresh.length ? `${W.length - fresh.length} davon sind schon in Tracky und werden übersprungen.` : "Keines davon ist schon in Tracky."}</p>
+    ${G.length ? `<div class="sp-hkg">${G.map((g, i) => `<label class="sp-myc"><input type="checkbox" data-hg="${i}" ${g.k === "Gehen" ? "" : "checked"}>${spIcon(g.type, "sm")}<span><b>${esc(g.k)}</b><small>${g.list.length}× · ${fmtHours(g.list.reduce((t, w) => t + w.min, 0))} h${g.type === "run" ? " · " + fmtKm(g.list.reduce((t, w) => t + w.km, 0)) + " km" : ""}</small></span></label>`).join("")}</div>
+    <div class="field" style="margin-top:12px"><label for="hk-from">Erst ab</label><input class="input" type="date" id="hk-from" value="${esc(first)}" min="${esc(first)}" max="${esc(last)}"></div>` : ""}`;
+  if (!G.length) return;
+  dlg.querySelector(".dlg-b").insertAdjacentHTML("afterend", `<div class="dlg-f"><span class="muted" id="hk-n"></span><div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="button" id="hk-go">Importieren</button></div></div>`);
+  $$("[data-x]", dlg).forEach(b => b.onclick = () => dlg.close());
+  const sel = () => { const from = $("#hk-from", dlg).value || first; return G.filter((g, i) => $(`[data-hg="${i}"]`, dlg).checked).flatMap(g => g.list).filter(w => w.date >= from); };
+  const count = () => { const n = sel().length; $("#hk-n", dlg).textContent = `${n} werden übernommen`; $("#hk-go", dlg).disabled = !n; };
+  $$("[data-hg], #hk-from", dlg).forEach(c => c.onchange = count); count();
+  $("#hk-go", dlg).onclick = () => {
+    const at = new Date().toISOString(), add = sel().map(({raw, ...w}) => ({id: "sp" + uid(), added: at, ...w}));
+    sport().sessions.push(...add); save(true); dlg.close(); go(true);
+    toast(`${add.length} Workouts aus Apple Health übernommen`, {undo: () => { const ids = new Set(add.map(s => s.id)); sport().sessions = sport().sessions.filter(s => !ids.has(s.id)); save(true); go(true); }});
+  };
 }
 /* ================= View: Lieferando ================= */
 const WEEKDAYS = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -5659,7 +6328,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v67";
+const APP_VERSION = "tracky-v68";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));

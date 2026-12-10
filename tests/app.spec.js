@@ -64,22 +64,22 @@ test("Plus-Knopf am iPhone: Schnellaktionen", async ({page}, info) => {
 test("Übersicht anpassen: Blöcke ausblenden und sortieren, bleibt gespeichert", async ({page}) => {
   const errors = await openWithDemo(page);
   const order = () => page.$$eval("#view > section[data-ov]", els => els.filter(e => !e.hidden).map(e => e.dataset.ov));
-  expect(await order()).toEqual(["kpis", "movers", "month", "chart", "periods", "providers"]);
+  expect(await order()).toEqual(["kpis", "movers", "month", "chart", "periods", "providers", "sport"]);
   await page.click("#ov-custom");
   await page.click('[data-on="0"]');            // hide key figures
   await page.click('[data-up="3"]');            // move chart above "month" (index 3 → 2)
   await page.click("dialog [data-x]");
-  expect(await order()).toEqual(["movers", "chart", "month", "periods", "providers"]);
+  expect(await order()).toEqual(["movers", "chart", "month", "periods", "providers", "sport"]);
   await page.reload();
   await expect(page.locator(".hero-total")).toBeVisible();
-  expect(await order()).toEqual(["movers", "chart", "month", "periods", "providers"]);
-  expect(await page.evaluate(() => DB.ui.ov.map(x => x.k + (x.on ? "" : "-")))).toEqual(["kpis-", "movers", "chart", "month", "periods", "providers"]);
+  expect(await order()).toEqual(["movers", "chart", "month", "periods", "providers", "sport"]);
+  expect(await page.evaluate(() => DB.ui.ov.map(x => x.k + (x.on ? "" : "-")))).toEqual(["kpis-", "movers", "chart", "month", "periods", "providers", "sport"]);
   expect(errors).toEqual([]);
 });
 
 test("Übersicht: neue Blöcke erscheinen auch bei gespeicherter Anordnung an ihrem Platz", async ({page}) => {
   const errors = await openWithDemo(page);
   await page.evaluate(() => { DB.ui = {ov: [{k: "chart", on: true}, {k: "kpis", on: true}, {k: "month", on: true}, {k: "periods", on: true}, {k: "providers", on: true}]}; save(true); go(true); });
-  expect(await page.$$eval("#view > section[data-ov]", els => els.map(e => e.dataset.ov))).toEqual(["chart", "kpis", "movers", "month", "periods", "providers"]);
+  expect(await page.$$eval("#view > section[data-ov]", els => els.map(e => e.dataset.ov))).toEqual(["chart", "kpis", "movers", "month", "periods", "providers", "sport"]);
   expect(errors).toEqual([]);
 });
