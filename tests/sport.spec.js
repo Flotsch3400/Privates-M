@@ -156,3 +156,28 @@ test("Sport: Schwimmen mit Tempo, Gym mit Myclubs und danach Sauna, Sauna zählt
   expect(await noOverflow(page)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test("Sport: Privatmodus blendet in der Sport-Sektion nie Zahlen aus", async ({page}) => {
+  const errors = await openWithDemo(page, "sport");
+  await page.evaluate(() => {
+    const t = todayISO();
+    sport().sessions.push({id: "p1", type: "run", date: t, km: 7.5, min: 40}, {id: "p2", type: "swim", date: t, m: 1200, min: 30});
+    PRIV = true; store.set("privacy", true); go();
+  });
+  await expect(page.locator("body")).toHaveClass(/privacy/);
+  const view = page.locator("#view");
+  await expect(view).toContainText("7,5");
+  await expect(view).not.toContainText("•••");
+  const blurred = async () => page.evaluate(() => [...document.querySelectorAll("dialog[open] input")].filter(i => getComputedStyle(i).filter !== "none").map(i => i.id));
+  await page.evaluate(() => sportDialog("run"));
+  await page.locator("#sp-k").fill("5");
+  await page.locator("#sp-m").fill("27:30");
+  await page.locator("#sp-d").focus();
+  expect(await blurred()).toEqual([]);
+  await page.locator("#spf [data-x]").first().click();
+  await page.evaluate(() => spGoalDialog());
+  await expect(page.locator("#sg-w")).toBeVisible();
+  expect(await blurred()).toEqual([]);
+  await page.locator("#sgf [data-x]").first().click();
+  expect(errors).toEqual([]);
+});

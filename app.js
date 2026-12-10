@@ -3978,7 +3978,7 @@ function sportDialog(type, s, done = () => go(true)) {
   const isNew = !s, x = s ? {...s, focus: [...(s.focus || [])]} : {type: type || "run", date: todayISO(), focus: [], via: type === "other" ? "myclubs" : "", feel: 3, rounds: type === "sauna" ? 3 : null};
   let withSauna = false, afterRounds = 3;
   const lastOf = t => spSessions().find(z => z.type === t && z !== s);
-  openDlg(`<form id="spf" class="sp-form"><div class="dlg-h"><h2>${isNew ? "Einheit erfassen" : "Einheit bearbeiten"}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+  openDlg(`<form id="spf" class="sp-form sp-open"><div class="dlg-h"><h2>${isNew ? "Einheit erfassen" : "Einheit bearbeiten"}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
     <div class="dlg-b">
       <div class="sp-types" role="radiogroup" aria-label="Sportart">${Object.entries(SPORT).map(([k, m]) => `<button type="button" role="radio" data-t="${k}" style="--c:${m.c};--c2:${m.c2}">${SPI[k]}<b>${k === "other" ? "Myclubs & Co." : m.l}</b></button>`).join("")}</div>
       <div class="row2"><div class="field"><label for="sp-d">Datum</label><input class="input" type="date" id="sp-d" value="${esc(x.date)}" max="${addDays(todayISO(), 1)}" required></div>
@@ -4062,7 +4062,7 @@ function sportDialog(type, s, done = () => go(true)) {
 }
 function spGoalDialog(done) {
   const g = spGoals();
-  openDlg(`<form id="sgf"><div class="dlg-h"><h2>Deine Wochenziele</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+  openDlg(`<form id="sgf" class="sp-open"><div class="dlg-h"><h2>Deine Wochenziele</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
     <div class="dlg-b"><div class="row2"><div class="field"><label for="sg-w">Einheiten pro Woche</label><input class="input n" id="sg-w" inputmode="numeric" value="${g.week}"></div>
       <div class="field"><label for="sg-k">Lauf-km pro Woche</label><input class="input n" id="sg-k" inputmode="decimal" value="${g.km}"></div></div>
       <div class="row2"><div class="field"><label for="sg-m">Aktive Minuten pro Woche</label><input class="input n" id="sg-m" inputmode="numeric" value="${g.min}"><small class="hint">Die WHO empfiehlt mindestens 150.</small></div>
@@ -5658,7 +5658,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v65";
+const APP_VERSION = "tracky-v66";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));

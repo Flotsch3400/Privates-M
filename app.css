@@ -133,6 +133,8 @@ textarea.input{height:auto;min-height:150px;padding:10px 12px;resize:vertical;fo
 .hero-row .priv-hero{flex:none}
 body.privacy .hero-total{letter-spacing:.02em;color:var(--ink-2)}
 body.privacy input.n:not(:focus),body.privacy .cell-in:not(:focus){filter:blur(6px)}
+/* Sport zeigt nie versteckte Zahlen: Privatmodus gilt nur für Geldbeträge */
+body.privacy .sp-open input.n,body.privacy .sp-open .cell-in{filter:none}
 body.privacy .priv-hero,body.privacy [data-priv][aria-pressed="true"]{background:var(--brand-soft);color:var(--brand-ink);border-color:transparent}
 .hero-total .cents{color:var(--ink-3);font-weight:600}
 .hero-meta{display:flex;gap:8px;flex-wrap:wrap;align-items:center;color:var(--ink-2);font-size:13.5px}
