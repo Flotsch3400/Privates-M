@@ -2196,8 +2196,8 @@ VIEWS.uebersicht = v => {
 
   // periods
   const per = [["Letzte Erfassung", P], ["1 Monat", snapAtOrBefore(addMonths(L.date, -1))], ["3 Monate", snapAtOrBefore(addMonths(L.date, -3))], ["6 Monate", snapAtOrBefore(addMonths(L.date, -6))], ["12 Monate", y1], ["3 Jahre", snapAtOrBefore(addMonths(L.date, -36))], ["5 Jahre", snapAtOrBefore(addMonths(L.date, -60))], ["Jahresbeginn", ytdBase], ["Erste Erfassung", S[0]]];
-  $("#periods").innerHTML = `<thead><tr><th>Zeitraum</th><th>Stichtag</th><th class="n">Vermögen</th><th class="n">Δ</th><th class="n">Δ %</th></tr></thead><tbody>` +
-    per.map(([l, s]) => s ? `<tr><td>${l}</td><td class="muted num">${fmtDate(s.date)}</td><td class="n">${eur0(total(s))}</td><td class="n ${cls(tot - total(s))}">${sEur0(tot - total(s))}</td><td class="n ${cls(tot - total(s))}">${pct(tot / total(s) - 1)}</td></tr>` : `<tr><td>${l}</td><td colspan="4" class="muted">noch keine Historie</td></tr>`).join("") + "</tbody>";
+  $("#periods").innerHTML = `<thead><tr><th>Zeitraum</th><th class="hide-sm">Stichtag</th><th class="n">Vermögen</th><th class="n">Δ</th><th class="n hide-sm">Δ %</th></tr></thead><tbody>` +
+    per.map(([l, s]) => s ? `<tr><td>${l}<small class="show-sm muted num">${fmtDate(s.date)}</small></td><td class="muted num hide-sm">${fmtDate(s.date)}</td><td class="n">${eur0(total(s))}</td><td class="n ${cls(tot - total(s))}">${sEur0(tot - total(s))}<small class="show-sm num">${pct(tot / total(s) - 1)}</small></td><td class="n hide-sm ${cls(tot - total(s))}">${pct(tot / total(s) - 1)}</td></tr>` : `<tr><td>${l}</td><td colspan="4" class="muted">noch keine Historie</td></tr>`).join("") + "</tbody>";
 
   // providers
   const prov = {};
@@ -2808,14 +2808,14 @@ function catView(v, key) {
 
   // accounts table
   const recent = S.slice(-12);
-  $("#cv-accs").innerHTML = `<thead><tr><th>Konto</th><th class="n">Stichtag</th><th class="n">Δ</th><th class="n">Anteil</th><th class="n">Live</th><th>Verlauf</th></tr></thead><tbody>` +
+  $("#cv-accs").innerHTML = `<thead><tr><th>Konto</th><th class="n">Stichtag</th><th class="n">Δ</th><th class="n hide-sm">Anteil</th><th class="n">Live</th><th class="hide-sm">Verlauf</th></tr></thead><tbody>` +
     accs.slice().sort((x, y) => (L.values[y.id] || 0) - (L.values[x.id] || 0)).map(a => {
       const cur = L.values[a.id] || 0, prev = P?.values[a.id] || 0, l = accLive(a);
       return `<tr class="click" data-acc="${a.id}"><td><span class="with-logo">${accLogo(a)}<span>${esc(a.name)}${a.archived ? ' <span class="chip">archiviert</span>' : ""}</span></span></td>
-        <td class="n">${eur(cur)}</td><td class="n ${cls(cur - prev)}">${sEur0(cur - prev)}</td><td class="n">${val > 0 && cur > 0 ? fmtPs.format(cur / val) : "–"}</td>
+        <td class="n">${eur(cur)}</td><td class="n ${cls(cur - prev)}">${sEur0(cur - prev)}</td><td class="n hide-sm">${val > 0 && cur > 0 ? fmtPs.format(cur / val) : "–"}</td>
         <td class="n">${l ? `<span class="${l.fresh ? "pos" : "muted"}">${eur0(l.value)}</span>` : isLive(a) ? "–" : '<span class="muted">manuell</span>'}</td>
-        <td>${sparkline(recent.map(s => s.values[a.id] ?? null), color, 90, 22)}</td></tr>`;
-    }).join("") + `<tr class="total"><td>Summe</td><td class="n">${eur(val)}</td><td class="n ${cls(val - (pv || 0))}">${sEur0(val - (pv || 0))}</td><td class="n">100 %</td><td></td><td></td></tr></tbody>`;
+        <td class="hide-sm">${sparkline(recent.map(s => s.values[a.id] ?? null), color, 90, 22)}</td></tr>`;
+    }).join("") + `<tr class="total"><td>Summe</td><td class="n">${eur(val)}</td><td class="n ${cls(val - (pv || 0))}">${sEur0(val - (pv || 0))}</td><td class="n hide-sm">100 %</td><td></td><td class="hide-sm"></td></tr></tbody>`;
   $$("#cv-accs tr[data-acc]").forEach(r => r.onclick = () => { const a = accById(r.dataset.acc); platformDialog(platKey(a), () => go(true), a.id); });
 
   // live positions in this category
@@ -3061,9 +3061,9 @@ VIEWS.einkommen = v => {
     $("#inc-filter").innerHTML = [["alle", "Alle"], ...Object.entries(INC_TYPES).map(([k, t]) => [k, t.label.replace("Willhaben-", "")])].map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${incFilter === k}">${l}</button>`).join("");
     $$("#inc-filter button").forEach(b => b.onclick = () => { incFilter = b.dataset.f; render(); });
     const list = inM.filter(x => incFilter === "alle" || x.type === incFilter);
-    $("#inc-list").innerHTML = list.length ? `<thead><tr><th>Datum</th><th>Art</th><th>Quelle</th><th>Details</th><th class="n">Betrag</th></tr></thead><tbody>` + list.map((x, i) => `<tr class="click" data-i="${i}"><td class="num">${fmtDate(x.date)}</td>
-      <td><span class="inl">${typeIc(x.type)}${INC_TYPES[x.type].label}</span></td><td><span class="with-logo">${sourceLogo(x.kind === "order" ? "Lieferando" : x.source)}<span>${esc(x.source || "–")}</span></span></td>
-      <td style="white-space:normal">${x.kind === "order" ? `<span class="codes">${(x.ref.participants || []).map(z => `<span class="code ${z.paid ? "paid" : ""}">${esc(z.code)}</span>`).join("")}</span> <span class="muted">${eur(orderCalc(x.ref).B)}</span>` : esc(x.note)}</td>
+    $("#inc-list").innerHTML = list.length ? `<thead><tr><th>Datum</th><th class="hide-sm">Art</th><th>Quelle</th><th class="hide-sm">Details</th><th class="n">Betrag</th></tr></thead><tbody>` + list.map((x, i) => `<tr class="click" data-i="${i}"><td class="num">${fmtDate(x.date)}</td>
+      <td class="hide-sm"><span class="inl">${typeIc(x.type)}${INC_TYPES[x.type].label}</span></td><td><span class="with-logo">${sourceLogo(x.kind === "order" ? "Lieferando" : x.source)}<span>${esc(x.source || "–")}</span></span></td>
+      <td class="hide-sm" style="white-space:normal">${x.kind === "order" ? `<span class="codes">${(x.ref.participants || []).map(z => `<span class="code ${z.paid ? "paid" : ""}">${esc(z.code)}</span>`).join("")}</span> <span class="muted">${eur(orderCalc(x.ref).B)}</span>` : esc(x.note)}</td>
       <td class="n ${cls(x.amount)}"><b>${sEur(x.amount)}</b></td></tr>`).join("") + `</tbody>`
       : `<tbody><tr><td class="muted">Keine Einträge.</td></tr></tbody>`;
     playEmpties($("#view"));
@@ -3146,7 +3146,7 @@ function monthDialog(done) {
     let grp = "";
     openDlg(`<form id="mf"><div class="dlg-h"><h2 class="inl">${I.calendarDays}Monat erfassen · ${monthLabel(M)}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
       <div class="dlg-b">
-        <div class="split" style="align-items:center"><span class="sub">Nur ausfüllen, was es diesen Monat gab. Enter springt weiter, leere Felder werden übersprungen.</span>
+        <div class="split m-intro" style="align-items:center"><span class="sub">Nur ausfüllen, was es diesen Monat gab. Enter springt weiter, leere Felder werden übersprungen.</span>
           <div class="field" style="width:170px"><label for="m-d">Datum</label><input class="input" type="date" id="m-d" value="${date0}"></div></div>
         <div class="month-rows">${rows.map((r, i) => {
           const head = r.type !== grp ? `<div class="eyebrow inl" style="margin-top:${grp ? 14 : 2}px;gap:8px">${typeIc(r.type)}${INC_TYPES[r.type].label}</div>` : ""; grp = r.type;
@@ -4700,7 +4700,7 @@ VIEWS.sport = v => {
     </section>` : `<section class="card">${emptyAnim("sprun", "Noch keine Einheit – tippe oben auf Laufen, Gym, Schwimmen, Sauna oder Myclubs. Oder hol deine Workouts aus Apple Health (ganz unten).", 150)}</section>
     <section class="grid-2e">${spChallengeCard()}${spRaceCard()}</section>`}
     ${spCostCard()}
-    <section class="card"><div class="card-h"><h2>Abzeichen</h2><span class="chip ${got ? "pos" : ""}">${got} von ${badges.length}</span></div><div class="card-b"><div class="sp-badges">${[...badges.filter(b => b.ok), ...badges.filter(b => !b.ok).sort((a, b) => b.have / b.need - a.have / a.need)].map(b => spBadgeHTML(b)).join("")}</div></div></section>
+    <section class="card"><div class="card-h"><h2>Abzeichen</h2><span class="chip ${got ? "pos" : ""}">${got} von ${badges.length}</span></div><div class="card-b"><div class="sp-badges" id="sp-badges">${[...badges.filter(b => b.ok), ...badges.filter(b => !b.ok).sort((a, b) => b.have / b.need - a.have / a.need)].map((b, i) => spBadgeHTML(b).replace('class="sp-badge', `class="sp-badge${i >= Math.ceil((got + 3) / 3) * 3 ? " more" : ""}`)).join("")}</div>${badges.length > Math.ceil((got + 3) / 3) * 3 ? `<button type="button" class="btn ghost sm sp-bmore" id="sp-bmore" aria-expanded="false">Alle ${badges.length} Abzeichen zeigen</button>` : ""}</div></section>
     ${st.all.length ? `<section class="card"><div class="card-h"><h2>Verlauf</h2><span class="muted" style="font-size:12.5px">${st.n} Einheiten${st.saunas.length ? ` · ${st.saunas.length}× Sauna` : ""}</span></div><div class="sp-filter" id="sp-filter"></div><div class="sp-list" id="sp-list"></div></section>` : ""}
     <section class="card sp-hk"><div class="card-b"><div class="sp-hkrow"><span class="sp-ic" style="--c:#FF2D55;--c2:#FF6B8B">${SPI.heart}</span><span><b>Aus Apple Health übernehmen</b><small>Läufe, Schwimmen und Workouts deiner Apple Watch – doppelte werden übersprungen. In der Health-App: Profilbild → „Alle Gesundheitsdaten exportieren“ → Datei sichern, dann hier auswählen.</small></span>
       <label class="btn" for="sp-hkf">${I.upload} Export wählen</label><input type="file" id="sp-hkf" accept=".zip,.xml,application/zip,text/xml" hidden></div></div></section>`;
@@ -4740,6 +4740,7 @@ VIEWS.sport = v => {
   bindLive(v);
   $("#sp-goals").onclick = () => spGoalDialog(done);
   $("#sp-story")?.addEventListener("click", () => openSportStory());
+  $("#sp-bmore")?.addEventListener("click", e => { const o = $("#sp-badges").classList.toggle("open"); e.currentTarget.setAttribute("aria-expanded", o); e.currentTarget.textContent = o ? "Weniger zeigen" : `Alle ${badges.length} Abzeichen zeigen`; });
   const bindLift = () => { $$("[data-lift]", v).forEach(b => b.onclick = () => { spLiftSel = b.dataset.lift; $(".sp-liftcard", v).outerHTML = spLiftsCard(spStats()); bindLift(); });
     $$("[data-addgym]", v).forEach(b => b.onclick = () => sportDialog("gym", null, done, {date: spPickDate()})); };
   bindLift();
@@ -5429,14 +5430,14 @@ VIEWS.planung = v => {
   // targets
   const drawTargets = () => {
     let sumT = 0;
-    $("#tgt").innerHTML = `<thead><tr><th>Kategorie</th><th class="n">Ist</th><th class="n">Ist %</th><th class="n">Ziel %</th><th class="n">Ziel</th><th class="n">Abweichung</th><th>Maßnahme</th></tr></thead><tbody>` +
+    $("#tgt").innerHTML = `<thead><tr><th>Kategorie</th><th class="n hide-sm">Ist</th><th class="n">Ist %</th><th class="n">Ziel %</th><th class="n hide-sm">Ziel</th><th class="n">Abweichung</th><th class="hide-sm">Maßnahme</th></tr></thead><tbody>` +
       DB.categories.map(c => {
         const ist = ct[c.key] || 0, t = P.targets[c.key] ?? 0; sumT += t;
         const goal = t * tot, dev = goal - ist, band = Math.max(.02 * tot, 250);
         const act = Math.abs(dev) <= band ? '<span class="chip">im Rahmen</span>' : dev > 0 ? '<span class="chip pos">aufbauen</span>' : '<span class="chip warn">reduzieren</span>';
-        return `<tr><td><span class="inl">${catChip(c.key, "sm")}${esc(c.label)}</span></td><td class="n">${eur0(ist)}</td><td class="n">${fmtPs.format(tot ? ist / tot : 0)}</td>
+        return `<tr><td><span class="inl">${catChip(c.key, "sm")}${esc(c.label)}</span></td><td class="n hide-sm">${eur0(ist)}</td><td class="n">${fmtPs.format(tot ? ist / tot : 0)}</td>
           <td class="n"><input class="input sm n cell-in" data-t="${c.key}" value="${(t * 100).toLocaleString("de-DE", {maximumFractionDigits: 2})}" aria-label="Ziel in Prozent ${esc(c.label)}"> %</td>
-          <td class="n">${eur0(goal)}</td><td class="n ${cls(dev)}">${sEur0(dev)}</td><td>${act}</td></tr>`;
+          <td class="n hide-sm">${eur0(goal)}</td><td class="n ${cls(dev)}">${sEur0(dev)}</td><td class="hide-sm">${act}</td></tr>`;
       }).join("") + "</tbody>";
     const s = $("#t-sum"); s.textContent = `Summe der Ziele ${fmtPs.format(sumT)}`; s.className = "chip " + (Math.abs(sumT - 1) < .001 ? "pos" : "warn");
     $$("[data-t]").forEach(inp => inp.onchange = () => { const n = parseNum(inp.value); if (okNum(n)) { P.targets[inp.dataset.t] = n / 100; save(); drawTargets(); } else inp.setAttribute("aria-invalid", "true"); });
@@ -5509,7 +5510,7 @@ VIEWS.planung = v => {
     const r = xirr(flows), gain = tot - total(f) - inflow;
     $("#cf-kpis").innerHTML = kpi("Startwert", eur0(total(f)), `<span class="muted">${fmtDate(f.date)}</span>`) + kpi("Einzahlungen", sEur0(inflow), `<span class="muted">${cfs.length} Buchung${cfs.length === 1 ? "" : "en"}</span>`) +
       kpi("Wertzuwachs ohne Einzahlungen", sEur0(gain), `<span class="muted">bis ${fmtDate(L.date)}</span>`) + kpi("Echte Rendite p. a.", isFinite(r) ? pct(r) : "–", `<span class="muted">Wachstum inkl. Einzahlungen ${G ? pct(G.cagr) : "–"}</span>`);
-    $("#cf").innerHTML = cfs.length ? `<thead><tr><th>Datum</th><th class="n">Betrag</th><th>Notiz</th><th></th></tr></thead><tbody>${cfs.map(c => `<tr><td class="num">${fmtDate(c.date)}</td><td class="n ${cls(c.amount)}">${sEur(c.amount)}</td><td>${esc(c.note || "")}</td><td class="n"><button class="btn ghost sm" type="button" data-cfrm="${c.id}" aria-label="Löschen">${I.trash}</button></td></tr>`).join("")}</tbody>` : `<tbody><tr><td class="muted">Noch keine Ein- oder Auszahlungen erfasst. Ohne Einzahlungen entspricht die echte Rendite dem Gesamtwachstum.</td></tr></tbody>`;
+    $("#cf").innerHTML = cfs.length ? `<thead><tr><th>Datum</th><th class="n">Betrag</th><th>Notiz</th><th></th></tr></thead><tbody>${cfs.map(c => `<tr><td class="num">${fmtDate(c.date)}</td><td class="n ${cls(c.amount)}">${sEur(c.amount)}</td><td>${esc(c.note || "")}</td><td class="n"><button class="btn ghost sm" type="button" data-cfrm="${c.id}" aria-label="Löschen">${I.trash}</button></td></tr>`).join("")}</tbody>` : `<tbody><tr><td class="muted" style="white-space:normal">Noch keine Ein- oder Auszahlungen erfasst. Ohne Einzahlungen entspricht die echte Rendite dem Gesamtwachstum.</td></tr></tbody>`;
     $$("[data-cfrm]").forEach(b => b.onclick = () => { P.cashflows = P.cashflows.filter(c => c.id !== b.dataset.cfrm); save(); drawCF(); });
   };
   $("#cf-add").onclick = () => {
@@ -6328,7 +6329,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v68";
+const APP_VERSION = "tracky-v69";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
