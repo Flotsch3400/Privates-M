@@ -1208,3 +1208,33 @@ body.t-sp .card-h h2::before{content:"";display:inline-block;width:4px;height:16
   .sp-row{padding:10px 14px}
 }
 @media (prefers-reduced-motion:reduce){.sp-ring,.sp-bar .st span,.sp-donut circle,.sp-fb i,.sp-st-type span{animation:none}.sp-pline{animation:none;stroke-dashoffset:0}}
+
+/* sport: swim, sauna, myclubs */
+.sp-types{grid-template-columns:repeat(5,minmax(0,1fr))}
+.sp-types button{padding:12px 4px}
+.sp-types button b{font-size:12px;line-height:1.2;text-align:center}
+.sp-myc{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:14px;cursor:pointer;background:var(--surface)}
+.sp-myc input{accent-color:#84CC16;width:18px;height:18px}
+.sp-myc b{display:block;font-size:14px}.sp-myc small{display:block;font-size:12px;color:var(--ink-3)}
+.sp-myc:has(input:checked){border-color:#84CC16;background:color-mix(in srgb,#84CC16 7%,var(--surface))}
+.sp-via-box,.sp-after{display:grid;gap:10px}
+.sp-after-b{display:grid;gap:10px;padding:4px 2px 0}
+.sp-pace.swim{background:linear-gradient(90deg,rgba(59,130,246,.11),rgba(125,211,252,.08))}
+.sp-pace.swim .sp-pv{color:#2563EB}
+.sp-chip.warm{background:linear-gradient(90deg,rgba(245,158,11,.32),rgba(252,211,77,.2));border-color:rgba(252,211,77,.45)}
+.sp-day i{position:relative}
+.sp-day em.rest{opacity:.85;background:linear-gradient(135deg,#FCD34D,#F59E0B)}
+.sp-sdot{position:absolute;right:-3px;top:-3px;width:11px;height:11px;border-radius:50%;background:#F59E0B;border:2px solid #101827;box-shadow:0 0 8px rgba(245,158,11,.8)}
+.sp-mix-rest{opacity:.85;border-top:1px dashed var(--line);padding-top:10px}
+.sp-gymanim.water{background:linear-gradient(135deg,rgba(59,130,246,.16),rgba(125,211,252,.1))}
+.sp-gymanim.warm{background:linear-gradient(135deg,rgba(245,158,11,.18),rgba(252,211,77,.1));padding:10px}
+.sp-pr.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sp-gymcard .card-h .sp-via{font-size:12px}
+.st-frame[data-bg=sp7]{background:radial-gradient(110% 70% at 20% 0%,#7dd3fc 0,transparent 55%),radial-gradient(100% 80% at 100% 100%,#f59e0b 0,transparent 55%),linear-gradient(160deg,#1e3a8a,#0a0f1c)}
+@media (max-width:760px){
+  .sp-quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .sp-quick button{padding:0 8px 0 5px;font-size:13px;gap:6px}
+  .sp-quick button .ic{width:24px;height:24px;padding:5px}
+  .sp-types{gap:5px}.sp-types button b{font-size:10.5px}.sp-types button .ic{width:26px;height:26px;padding:5px}
+}
+@media (min-width:1000px){.sp-volcard{display:flex;flex-direction:column}.sp-volcard>.card-b{flex:1;display:flex;flex-direction:column}.sp-volcard .sp-bars{flex:1;min-height:230px;height:auto}}

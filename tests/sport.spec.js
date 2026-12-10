@@ -112,3 +112,47 @@ test("Sport: Ziele anpassen, Heatmap, Diagramme und Sport-Story", async ({page})
   expect(await noOverflow(page)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test("Sport: Schwimmen mit Tempo, Gym mit Myclubs und danach Sauna, Sauna zählt nicht als Einheit", async ({page}) => {
+  const errors = await openWithDemo(page, "sport");
+  // swim with distance → pace per 100 m
+  await page.click('[data-spq="swim"]');
+  await page.fill("#sp-m", "30");
+  await page.click('#sp-smq [data-sm="1500"]');
+  await expect(page.locator("#sp-spc")).toContainText("2:00");
+  await page.click('#spf button[type="submit"]');
+  await expect(page.locator(".sp-row").first()).toContainText("Schwimmen · 1,5 km");
+  await expect(page.locator(".sp-row").first()).toContainText("2:00 /100 m");
+  // gym booked via Myclubs, sauna afterwards in one go
+  await page.click('[data-spq="gym"]');
+  await page.click('#sp-mq [data-m="60"]');
+  await page.check("#sp-my");
+  await page.check("#sp-af");
+  await page.click('#sp-afr [data-afr="2"]');
+  await page.fill("#sp-afm", "40");
+  await page.click('#spf button[type="submit"]');
+  const ss = await page.evaluate(() => sport().sessions.map(s => ({type: s.type, via: s.via, rounds: s.rounds, min: s.min, date: s.date})));
+  expect(ss.map(s => s.type)).toEqual(["swim", "gym", "sauna"]);
+  expect(ss[1].via).toBe("myclubs");
+  expect(ss[2]).toMatchObject({via: "myclubs", rounds: 2, min: 40, date: ss[1].date});
+  await expect(page.locator(".sp-row", {hasText: "Sauna · 2 Gänge"})).toContainText("Myclubs");
+  // sauna is recovery: 2 training units this week, the sauna shows separately
+  await expect(page.locator(".sp-big")).toContainText("2");
+  await expect(page.locator(".sp-hero")).toContainText("1× Sauna");
+  await expect(page.locator(".sp-warm")).toContainText("Nach dem Training");
+  await expect(page.locator(".sp-water")).toContainText("1,5 km");
+  // a sauna on its own, with rounds
+  await page.click('[data-spq="sauna"]');
+  await expect(page.locator("#sp-af")).toBeHidden();
+  await page.click('#sp-ro [data-ro="4"]'); await page.fill("#sp-m", "90");
+  await page.click('#spf button[type="submit"]');
+  const st = await page.evaluate(() => { const s = spStats(); return {n: s.n, saunas: s.saunas.length, after: s.saunaAfter, rounds: s.rounds, myclubs: s.myclubs, wk: s.weeks[weekStart(todayISO())]}; });
+  expect(st).toMatchObject({n: 2, saunas: 2, after: 2, rounds: 6, myclubs: 2});
+  expect(st.wk.n).toBe(2);
+  expect(st.wk.sauna).toBe(2);
+  await page.click("#sp-story");
+  await expect(page.locator("#story")).toBeVisible();
+  await page.keyboard.press("Escape");
+  expect(await noOverflow(page)).toBe(true);
+  expect(errors).toEqual([]);
+});
