@@ -187,7 +187,7 @@ function migrate() {
   });
   DB.snapshots.sort((a, b) => a.date.localeCompare(b.date));
   const p = DB.plan ||= {};
-  p.targets ||= {}; p.milestones ||= [100000, 250000, 500000, 1000000]; p.forecast ||= {}; p.years ||= 15;
+  p.targets ||= {}; p.goals ||= []; p.milestones ||= [100000, 250000, 500000, 1000000]; p.forecast ||= {}; p.years ||= 15;
   p.budget ||= {income: 0, expenses: 0}; p.cashflows ||= [];
   const inc = DB.income ||= {};
   inc.entries ||= []; inc.orders ||= []; inc.deals ||= []; inc.settings ||= {}; inc.vouchers ||= [];
@@ -1821,7 +1821,7 @@ function bindPosEditor(root, a, {onValue, redraw, prevAmt}) {
   inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("button", res)?.click(); } if (e.key === "Escape" && !res.hidden) { e.stopPropagation(); e.preventDefault(); res.hidden = true; } });
 }
 /* Overview layout: the blocks below the hero can be hidden and reordered (synced with the data). */
-const OV_BLOCKS = [["kpis", "Kennzahlen", "Seit Stichtag, Jahresbeginn, 12 Monate, Ø pro Monat"], ["movers", "Heute live", "Größte Gewinner und Verlierer deiner Live-Positionen"], ["month", "Dieser Monat", "Einkommen, Lieferando, letzte Bewertung"],
+const OV_BLOCKS = [["kpis", "Kennzahlen", "Seit Stichtag, Jahresbeginn, 12 Monate, Ø pro Monat"], ["goal", "Vermögensziele", "Fortschritt und ob du auf Kurs bist"], ["movers", "Heute live", "Größte Gewinner und Verlierer deiner Live-Positionen"], ["month", "Dieser Monat", "Einkommen, Lieferando, letzte Bewertung"],
   ["chart", "Entwicklung & Aufteilung", "Verlauf und Verteilung"], ["periods", "Zeitraumvergleich & Struktur", "Tabellen"], ["providers", "Anbieter & Veränderungen", "Nach Plattform, größte Bewegungen"], ["sport", "Sport", "Wochenziel, Serie, Stoppuhr"]];
 const ovLayout = () => {
   const saved = (DB.ui ||= {}).ov || [], L = saved.filter(x => OV_BLOCKS.some(b => b[0] === x.k)).map(x => ({...x}));
@@ -1953,6 +1953,7 @@ function searchItems() {
   add("Aktionen", "Monats-Challenge setzen", "Sport", SPI.bolt, after(() => challengeDialog(null)), "ziel monat");
   add("Aktionen", "Deal anlegen", "Willhaben & Co.", I.tag, after(() => dealDialog(null, () => go())), "willhaben verkauf");
   add("Aktionen", "Monat erfassen", "Gehalt, Zinsen und Cashback auf einmal", I.calendarDays, after(() => monthDialog(() => go())));
+  add("Aktionen", "Vermögensziel setzen", "z. B. 1 Million mit 40", I.target, after(() => goalDialog(null, {}, () => { location.hash = "#planung"; if (route === "planung") go(true); })), "ziel million sparziel planung");
   add("Aktionen", "Neue Bewertung", "Vermögen zum Stichtag erfassen", I.plusCircle, nav("bewertung"), "stichtag");
   add("Aktionen", "Position hinzufügen", "Aktie, ETF, Krypto, Edelmetall, Wallet", I.plus, after(() => holdingDialog(null, null, () => go())), "aktie etf coin depot");
   add("Aktionen", "Depot einfügen", "Bestandsliste aus dem Onlinebanking", I.paste, after(() => importDepotDialog(() => go())), "flatex import");
@@ -2035,7 +2036,7 @@ function timeTicks(x0, x1, maxTicks) {
   return {t, yearly: stepM >= 12};
 }
 /** Line/area chart. series: [{key,label,color,values:[number|null],dash?}], dates: ISO strings. */
-function lineChart(el, {dates, series, area = false, zoom = false, tipTitle, tipTotal}) {
+function lineChart(el, {dates, series, area = false, zoom = false, tipTitle, tipTotal, marks}) {
   el.innerHTML = ""; el.classList.add("chart");
   if (!dates.length) { el.innerHTML = '<div class="empty">Noch keine Daten.</div>'; return; }
   const W = el.clientWidth || 600, H = el.clientHeight || 300, m = {t: 12, r: 14, b: 26, l: 58};
@@ -2053,6 +2054,8 @@ function lineChart(el, {dates, series, area = false, zoom = false, tipTitle, tip
   s += `<g class="grid">${yt.map(v => `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}"${v === 0 && y0 < 0 ? ' style="stroke:var(--line-2)"' : ""}/>`).join("")}</g>`;
   s += `<g class="axis">${yt.map(v => `<text x="${m.l - 10}" y="${Y(v) + 4}" text-anchor="end">${compact(v)}</text>`).join("")}`;
   s += xt.map(d => `<text x="${X(d)}" y="${H - 6}" text-anchor="middle">${yearly ? d.getFullYear() : d.toLocaleDateString(LOCALE, {month: "short"}).replace(".", "") + (d.getMonth() === 0 || xt.length < 7 ? " " + String(d.getFullYear()).slice(2) : "")}</text>`).join("") + "</g>";
+  (marks || []).forEach(mk => { const xx = X(parseD(mk.date)); if (xx < m.l - 1 || xx > W - m.r + 1) return; const left = xx > m.l + (W - m.l - m.r) * .45;
+    s += `<g class="mark"><line x1="${xx}" x2="${xx}" y1="${m.t}" y2="${H - m.b}"/><text x="${left ? xx - 6 : xx + 6}" y="${m.t + 11}" text-anchor="${left ? "end" : "start"}">${esc(mk.label)}</text></g>`; });
   series.forEach(se => {
     const pts = se.values.map((v, i) => v == null ? null : [X(xs[i]), Y(v)]);
     let d = "", on = false;
@@ -2063,7 +2066,7 @@ function lineChart(el, {dates, series, area = false, zoom = false, tipTitle, tip
       s += `<defs><linearGradient id="${gid}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${se.color}" stop-opacity=".28"/><stop offset="1" stop-color="${se.color}" stop-opacity="0"/></linearGradient></defs>`;
       s += `<path d="${d}L${valid.at(-1)[0]},${base}L${valid[0][0]},${base}Z" fill="url(#${gid})" stroke="none"/>`;
     }
-    s += `<path d="${d}" fill="none" stroke="${se.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"${se.dash ? ' stroke-dasharray="5 4"' : animateCharts ? ' pathLength="1" class="draw"' : ""}/>`;
+    s += `<path d="${d}" fill="none" stroke="${se.color}" stroke-width="${se.w || 2}" stroke-linejoin="round" stroke-linecap="round"${se.dash ? ` stroke-dasharray="${se.dash === true ? "5 4" : se.dash}"` : animateCharts ? ' pathLength="1" class="draw"' : ""}/>`;
     if (valid.length && series.length === 1) s += `<circle cx="${valid.at(-1)[0]}" cy="${valid.at(-1)[1]}" r="4.5" fill="${se.color}" stroke="var(--surface)" stroke-width="2"/>`;
   });
   s += `<g class="hov" style="display:none"><line y1="${m.t}" y2="${H - m.b}" stroke="var(--ink-3)" stroke-dasharray="3 3" stroke-width="1"/>${series.map(se => `<circle r="4.5" fill="${se.color}" stroke="var(--surface)" stroke-width="2"/>`).join("")}</g>`;
@@ -2208,6 +2211,7 @@ VIEWS.uebersicht = v => {
       ${kpi("12 Monate", y1 ? sEur0(tot - total(y1)) : "–", y1 ? `<span class="${cls(tot - total(y1))}">${pct(tot / total(y1) - 1)}</span> <span class="muted">ggü. ${fmtDate(y1.date)}</span>` : '<span class="muted">noch kein Jahr erfasst</span>', I.chartColumn)}
       ${kpi("Ø Zuwachs pro Monat", G ? sEur0(G.perMonth) : "–", G ? `<span class="muted">Wachstum ${pct(G.cagr).replace("+", "")} p. a. seit ${fmtDate(S[0].date)}</span>` : "", I.layers)}
     </section>
+    <section class="card ov-goal" id="ov-goal"></section>
     <section class="card" id="ov-movers"></section>
     <section class="kpis three" id="ov-month"></section>
     <section class="grid-2">
@@ -2253,7 +2257,7 @@ VIEWS.uebersicht = v => {
       </div>
     </section>
     <section class="card ov-sport" id="ov-sport"></section>`;
-  spOvCard($("#ov-sport"));
+  spOvCard($("#ov-sport")); ovGoalCard($("#ov-goal"));
 
   // this month: income, open Lieferando money, valuation reminder
   {
@@ -2621,7 +2625,10 @@ VIEWS.bewertung = v => {
     else DB.snapshots.push({id: "s" + uid(), date: draft.date, note: draft.note, values, detail});
     save(true);
     const t = total({values}), crossed = (DB.plan.milestones || []).filter(m => t >= m && prevAth < m).sort((a, b) => b - a)[0];
-    if (!editing && crossed) celebrate(`Meilenstein ${eur0(crossed)} erreicht!`, `Nettovermögen ${eur0(t)}`, true);
+    const goalHit = (DB.plan.goals || []).filter(g => t >= g.amount && prevAth < g.amount).sort((a, b) => b.amount - a.amount)[0];
+    if (goalHit) { goalHit.cel = todayISO(); save(true); }
+    if (!editing && goalHit) { celebrate(`Ziel „${goalHit.name}“ erreicht!`, `Nettovermögen ${eur0(t)}`, true); }
+    else if (!editing && crossed) celebrate(`Meilenstein ${eur0(crossed)} erreicht!`, `Nettovermögen ${eur0(t)}`, true);
     else if (!editing && t > prevAth && DB.snapshots.length > 1) celebrate("Neues Allzeithoch!", `Nettovermögen ${eur0(t)}`, true);
     else celebrate(editing ? "Änderungen gespeichert" : "Bewertung gespeichert", `Nettovermögen ${eur0(t)}`);
     editId = null; location.hash = "#uebersicht";
@@ -5456,11 +5463,229 @@ function fireCalc({nw, exp, wr, ret, save}) {
   const main = run(nw, save || 0), coast = run(nw, 0), more = run(nw, (save || 0) + 100);
   return {target, prog: target > 0 && isFinite(target) ? Math.max(0, nw / target) : 0, months: main.months, path: main.path, coastMonths: coast.months, moreMonths: more.months, passive: nw * wr / 12, cover: exp > 0 ? nw * wr / 12 / exp : 0};
 }
+/* ================= Vermögensziele ================= */
+/* "1 Million mit 40": a target amount and a deadline – a date, or an age once the birth date is known. Each goal keeps the
+   day it was set and the net worth on that day, so it can say how far ahead of or behind its own plan you are today. */
+const GOAL_AMTS = [[100000, "100.000"], [250000, "250.000"], [500000, "500.000"], [1000000, "1 Mio."], [2000000, "2 Mio."]];
+const GOAL_ST = {done: ["pos", "Erreicht"], on: ["pos", "Auf Kurs"], close: ["warn", "Knapp dran"], off: ["neg", "Hinter Plan"], late: ["neg", "Frist vorbei"]};
+const GOAL_C = {pos: "#10B981", warn: "#F59E0B", neg: "#EF4444"};
+const mDiff = (a, b) => { const [y1, m1, d1] = a.split("-").map(Number), [y2, m2, d2] = b.split("-").map(Number); return (y2 - y1) * 12 + (m2 - m1) + (d2 - d1) / 30.436875; };   // calendar months
+const monY = d => parseD(d).toLocaleDateString(LOCALE, {month: "long", year: "numeric"});
+const durL = m => { m = Math.max(0, Math.round(m)); const y = Math.floor(m / 12), r = m % 12; return [y ? `${y} Jahr${y > 1 ? "e" : ""}` : "", r ? `${r} Monat${r > 1 ? "e" : ""}` : ""].filter(Boolean).join(" ") || "unter 1 Monat"; };
+const durS = m => { m = Math.max(0, Math.round(m)); const y = Math.floor(m / 12), r = m % 12; return y ? `${y}\u00a0J.${r ? `\u00a0${r}\u00a0M.` : ""}` : `${r}\u00a0M.`; };
+const nwLive = () => { const est = liveEstimate(), L = latest(); return est ? total({values: est.values}) : L ? total(L) : 0; };
+/** The savings rate and return the plan works with – the same numbers as „Finanzielle Freiheit“. */
+function planPace() {
+  const P = DB.plan, F = P.fire || {}, G = growthStats(), exp = +P.budget?.expenses || 0, inc = +P.budget?.income || 0;
+  return {save: F.save ?? Math.round(inc - exp > 0 ? inc - exp : Math.max(0, G ? G.perMonth : 0)), ret: F.ret ?? .05};
+}
+const goalBy = g => g.age != null && DB.plan.birth ? addMonths(DB.plan.birth, Math.round(g.age * 12)) : g.by;
+const ageAt = d => { const b = DB.plan.birth; if (!b || !d) return null; const [y1, m1, d1] = b.split("-").map(Number), [y2, m2, d2] = d.split("-").map(Number); return y2 - y1 - (m2 < m1 || (m2 === m1 && d2 < d1) ? 1 : 0); };
+const goalsSorted = () => [...(DB.plan.goals || [])].sort((a, b) => (goalBy(a) || "").localeCompare(goalBy(b) || "") || a.amount - b.amount);
+const goalAutoName = a => a === 1e6 ? "Erste Million" : a >= 1e6 ? `${(a / 1e6).toLocaleString("de-DE", {maximumFractionDigits: 2})} Millionen` : `${fmtN.format(a)} €`;
+const pctGoal = p => (p * 100).toLocaleString("de-DE", {maximumFractionDigits: p < .1 ? 1 : 0}) + " %";
+function goalCalc(g, nw = nwLive(), pace = planPace()) {
+  const today = todayISO(), by = goalBy(g) || today, ret = g.ret ?? pace.ret, i = Math.pow(1 + ret, 1 / 12) - 1, A = g.amount;
+  const grow = (pv, pmt, k) => i ? pv * Math.pow(1 + i, k) + pmt * (Math.pow(1 + i, k) - 1) / i : pv + pmt * k;
+  const need = (pv, k) => k <= 0 ? Math.max(0, A - pv) : i ? (A - pv * Math.pow(1 + i, k)) * i / (Math.pow(1 + i, k) - 1) : (A - pv) / k;
+  const n = Math.max(0, mDiff(today, by)), save = pace.save;
+  const required = Math.ceil(Math.max(0, need(nw, n)) / 10) * 10, proj = grow(nw, save, n);
+  let v = nw, m = 0; while (v < A && m < 1200) { v = v * (1 + i) + save; m++; }
+  const reach = nw >= A ? 0 : v >= A ? m : Infinity;
+  // the plan you set yourself on the day of the goal: start value, then the rate needed back then
+  const c0 = g.created && g.created < by ? g.created : today, s0 = g.start ?? nw, N = Math.max(1, mDiff(c0, by)), pmt0 = Math.max(0, need(s0, N));
+  const plan = k => Math.min(A, grow(s0, pmt0, Math.max(0, Math.min(N, k))));
+  const soll = plan(mDiff(c0, today));
+  const status = nw >= A ? "done" : n < .5 ? "late" : proj >= A - .5 ? "on" : proj >= .9 * A ? "close" : "off";
+  return {A, by, n, ret, i, save, required, proj, reach, soll, delta: nw - soll, nw, prog: Math.max(0, nw / A), projProg: Math.max(0, proj / A), status, c0, plan, grow};
+}
+function goalRing(R, st) {
+  const r = 46, c = 2 * Math.PI * r, a = Math.min(1, R.prog), p = Math.min(1, Math.max(a, R.projProg)), col = GOAL_C[GOAL_ST[st][0]], gid = "gr" + uid();
+  return `<svg viewBox="0 0 112 112" width="112" height="112" role="img" aria-label="${pctGoal(R.prog)} erreicht, Prognose ${pctGoal(R.projProg)}"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".75"/><stop offset="1" stop-color="${col}"/></linearGradient></defs>
+    <circle cx="56" cy="56" r="${r}" fill="none" stroke="var(--surface-2)" stroke-width="10"/>
+    ${p > a ? `<circle class="gr-proj" cx="56" cy="56" r="${r}" fill="none" stroke="${col}" stroke-opacity=".22" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(c * p).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 56 56)"/>` : ""}
+    <circle class="gr-now" cx="56" cy="56" r="${r}" fill="none" stroke="url(#${gid})" stroke-width="10" stroke-linecap="round" stroke-dasharray="${Math.max(.01, c * a).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 56 56)"/>
+    <text x="56" y="57" text-anchor="middle" font-size="${R.prog >= 1 ? 17 : 20}" font-weight="800" fill="currentColor">${R.prog >= 1 ? "✓" : pctGoal(R.prog)}</text><text x="56" y="74" text-anchor="middle" font-size="10.5" fill="var(--ink-3)">${R.prog >= 1 ? "geschafft" : "erreicht"}</text></svg>`;
+}
+const goalBar = (R, st) => `<div class="goal-bar" style="--gc:${GOAL_C[GOAL_ST[st][0]]}" aria-hidden="true"><span class="gb-proj" style="width:${Math.min(100, R.projProg * 100).toFixed(1)}%"></span><span class="gb-now" style="width:${Math.min(100, R.prog * 100).toFixed(1)}%"></span>${st === "done" ? "" : `<i class="gb-soll" style="left:${Math.min(100, Math.max(0, R.soll / R.A * 100)).toFixed(1)}%" title="Soll heute"></i>`}</div>`;
+function goalWhen(g, R) {
+  const a = g.age != null && DB.plan.birth ? g.age : ageAt(R.by);
+  return `bis ${monY(R.by)}${a != null ? ` · mit ${a}` : ""}`;
+}
+function goalCoach(g, R) {
+  const ag = d => { const a = ageAt(d); return a != null ? ` (mit ${a})` : ""; };
+  if (R.status === "done") return `Geschafft! Du hast ${eur0(g.amount)} erreicht. Zeit für das nächste Ziel?`;
+  if (R.status === "late") return `Die Frist ist vorbei – ${pctGoal(R.prog)} hast du geschafft. Verschieb die Frist oder setz dir ein neues Ziel.`;
+  const reachD = isFinite(R.reach) ? addMonths(todayISO(), R.reach) : null;
+  if (R.status === "on") {
+    const early = R.n - R.reach;
+    return early >= 2 ? `Stark! Mit ${eur0(R.save)} im Monat erreichst du dein Ziel voraussichtlich im ${monY(reachD)}${ag(reachD)} – ${durL(early)} vor deiner Frist.`
+      : `Punktlandung: Bleib bei ${eur0(R.save)} im Monat, dann erreichst du dein Ziel rechtzeitig.`;
+  }
+  return `In der Prognose fehlen dir ${eur0(Math.max(0, g.amount - R.proj))}. Mit ${eur0(Math.max(0, R.required - R.save))} mehr im Monat – also ${eur0(R.required)} – schaffst du es rechtzeitig.`
+    + (reachD ? ` Mit deiner jetzigen Sparrate klappt es im ${monY(reachD)}${ag(reachD)}.` : " Mit deiner jetzigen Sparrate ist es nicht absehbar.");
+}
+function goalChart(el, g, R) {
+  const today = todayISO(), pts = new Map(), put = (d, k, v) => { const o = pts.get(d) || {}; o[k] = v; pts.set(d, o); };
+  DB.snapshots.filter(s => s.date <= today).forEach(s => put(s.date, "h", total(s)));
+  put(today, "h", R.nw); put(today, "p", R.nw);
+  const end = R.status === "off" || R.status === "close" ? (isFinite(R.reach) ? Math.min(R.reach, R.n + 240) : R.n + 60) : R.status === "on" ? R.n : 0;
+  const step = end > 180 ? 6 : end > 48 ? 3 : 1;
+  for (let k = step; k < end + step; k += step) { const kk = Math.min(k, end), d = addMonths(today, Math.round(kk)); put(d, "p", R.grow(R.nw, R.save, kk)); if (kk >= end) break; }
+  if (R.status !== "done" && R.status !== "late") put(R.by, "p", R.proj);
+  if (R.c0 < today) put(R.c0, "s", R.plan(0));
+  const dates = [...pts.keys()].sort();
+  dates.forEach(d => { if (d >= R.c0 && d <= R.by && R.c0 < R.by) put(d, "s", R.plan(mDiff(R.c0, d))); });
+  if (!pts.get(R.by)) { dates.push(R.by); dates.sort(); }
+  const col = GOAL_C[GOAL_ST[R.status][0]], val = k => dates.map(d => pts.get(d)?.[k] ?? null);
+  const series = [{label: "Vermögen", color: "var(--chart)", values: val("h")}];
+  if (R.status !== "done") series.push({label: "Prognose", color: col, values: val("p"), dash: "1 6", w: 2.6});
+  if (R.c0 < R.by && R.status !== "done") series.push({label: "Dein Plan", color: "var(--ink-3)", values: val("s"), dash: "6 5", w: 1.4});
+  series.push({label: "Ziel", color: "#F59E0B", values: dates.map(() => g.amount), dash: "4 4", w: 1.4});
+  const fa = ageAt(R.by), marks = R.status === "done" ? [] : [{date: R.by, label: `Frist${fa != null ? ` · ${fa}` : ""}`}];
+  lineChart(el, {dates, series, marks, tipTitle: d => `${d <= today ? fmtDateL(d) : monY(d)}${ageAt(d) != null ? ` · mit ${ageAt(d)}` : ""}`});
+  return series;
+}
+/** Planung: the goal cards. */
+function drawGoalList(box, onChange) {
+  const gs = goalsSorted();
+  if (!gs.length) {
+    box.innerHTML = `<div class="goal-empty"><div class="ge-ic" aria-hidden="true">🎯</div><div><b>Wo willst du hin?</b><p>Setz dir ein Ziel wie „1 Million mit 40“. Tracky zeigt dir jederzeit, ob du auf Kurs bist, wie viel du dafür im Monat brauchst und wann du es erreichst.</p></div>
+      <div class="goal-presets">${[[1e6, 40, "1 Mio. mit 40"], [5e5, 35, "500.000 mit 35"], [1e5, null, "100.000 in 5 Jahren"]].map(([a, ag, l]) => `<button type="button" data-gp="${a}" data-ga="${ag ?? ""}">${l}</button>`).join("")}<button type="button" data-gp="">Eigenes Ziel …</button></div></div>`;
+    $$("[data-gp]", box).forEach(b => b.onclick = () => goalDialog(null, b.dataset.gp ? {amount: +b.dataset.gp, age: b.dataset.ga ? +b.dataset.ga : null, by: b.dataset.ga ? null : addMonths(todayISO(), 60)} : {}, onChange));
+    return;
+  }
+  const nw = nwLive(), base = planPace();
+  box.innerHTML = gs.map(g => `<article class="goal" data-g="${g.id}"><div class="goal-dyn"></div>
+      <div class="goal-sim"><div class="split"><label for="gs-${g.id}">Sparrate durchspielen</label><b class="num" data-gsv></b></div>
+        <div class="gs-track"><input class="rng" type="range" id="gs-${g.id}" min="0" step="50"><span class="gs-need" hidden></span></div>
+        <div class="goal-sim-f"><span class="hint" data-gsh></span><button class="btn sm" type="button" data-gsok hidden>Als Sparrate übernehmen</button></div></div>
+      <div class="chart goal-ch"></div><div class="goal-leg"></div>
+      <p class="hint goal-foot"></p></article>`).join("");
+  gs.forEach(g => {
+    const el = $(`[data-g="${g.id}"]`, box), sl = $("input[type=range]", el);
+    const R0 = goalCalc(g, nw, base);
+    sl.max = Math.max(3000, Math.ceil(Math.max(R0.required * 1.6, base.save * 2) / 500) * 500); sl.value = Math.round(base.save / 50) * 50;
+    let first = true;
+    const paint = (save, chart = true) => {
+      const R = goalCalc(g, nw, {...base, save}), st = R.status, [sc, sl_] = GOAL_ST[st], reachD = isFinite(R.reach) ? addMonths(todayISO(), R.reach) : null;
+      const near = Math.abs(R.delta) < Math.max(g.amount * .002, 100), ag = ageAt(R.by);
+      $(".goal-dyn", el).innerHTML = `<div class="goal-top"><span class="goal-ic" aria-hidden="true">${I.target}</span><div class="gt-id"><h3>${esc(g.name)}</h3><small>${goalWhen(g, R)}${st === "done" || st === "late" ? "" : ` · noch ${durS(R.n)}`}</small></div>
+          <span class="chip ${sc} goal-st">${sl_}</span><button class="btn ghost sm icon" type="button" data-gedit aria-label="Ziel bearbeiten" title="Bearbeiten">${I.pencil}</button></div>
+        <div class="goal-hero"><div class="goal-ring">${goalRing(R, st)}</div>
+          <div class="goal-main"><div class="eyebrow">Aktuell</div><div class="goal-big num">${eur0(R.nw)}</div><div class="goal-of">von <b class="num">${eur0(g.amount)}</b> · noch ${eur0(Math.max(0, g.amount - R.nw))}</div>
+            ${st === "done" ? "" : `<div class="goal-plan"><span class="muted">Soll heute ${eur0(R.soll)}</span><span class="chip ${near ? "" : R.delta > 0 ? "pos" : st === "on" ? "warn" : "neg"} sm">${near ? "genau im Plan" : `${eur0(Math.abs(R.delta))} ${R.delta > 0 ? "vor" : "hinter"} Plan`}</span></div>`}</div></div>
+        ${st === "done" ? "" : `<div class="goal-kpis">
+          <div class="goal-kpi"><span class="eyebrow">Nötig pro Monat</span><b class="num">${st === "late" ? "–" : eur0(R.required)}</b><small>bis ${monY(R.by)}</small></div>
+          <div class="goal-kpi"><span class="eyebrow">Du sparst</span><b class="num">${eur0(R.save)}</b><small class="num ${R.save >= R.required ? "pos" : "neg"}">${st === "late" ? "&nbsp;" : R.save >= R.required ? `${eur0(R.save - R.required)} Puffer` : `${eur0(R.required - R.save)} zu wenig`}</small></div>
+          <div class="goal-kpi"><span class="eyebrow">Prognose ${ag != null ? `mit ${ag}` : monY(R.by)}</span><b class="num">${eur0(st === "late" ? R.nw : R.proj)}</b><small>${pctGoal(st === "late" ? R.prog : R.projProg)} vom Ziel</small></div>
+          <div class="goal-kpi"><span class="eyebrow">Ziel erreicht</span><b>${reachD ? monY(reachD) : "nicht absehbar"}</b><small>${reachD ? (ageAt(reachD) != null ? `mit ${ageAt(reachD)} · ` : "") + "in " + durS(R.reach) : "Sparrate erhöhen"}</small></div></div>`}
+        <div class="goal-coach t-${sc}"><span aria-hidden="true">${st === "done" ? "🎉" : st === "on" ? "💪" : st === "close" ? "👀" : "🧭"}</span><p>${goalCoach(g, R)}</p></div>`;
+      el.classList.toggle("still", !first); first = false;
+      $("[data-gedit]", el).onclick = () => goalDialog(g, {}, onChange);
+      $("[data-gsv]", el).textContent = eur0(save);
+      sl.style.setProperty("--p", (Math.min(1, save / +sl.max) * 100).toFixed(1) + "%");
+      const nd = $(".gs-need", el), rq = R0.required, show = R0.status !== "done" && R0.status !== "late" && rq > 0 && rq <= +sl.max;
+      nd.hidden = !show; if (show) { nd.style.left = `calc(12px + (100% - 24px) * ${(rq / +sl.max).toFixed(4)})`; nd.textContent = `nötig ${eur0(rq)}`; nd.classList.toggle("ok", save >= rq); }
+      const diff = save - base.save;
+      $("[data-gsh]", el).textContent = Math.abs(diff) < 1 ? "deine aktuelle Sparrate" : `${diff > 0 ? "+" : "−"}${eur0(Math.abs(diff))} ggü. heute${reachD && isFinite(R0.reach) && R0.reach !== R.reach ? ` · ${R.reach < R0.reach ? durS(R0.reach - R.reach) + " früher" : durS(R.reach - R0.reach) + " später"}` : ""}`;
+      $("[data-gsok]", el).hidden = Math.abs(diff) < 1;
+      if (chart) {
+        const ser = goalChart($(".goal-ch", el), g, R);
+        $(".goal-leg", el).innerHTML = ser.map(s => `<span><i style="border-top:2px ${s.dash ? (s.dash === "1 6" ? "dotted" : "dashed") : "solid"} ${s.color}"></i>${esc(s.label)}</span>`).join("");
+      }
+      $(".goal-foot", el).textContent = `Annahmen: ${fmtPs.format(R.ret)} Rendite p. a.${g.ret == null ? " (wie bei „Finanzielle Freiheit“)" : ""}, monatliche Sparrate ${eur0(save)}. Ziel gesetzt am ${fmtDate(R.c0)}${g.start != null ? ` bei ${eur0(g.start)}` : ""}.`;
+    };
+    let raf = 0;
+    sl.oninput = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => paint(+sl.value)); };
+    $("[data-gsok]", el).onclick = () => { (DB.plan.fire ||= {}).save = +sl.value; save(); toast(`Sparrate auf ${eur0(+sl.value)} im Monat gesetzt`); haptic(); onChange(); };
+    paint(base.save);
+    if (R0.status === "done" && !g.cel) { g.cel = todayISO(); save(); celebrate(`Ziel „${g.name}“ erreicht!`, `Nettovermögen ${eur0(R0.nw)}`, true); }
+  });
+}
+/** Übersicht: the nearest goals in one compact card. */
+function ovGoalCard(el) {
+  if (!el) return;
+  const gs = goalsSorted();
+  if (!gs.length) {
+    el.innerHTML = `<button class="ovg-cta" type="button" id="ovg-new"><span class="ge-ic sm" aria-hidden="true">🎯</span><span><b>Setz dir ein Vermögensziel</b><small>z. B. 1 Million mit 40 – und sieh jederzeit, ob du auf Kurs bist</small></span>${I.chev}</button>`;
+    $("#ovg-new", el).onclick = () => goalDialog(null, {amount: 1e6, age: 40}, () => { location.hash = "#planung"; });
+    return;
+  }
+  const nw = nwLive(), pace = planPace(), open = gs.filter(g => nw < g.amount), show = (open.length ? open : gs).slice(0, 2);
+  el.innerHTML = `<div class="card-h"><h2>Vermögensziel${show.length > 1 ? "e" : ""}</h2><a class="link" href="#planung">Alle Ziele</a></div><div class="card-b ovg">${show.map(g => {
+    const R = goalCalc(g, nw, pace), [sc, sl] = GOAL_ST[R.status];
+    return `<a class="ovg-row" href="#planung" data-ovg="${g.id}"><div class="split"><b>${esc(g.name)}</b><span class="chip ${sc} goal-st">${sl}</span></div>${goalBar(R, R.status)}
+      <div class="split ovg-sub"><span class="num">${eur0(R.nw)} von ${eur0(g.amount)} · ${pctGoal(R.prog)}</span><span>${R.status === "done" ? "geschafft" : R.status === "late" ? "Frist vorbei" : goalWhen(g, R).replace("bis ", "")}</span></div></a>`;
+  }).join("")}</div>`;
+}
+function goalDialog(g, pre = {}, after = () => go(true)) {
+  const P = DB.plan, pace = planPace(), isNew = !g;
+  const d = g ? {...g} : {name: "", amount: pre.amount || 1e6, age: pre.age === undefined ? 40 : pre.age, by: pre.by || addMonths(todayISO(), 120), ret: null};
+  if (d.age == null && !d.by) d.by = addMonths(todayISO(), 120);
+  let mode = d.age != null ? "age" : "date";
+  const by0 = goalBy(d) || addMonths(todayISO(), 120);
+  openDlg(`<div class="dlg-h"><h2>${isNew ? "Neues Vermögensziel" : "Ziel bearbeiten"}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+    <div class="dlg-b goal-dlg">
+      <div class="field"><label for="g-amt">Wie viel Vermögen willst du haben?</label><input class="input n goal-amt-in" id="g-amt" inputmode="decimal" value="${d.amount.toLocaleString("de-DE", {maximumFractionDigits: 2})}">
+        <div class="sp-chips" id="g-chips">${GOAL_AMTS.map(([a, l]) => `<button type="button" data-amt="${a}">${l}</button>`).join("")}</div></div>
+      <div class="field"><span class="lbl">Bis wann?</span><div class="seg" id="g-mode" role="group" aria-label="Frist"><button type="button" data-m="age">Mit einem Alter</button><button type="button" data-m="date">Bis zu einem Datum</button></div></div>
+      <div class="goal-dlg-2" id="g-age-row"><div class="field"><label for="g-age">Alter</label><input class="input n" id="g-age" inputmode="numeric" value="${d.age ?? 40}"></div><div class="field"><label for="g-birth">Dein Geburtsdatum</label><input class="input" type="date" id="g-birth" value="${P.birth || ""}"></div></div>
+      <div class="field" id="g-date-row"><label for="g-by">Datum</label><input class="input" type="date" id="g-by" value="${by0}" min="${addDays(todayISO(), 1)}"></div>
+      <div class="field"><label for="g-name">Name <span class="muted">(optional)</span></label><input class="input" id="g-name" value="${esc(d.name || "")}" placeholder="${esc(goalAutoName(d.amount))}" maxlength="40"></div>
+      <div class="field"><label for="g-ret">Erwartete Rendite p. a. <b class="num" id="g-ret-v"></b></label><input class="rng" type="range" id="g-ret" min="0" max="10" step="0.5" value="${(d.ret ?? pace.ret) * 100}"></div>
+      <div class="goal-prev" id="g-prev" aria-live="polite"></div>
+    </div>
+    <div class="dlg-f">${isNew ? "" : `<button class="btn danger" type="button" id="g-del">Löschen</button>`}<div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="button" id="g-ok">${isNew ? "Ziel setzen" : "Speichern"}</button></div></div>`);
+  const q = s => $(s, dlg);
+  const read = () => {
+    const amount = parseNum(q("#g-amt").value), ret = +q("#g-ret").value / 100, birth = q("#g-birth").value, age = parseNum(q("#g-age").value);
+    const by = mode === "age" ? (birth && okNum(age) ? addMonths(birth, Math.round(age * 12)) : null) : q("#g-by").value || null;
+    return {amount, ret, birth, age, by};
+  };
+  const prev = () => {
+    const x = read(), box = q("#g-prev");
+    $$("#g-mode button", dlg).forEach(b => b.setAttribute("aria-pressed", b.dataset.m === mode));
+    q("#g-age-row").hidden = mode !== "age"; q("#g-date-row").hidden = mode !== "date";
+    q("#g-ret-v").textContent = fmtPs.format(x.ret); q("#g-ret").style.setProperty("--p", x.ret * 1000 + "%");
+    $$("[data-amt]", dlg).forEach(b => b.setAttribute("aria-pressed", +b.dataset.amt === x.amount));
+    q("#g-name").placeholder = okNum(x.amount) && x.amount > 0 ? goalAutoName(x.amount) : "z. B. Erste Million";
+    if (!(okNum(x.amount) && x.amount > 0)) { box.innerHTML = `<span class="muted">Trag einen Zielbetrag ein.</span>`; return; }
+    if (mode === "age" && !x.birth) { box.innerHTML = `<span class="muted">Mit deinem Geburtsdatum rechne ich aus, wann du ${okNum(x.age) ? x.age : "…"} wirst. Es bleibt in deinen Daten.</span>`; return; }
+    if (!x.by || x.by <= todayISO()) { box.innerHTML = `<span class="neg">Die Frist muss in der Zukunft liegen.</span>`; return; }
+    const tmp = {amount: x.amount, by: x.by, ret: x.ret, created: todayISO()}, R = goalCalc(tmp, nwLive(), pace), [sc, sl] = GOAL_ST[R.status];
+    box.innerHTML = `<div class="split"><span><b>${monY(x.by)}</b> · in ${durL(R.n)}</span><span class="chip ${sc} goal-st">${sl}</span></div>
+      <div class="gp-r"><span>Dafür nötig</span><b class="num">${eur0(R.required)} / Monat</b></div>
+      <div class="gp-r"><span>Mit deiner Sparrate (${eur0(pace.save)})</span><b class="num">${eur0(R.proj)} · ${pctGoal(R.projProg)}</b></div>`;
+  };
+  $$("#g-mode button", dlg).forEach(b => b.onclick = () => { mode = b.dataset.m; prev(); });
+  $$("[data-amt]", dlg).forEach(b => b.onclick = () => { q("#g-amt").value = (+b.dataset.amt).toLocaleString("de-DE"); prev(); });
+  ["#g-amt", "#g-age", "#g-birth", "#g-by", "#g-ret"].forEach(s => q(s).addEventListener("input", prev));
+  prev();
+  q("#g-ok").onclick = () => {
+    const x = read(); let bad = null;
+    if (!(okNum(x.amount) && x.amount > 0)) bad = "#g-amt";
+    else if (mode === "age" && !x.birth) bad = "#g-birth";
+    else if (mode === "age" && !(okNum(x.age) && x.age > 0 && x.age < 120)) bad = "#g-age";
+    else if (!x.by || x.by <= todayISO()) bad = mode === "age" ? "#g-age" : "#g-by";
+    if (bad) { q(bad).setAttribute("aria-invalid", "true"); q(bad).focus(); return; }
+    const t = g || {id: "g" + uid(), created: todayISO(), start: Math.round(nwLive())};
+    Object.assign(t, {name: q("#g-name").value.trim() || goalAutoName(x.amount), amount: x.amount, ret: Math.abs(x.ret - pace.ret) < 1e-9 ? null : x.ret});
+    if (mode === "age") { P.birth = x.birth; t.age = Math.round(x.age * 12) / 12; delete t.by; } else { t.by = x.by; delete t.age; }
+    if (t.cel && x.amount > (g?.amount || 0)) delete t.cel;
+    if (isNew) (P.goals ||= []).push(t);
+    save(true); dlg.close(); haptic();
+    toast(isNew ? `Ziel „${t.name}“ gesetzt` : "Ziel gespeichert");
+    after();
+  };
+  if (!isNew) q("#g-del").onclick = () => { dlg.close(); removeWithUndo(P.goals, g, `Ziel „${g.name}“ gelöscht`, after); after(); };
+}
 VIEWS.planung = v => {
   const L = latest(), P = DB.plan;
   if (!L) { v.innerHTML = `<div class="head"><h1>Ziele & Planung</h1></div><div class="card empty" style="display:grid;justify-items:center;gap:8px"><div data-lottie="growth" style="width:140px;height:140px"></div>Erfasse zuerst eine Bewertung. <a class="link" href="#bewertung">Zur Bewertung</a></div>`; playEmpties(v); return; }
   const tot = total(L), ct = catTotals(L), G = growthStats();
-  v.innerHTML = `<div class="head"><div><h1>Ziele & Planung</h1><p>Soll-Aufteilung, Meilensteine, Prognose und deine echte Rendite. Grundlage ist die Bewertung vom ${fmtDate(L.date)} mit ${eur0(tot)}. Alle Eingaben werden sofort gespeichert.</p></div></div>
+  v.innerHTML = `<div class="head"><div><h1>Ziele & Planung</h1><p>Deine Vermögensziele, Soll-Aufteilung, Prognose und deine echte Rendite. Grundlage ist die Bewertung vom ${fmtDate(L.date)} mit ${eur0(tot)}. Alle Eingaben werden sofort gespeichert.</p></div></div>
+    <section class="card goals" id="goals"><div class="card-h"><h2>Vermögensziele</h2><button class="btn sm primary" type="button" id="g-add">${I.plus} Ziel</button></div><div class="card-b goal-list" id="goals-b"></div></section>
     <section class="card fire" id="fire"><div class="card-h"><h2>🔥 Finanzielle Freiheit</h2><span class="chip" id="fire-chip"></span></div>
       <div class="card-b" style="display:grid;gap:16px">
         <div class="fire-hero"><div><div class="eyebrow">Dein Freiheits-Ziel</div><div class="fire-big num" id="fire-target"></div><div class="muted" id="fire-sub"></div></div><div class="fire-ring" id="fire-ring"></div></div>
@@ -5520,12 +5745,17 @@ VIEWS.planung = v => {
     lineChart($("#ch-fire"), {dates, series: [{label: "Vermögen", color: "var(--chart)", values: path}, {label: "Freiheits-Ziel", color: "#EF4444", values: path.map(() => R.target), dash: true}],
       tipTitle: (d, i) => i === 0 ? "Heute" : `In ${i} Jahr${i > 1 ? "en" : ""} (${parseD(d).getFullYear()})`});
   };
-  const fset = (k, val) => { F[k] = val; save(); drawFire(); };
+  const fset = (k, val) => { F[k] = val; save(); drawFire(); drawGoals(); };
   $("#fi-exp").onchange = e => { const n = parseNum(e.target.value); okNum(n) && n >= 0 ? fset("exp", n) : e.target.setAttribute("aria-invalid", "true"); };
   $("#fi-save").onchange = e => { const n = parseNum(e.target.value); okNum(n) ? fset("save", n) : e.target.setAttribute("aria-invalid", "true"); };
   $("#fi-ret").oninput = e => fset("ret", +e.target.value / 100);
   $("#fi-wr").oninput = e => fset("wr", +e.target.value / 100);
   drawFire(); resizeFns.push(drawFire);
+
+  // wealth goals
+  function drawGoals() { drawGoalList($("#goals-b"), () => { drawGoals(); drawFire(); }); $("#g-add").hidden = !(P.goals || []).length; }
+  $("#g-add").onclick = () => goalDialog(null, {}, drawGoals);
+  drawGoals(); resizeFns.push(drawGoals);
 
   // targets
   const drawTargets = () => {
@@ -6429,7 +6659,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v70";
+const APP_VERSION = "tracky-v71";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
