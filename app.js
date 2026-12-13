@@ -239,6 +239,7 @@ let applyingRemote = false;
 /* Chunked: spreading a large array into fromCharCode overflows the call stack (Safari allows ~65k arguments). */
 const b64 = buf => { const u = new Uint8Array(buf); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
 const unb64 = str => Uint8Array.from(atob(str), c => c.charCodeAt(0));
+const devId = () => { let d = store.get("tracky-dev", null); if (!d) { d = b64(crypto.getRandomValues(new Uint8Array(6))); store.set("tracky-dev", d); } return d; };
 const deviceName = () => { const u = navigator.userAgent; return /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) ? "iPad" : /Android/.test(u) ? "Android" : /Mac/.test(u) ? "Mac" : /Windows/.test(u) ? "Windows-PC" : "Gerät"; };
 const Sync = {
   KEY: "tracky-sync",
@@ -251,10 +252,19 @@ const Sync = {
     const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
     return crypto.subtle.deriveKey({name: "PBKDF2", salt: unb64(saltB64), iterations: 310000, hash: "SHA-256"}, base, {name: "AES-GCM", length: 256}, true, ["encrypt", "decrypt"]);
   },
+  /** Fingerprint of a data state – tells "really different" apart from "the same data, uploaded again". */
+  async hash(objOrText) {
+    const txt = typeof objOrText === "string" ? objOrText : JSON.stringify(objOrText);
+    return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(txt)))].slice(0, 12).map(b => b.toString(16).padStart(2, "0")).join("");
+  },
+  /** States this device has uploaded or taken over – if GitHub hands one of them back, nothing new is waiting there. */
+  remember(h) { if (!h) return; const k = (this.state.known || []).filter(x => x !== h); k.unshift(h); this.state.known = k.slice(0, 12); this.state.base = h; },
   async seal(obj) {
+    const txt = JSON.stringify(obj), h = await this.hash(txt);
     const iv = crypto.getRandomValues(new Uint8Array(12)), key = await this.importKey();
-    const ct = await crypto.subtle.encrypt({name: "AES-GCM", iv}, key, new TextEncoder().encode(JSON.stringify(obj)));
-    return JSON.stringify({app: "tracky", v: 1, salt: this.state.salt, iv: b64(iv), ct: b64(ct), savedAt: new Date().toISOString(), device: deviceName()});
+    const ct = await crypto.subtle.encrypt({name: "AES-GCM", iv}, key, new TextEncoder().encode(txt));
+    this.sealed = h;
+    return JSON.stringify({app: "tracky", v: 1, salt: this.state.salt, iv: b64(iv), ct: b64(ct), savedAt: new Date().toISOString(), device: deviceName(), dev: devId(), h});
   },
   async open(file, key) {
     const pt = await crypto.subtle.decrypt({name: "AES-GCM", iv: unb64(file.iv)}, key || await this.importKey(), unb64(file.ct));
@@ -289,7 +299,7 @@ const Sync = {
     const key = await this.derive(pass, salt);
     this.key = key; this.state = {token, salt, keyJwk: await crypto.subtle.exportKey("jwk", key)};
     const g = await this.api("/gists", {method: "POST", body: JSON.stringify({description: "Tracky – verschlüsselte Daten (nicht löschen)", public: false, files: {"tracky.json": {content: await this.seal(DB)}}})}, token);
-    Object.assign(this.state, {gistId: g.id, lastRemote: g.updated_at, lastSyncAt: new Date().toISOString(), dirty: false});
+    Object.assign(this.state, {gistId: g.id, lastRemote: g.updated_at, lastSyncAt: new Date().toISOString(), dirty: false}); this.remember(this.sealed);
     this.persist(); this.showOk();
   },
   /** Further device: connect to an existing gist. Returns the remote data so the caller can decide. */
@@ -311,39 +321,55 @@ const Sync = {
         if (g.updated_at !== this.state.lastRemote) { this.busy = false; return this.pull(true); }
       }
       const g = await this.api("/gists/" + this.state.gistId, {method: "PATCH", body: JSON.stringify({files: {"tracky.json": {content: await this.seal(DB)}}})});
-      Object.assign(this.state, {lastRemote: g.updated_at, lastSyncAt: new Date().toISOString(), dirty: false}); this.persist(); this.showOk(); setStoreStatus();
+      Object.assign(this.state, {lastRemote: g.updated_at, lastSyncAt: new Date().toISOString(), dirty: false}); this.remember(this.sealed); this.persist(); this.showOk(); setStoreStatus();
     } catch (e) { this.status("warn", "Sync fehlgeschlagen: " + e.message); }
     this.busy = false;
   },
   async pull(fromPush) {
     if (!this.on() || this.busy) return; this.busy = true;
     try {
-      const {file, updatedAt} = await this.readGist(this.state.gistId);
-      if (updatedAt === this.state.lastRemote) { this.busy = false; if (this.state.dirty) return this.push(); this.showOk(); return; }
-      const data = await this.open(file);
-      if (this.state.dirty) { this.busy = false; return this.conflict(data, file, updatedAt); }
-      this.apply(data, updatedAt);
+      const {file, updatedAt} = await this.readGist(this.state.gistId), last = this.state.lastRemote;
+      /* Same version – or an older one: right after an upload GitHub sometimes still serves the previous copy for a
+         moment. That used to look like a change from "another device" and asked which state to keep, both with the same time. */
+      const stale = last && Date.parse(updatedAt) < Date.parse(last);
+      if (updatedAt === last || stale) { this.busy = false; if (this.state.dirty) return this.push(stale); this.showOk(); return; }
+      const data = await this.open(file), theirs = file.h || await this.hash(data);
+      const mine = this.state.dirty ? await this.hash(DB) : null;
+      if ((this.state.known || []).includes(theirs) || mine === theirs) {
+        // nothing new over there: it is a state this device already has (its own upload, or the very same data)
+        this.state.lastRemote = updatedAt; if (mine === theirs) this.state.dirty = false; this.persist(); this.busy = false;
+        if (this.state.dirty) return this.push(true);
+        this.state.lastSyncAt = new Date().toISOString(); this.persist(); this.showOk(); return;
+      }
+      if (this.state.dirty && mine !== this.state.base) { this.busy = false; return this.conflict(data, file, updatedAt); }
+      // only the other device changed something (a save here without any real change does not count)
+      this.apply(data, updatedAt, theirs);
       toast(`Neuer Stand von ${file.device || "einem anderen Gerät"} übernommen`);
     } catch (e) { this.status("warn", "Sync fehlgeschlagen: " + e.message); }
     this.busy = false;
   },
-  apply(data, updatedAt) {
+  apply(data, updatedAt, theirs) {
     RP.save("Vor dem Übernehmen vom anderen Gerät");
     applyingRemote = true;
-    DB = data; migrate(); TOT_CACHE = new WeakMap(); try { localStorage.setItem(LS_KEY, JSON.stringify(DB)); } catch {}
+    DB = data; migrate(); TOT_CACHE = new WeakMap(); const txt = JSON.stringify(DB); try { localStorage.setItem(LS_KEY, txt); } catch {}
     applyingRemote = false;
-    Object.assign(this.state, {lastRemote: updatedAt, lastSyncAt: new Date().toISOString(), dirty: false}); this.persist(); this.showOk();
+    Object.assign(this.state, {lastRemote: updatedAt, lastSyncAt: new Date().toISOString(), dirty: false}); this.remember(theirs);
+    this.hash(txt).then(h => { this.remember(h); this.persist(); });
+    this.persist(); this.showOk();
     if (!dlg.open) go();
   },
   conflict(data, file, updatedAt) {
-    const when = d => d ? new Date(d).toLocaleString(LOCALE, {day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"}) : "–";
+    const a = this.state.localChangedAt, b = file.savedAt, close = a && b && Math.abs(Date.parse(a) - Date.parse(b)) < 120000;
+    const when = d => d ? new Date(d).toLocaleString(LOCALE, {day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", ...(close ? {second: "2-digit"} : {})}) : "–";
+    const other = file.device ? (file.device === deviceName() ? `dem anderen ${file.device}` : file.device) : "dem anderen Gerät";
+    const sum = d => { const S = d.snapshots || [], L = S[S.length - 1]; return [`${S.length} Bewertungen${L ? ` (letzte ${fmtDate(L.date)})` : ""}`, `${(d.income?.entries?.length || 0) + (d.income?.orders?.length || 0)} Einkommen`, d.sport?.sessions?.length ? `${d.sport.sessions.length} Sport` : "", d.giftcards?.length ? `${d.giftcards.length} Gutscheine` : ""].filter(Boolean).join(" · "); };
     openDlg(`<div class="dlg-h"><h2>Zwei verschiedene Stände</h2></div>
-      <div class="dlg-b"><p class="sub" style="margin:0">Auf diesem Gerät und auf ${esc(file.device || "einem anderen Gerät")} wurde seit dem letzten Sync etwas geändert. Welcher Stand soll gelten? Der andere wird überschrieben.</p>
-        <div class="struct"><div class="r"><span>Dieses Gerät (${esc(deviceName())})</span><span class="num">geändert ${when(this.state.localChangedAt)}</span></div>
-        <div class="r"><span>${esc(file.device || "Anderes Gerät")}</span><span class="num">gespeichert ${when(file.savedAt)}</span></div></div>
+      <div class="dlg-b"><p class="sub" style="margin:0">Hier und auf ${esc(other)} wurde seit dem letzten Abgleich jeweils etwas geändert. Welcher Stand soll gelten? Der andere wird überschrieben.</p>
+        <div class="struct sync-cf"><div class="r"><span><b>Dieses Gerät</b> (${esc(deviceName())})<small>${esc(sum(DB))}</small></span><span class="num">zuletzt geändert<br>${when(a)}</span></div>
+        <div class="r"><span><b>${esc(file.device ? (file.device === deviceName() ? "Anderer " + file.device : file.device) : "Anderes Gerät")}</b><small>${esc(sum(data))}</small></span><span class="num">hochgeladen<br>${when(b)}</span></div></div>
         <p class="hint" style="margin:0">Tipp: Lade vorher ein Backup herunter, wenn du ganz sicher gehen willst.</p></div>
-      <div class="dlg-f"><button class="btn" type="button" data-remote>Stand von ${esc(file.device || "anderem Gerät")} nehmen</button><div class="r"><button class="btn primary" type="button" data-local>Diesen Stand behalten</button></div></div>`);
-    $("[data-remote]", dlg).onclick = () => { dlg.close(); this.apply(data, updatedAt); toast("Anderer Stand übernommen"); };
+      <div class="dlg-f"><button class="btn" type="button" data-remote>Stand von ${esc(other)} nehmen</button><div class="r"><button class="btn primary" type="button" data-local>Diesen Stand behalten</button></div></div>`);
+    $("[data-remote]", dlg).onclick = () => { dlg.close(); this.apply(data, updatedAt, file.h); toast("Anderer Stand übernommen"); };
     $("[data-local]", dlg).onclick = () => { dlg.close(); this.state.lastRemote = updatedAt; this.persist(); this.push(true); toast("Dieser Stand wird hochgeladen"); };
   },
   pairCode() { return "TRACKY1:" + btoa(JSON.stringify({g: this.state.gistId, t: this.state.token})); },
@@ -497,9 +523,14 @@ const KNOWN_DOMAINS = {
   "wirex": "wirexapp.com", "wpay": "wpay.io", "wirex pay": "wpay.io", "minipay": "minipay.opera.com", "ebay": "ebay.at", "kleinanzeigen": "kleinanzeigen.de", "vinted": "vinted.at",
 };
 const favicon = d => `https://www.google.com/s2/favicons?domain=${encodeURIComponent(d)}&sz=64`;
+/** A name matches where a word starts – short names only as a whole word: "On Running" must not hit "ing",
+    "Sparkasse" not "spar"; "Raiffeisenbank" still finds "raiffeisen". */
+const hasWord = (text, k) => { const t = norm(text), w = norm(k), L = /[\p{L}\p{N}]/u; let i = t.indexOf(w);
+  while (i >= 0) { if (!L.test(t[i - 1] || "") && (w.length > 4 || !L.test(t[i + w.length] || ""))) return true; i = t.indexOf(w, i + 1); }
+  return false; };
+const byLongest = M => Object.keys(M).sort((a, b) => b.length - a.length);
 function guessDomain(name) {
-  const n = (name || "").toLowerCase();
-  const hit = Object.keys(KNOWN_DOMAINS).sort((a, b) => b.length - a.length).find(k => n === k || n.startsWith(k + " ") || n.includes(k));
+  const hit = byLongest(KNOWN_DOMAINS).find(k => hasWord(name, k));
   return hit ? KNOWN_DOMAINS[hit] : "";
 }
 const initials = n => { const w = String(n || "?").replace(/[^\p{L}\p{N} ]/gu, " ").trim().split(/\s+/); return ((w[0]?.[0] || "?") + (w[1]?.[0] || w[0]?.[1] || "")).toUpperCase(); };
@@ -1122,6 +1153,26 @@ const LOTTIE = {
   spfire: "https://assets-v2.lottiefiles.com/a/adb3e3ca-8046-415b-929f-0dd8ba469ff8/WOc8xC0eVd.json",
   spswim: "https://assets-v2.lottiefiles.com/a/462ac92a-117c-11ee-9ee7-df0f5eb780fa/Mp7yjuPVNA.json",
   spsauna: "https://assets-v2.lottiefiles.com/a/dc9b57f4-23ca-40eb-9af7-6f5ab4f3c695/0Hz8YBn9HA.json",
+  spbike: "https://assets-v2.lottiefiles.com/a/6556c917-ace5-4328-946e-9cdfdb787e0a/d2RYm3x2qq.json",
+  sphike: "https://assets-v2.lottiefiles.com/a/046ae3fc-116e-11ee-9897-23336632ff48/DeT0lOcSrX.json",
+  spwalk: "https://assets-v2.lottiefiles.com/a/6cd1f2c4-1172-11ee-8e6d-4fb0902f9b7b/kbjbX30NRL.json",
+  spyoga: "https://assets-v2.lottiefiles.com/a/2cd9edf0-4969-11ee-a4a3-7bde19ce54bd/9nffwExgqD.json",
+  spbox: "https://assets-v2.lottiefiles.com/a/f077db7a-1163-11ee-b7d1-332a44be26f8/eshoYBfebV.json",
+  sptennis: "https://assets-v2.lottiefiles.com/a/8804b116-1169-11ee-a25d-e369997cb3d9/3XSx0d4Lgt.json",
+  spdance: "https://assets-v2.lottiefiles.com/a/fe632f4e-1183-11ee-a7c7-6f9a98682e62/YKZdDDmP0i.json",
+  spski: "https://assets-v2.lottiefiles.com/a/801e654e-4ee6-11ef-b363-c7a95e56d786/xIryqMbLmd.json",
+  spclimb: "https://assets-v2.lottiefiles.com/a/ec2ebf58-1185-11ee-886c-3bebb981b6b0/ESxasQ3rpp.json",
+  sphiit: "https://assets-v2.lottiefiles.com/a/da5237d0-08df-4a9d-bb9c-92f69557c30f/UaLc5ewdwI.json",
+  spskate: "https://assets-v2.lottiefiles.com/a/fc4aa732-1188-11ee-af37-77035b15c506/KjQvwZCjoS.json",
+  spstretch: "https://assets-v2.lottiefiles.com/a/337515f2-ba01-4224-b85f-0a935192ce01/KhCoG3ZNPf.json",
+  hdstocks: "https://assets-v2.lottiefiles.com/a/0316ee7e-e404-11ee-aaf2-db88b47d5cd4/kHBge3cdj8.json",
+  hdcrypto: "https://assets-v2.lottiefiles.com/a/7728ac6e-1176-11ee-b9fc-9f02f7edc4c0/VTvrjyg1vP.json",
+  hdgold: "https://assets-v2.lottiefiles.com/a/4aee05b8-1171-11ee-aebc-033b1299bb80/dB9p7DGESN.json",
+  hdincome: "https://assets-v2.lottiefiles.com/a/4d1ef586-1185-11ee-ade0-63000bc5f04d/6wCQXB1oU1.json",
+  calendar: "https://assets-v2.lottiefiles.com/a/a75b65ca-1185-11ee-8a4a-17d3e60c2471/YtGL21TRnx.json",
+  bars: "https://assets-v2.lottiefiles.com/a/a6b9e008-edb4-11ef-9f57-bff47be641f9/FAz6zArZt6.json",
+  rocket: "https://assets-v2.lottiefiles.com/a/e215d8a2-1172-11ee-a51d-03c397823a85/IlncaaoM2y.json",
+  sprout: "https://assets-v2.lottiefiles.com/a/416c70ce-117b-11ee-b0fd-af4dc6633723/mBXUwH1ZEm.json",
 };
 /** Empty state with a looping animation (falls back to text only). */
 const emptyAnim = (name, text, size = 130, loop = true) => `<div class="empty empty-anim" style="display:grid;justify-items:center;gap:6px;padding:16px 0"><div data-lottie="${name}" data-loop="${loop}" style="width:${size}px;height:${size}px"></div><span>${text}</span></div>`;
@@ -1142,7 +1193,7 @@ async function playLottie(el, name, loop = false) {
   if (reduced()) return false;
   try {
     const lottie = await loadLottie(), anim = lottie.loadAnimation({container: el, renderer: "svg", loop, autoplay: true, path: LOTTIE[name]});
-    anim.__el = el;
+    anim.__el = el; anim.addEventListener("DOMLoaded", () => el.classList.add("lt-on"));
     if (loop) { LOOPS.add(anim); lottieIO?.observe(el); }
     else anim.addEventListener("complete", () => setTimeout(() => { if (!el.isConnected) anim.destroy(); }, 4000));
     return true;
@@ -1834,17 +1885,24 @@ function todayMovers() {
   allHoldings().filter(({a}) => isLive(a)).forEach(({h, a}) => {
     const x = hVal(h); if (x.value == null || x.change == null || !x.fresh || !x.qty) return;
     const k = hKey(h), d = x.value - x.value / (1 + x.change);
-    const m = by.get(k) || {h, name: h.name || h.symbol, value: 0, delta: 0, change: x.change, plats: new Set()};
+    const q = QUOTES[k], m = by.get(k) || {h, name: h.name || h.symbol, value: 0, delta: 0, change: x.change, plats: new Set(), price: x.price, ccy: q?.currency, native: q?.price};
     m.value += x.value; m.delta += d; m.plats.add(a.provider || a.name); by.set(k, m);
   });
   const all = [...by.values()], tot = all.reduce((t, m) => t + m.delta, 0), val = all.reduce((t, m) => t + m.value, 0);
   return {all, tot, val, up: all.filter(m => m.delta > 0.005).sort((x, y) => y.delta - x.delta), down: all.filter(m => m.delta < -0.005).sort((x, y) => x.delta - y.delta)};
 }
+/** Live price of one unit: "64,12 €", for foreign listings also the original ("69,80 $"), for metals per ounce. */
+const CCY_SIGN = {USD: "$", GBP: "£", CHF: "CHF", JPY: "¥"};
+function moverPx(m) {
+  if (m.price == null) return "";
+  const per = m.h.type === "metal" ? " je oz" : "", fx = m.ccy && m.ccy !== "EUR" && m.native > 0 && m.h.type !== "metal" ? ` (${fmtPx(m.native)} ${CCY_SIGN[m.ccy] || m.ccy})` : "";
+  return `${fmtPx(m.price)} €${per}${fx}`;
+}
 function paintMovers() {
   const el = $("#ov-movers"); if (!el) return;
   const M = todayMovers(), n = 4;
   if (!allHoldings().some(({a}) => isLive(a))) { el.innerHTML = `<div class="card-h"><h2>Heute live</h2></div><div class="card-b"><p class="sub" style="margin:0">Sobald du Positionen mit Live-Kurs erfasst hast (Aktien, ETFs, Krypto, Gold), siehst du hier täglich deine größten Gewinner und Verlierer.</p></div>`; return; }
-  const row = m => `<div class="mv-row"><span class="nm with-logo">${holdingLogo(m.h)}<span><b>${esc(m.name)}</b><small>${esc([...m.plats].join(", "))} · ${eur0(m.value)}</small></span></span>
+  const row = m => `<div class="mv-row"><span class="nm with-logo">${holdingLogo(m.h)}<span><b>${esc(m.name)}</b><small><span class="mv-px px num" title="Live-Kurs">${moverPx(m)}</span> · ${esc([...m.plats].join(", "))} · ${eur0(m.value)}</small></span></span>
       <span class="r"><b class="num ${cls(m.delta)}">${sEur(m.delta)}</b><small class="num ${cls(m.change)}">${pct(m.change)}</small></span></div>`;
   const col = (title, list, empty) => `<div class="mv-col"><div class="eyebrow">${title}</div>${list.length ? list.slice(0, n).map(row).join("") : `<p class="muted" style="margin:8px 0 0;font-size:13px">${empty}</p>`}</div>`;
   el.innerHTML = `<div class="card-h"><h2 class="inl" style="gap:8px"><span class="live-dot" aria-hidden="true"></span>Heute live</h2>
@@ -2166,6 +2224,37 @@ function heroChart(tot) {
   $$("#hero-rng button").forEach(b => b.onclick = () => { if (range === b.dataset.v) return; range = b.dataset.v; store.set("hero-range", range); haptic(); draw(); });
   draw(); resizeFns.push(() => { if (box.isConnected) draw(); });
 }
+/** Overview key figure: animated icon, colour, value and a small chart of the period behind it. */
+function kpiX(l, val, d, icon, anim, c, delta, series, bars) {
+  const tone = delta > 0.5 ? "up" : delta < -0.5 ? "down" : "flat";
+  return `<div class="kpi kx kx-${tone}" style="--kc:${c}"><div class="kh"><span class="kic kx-ic"><span class="kx-l" data-lottie="${anim}" data-loop="false" aria-hidden="true"><span class="lt-fb">${icon}</span></span></span><span class="eyebrow">${l}</span></div>
+    <div class="v num">${val}</div><div class="d num">${d}</div>${kxSpark(series, bars)}</div>`;
+}
+function kxSpark(vals, bars) {
+  const V = (vals || []).filter(x => Number.isFinite(x)); if (V.length < 2) return "";
+  if (bars) {
+    // gain per month as bars; the zero line sits as low as the losses allow
+    const D = V.slice(1).map((x, i) => x - V[i]), hi = Math.max(0, ...D), lo = Math.min(0, ...D), r = hi - lo || 1, base = 3 + hi / r * 25, w = 100 / D.length;
+    return `<svg class="kx-sp" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="100" y1="${base.toFixed(2)}" y2="${base.toFixed(2)}" class="kx-base"/>${D.map((x, i) => { const h = Math.max(.8, Math.abs(x) / r * 25); return `<rect x="${(i * w + w * .26).toFixed(2)}" width="${(w * .48).toFixed(2)}" y="${(x >= 0 ? base - h : base).toFixed(2)}" height="${h.toFixed(2)}" class="${x >= 0 ? "p" : "n"}"/>`; }).join("")}</svg>`;
+  }
+  const lo = Math.min(...V), hi = Math.max(...V), r = hi - lo || 1, X = i => i / (V.length - 1) * 100, Y = v => 27 - (v - lo) / r * 23;
+  const line = V.map((v, i) => `${i ? "L" : "M"}${X(i).toFixed(2)} ${Y(v).toFixed(2)}`).join(" "), id = "kx" + Math.random().toString(36).slice(2, 7);
+  return `<svg class="kx-sp" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--kc)" stop-opacity=".32"/><stop offset="1" stop-color="var(--kc)" stop-opacity="0"/></linearGradient></defs>
+    <path d="${line} L100 30 L0 30 Z" fill="url(#${id})"/><path d="${line}" fill="none" stroke="var(--kc)" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+}
+/** Last valuation older than 30 days: say so loudly – the numbers are out of date. "Später" hides it for three days. */
+function staleBanner(L, days) {
+  if (days <= 30) return "";
+  const snooze = store.get("stale-snooze", null); if (snooze && snooze.d === L.date && Date.now() < snooze.until) return "";
+  const lvl = days > 60 ? "hot" : "";
+  return `<div class="stale-bn ${lvl}" id="ov-stale" role="status"><span class="stale-anim" data-lottie="calendar" data-loop="false" aria-hidden="true"><span class="lt-fb">📅</span></span>
+    <div class="stale-t"><b>Deine letzte Bewertung ist ${days} Tage alt</b><span>Stichtag ${fmtDate(L.date)} – Vermögen, Verlauf und Ziele zeigen einen veralteten Stand. Ein neuer Monatsabschluss dauert nur ein paar Minuten.</span></div>
+    <div class="stale-a"><a class="btn primary" href="#bewertung">${I.plusCircle} Jetzt bewerten</a><button class="btn ghost sm" type="button" id="stale-later">Später</button></div></div>`;
+}
+function bindStale(v) {
+  const b = $("#stale-later", v); if (!b) return;
+  b.onclick = () => { store.set("stale-snooze", {d: latest().date, until: Date.now() + 3 * 864e5}); const el = $("#ov-stale", v); el.classList.add("out"); setTimeout(() => el.remove(), 260); };
+}
 VIEWS.uebersicht = v => {
   const S = DB.snapshots;
   if (!S.length) {
@@ -2186,10 +2275,11 @@ VIEWS.uebersicht = v => {
   const remind = backupDue() ? `<div class="msg msg-row"><span>Deine Daten liegen nur in diesem Browser. Lade ein Backup herunter, damit nichts verloren geht.</span><a class="btn sm" href="#daten">${I.download} Zum Backup</a></div>` : "";
   const hasLive = allHoldings().length > 0;
 
-  v.innerHTML = remind + recapBanner() + healthBanner() + `<div id="ov-nm"></div>` + `
+  const staleDays = Math.floor((Date.now() - parseD(L.date)) / 864e5);
+  v.innerHTML = remind + staleBanner(L, staleDays) + recapBanner() + healthBanner() + `<div id="ov-nm"></div>` + `
     <section class="hero hero-ov">
       <div class="hero-top">
-        <div class="eyebrow" id="hero-eb">Nettovermögen · Stichtag ${fmtDateL(L.date)}</div>
+        <div class="eyebrow" id="hero-eb">Nettovermögen · Stichtag ${fmtDateL(L.date)}${staleDays > 30 ? ` <a class="hero-stale" href="#bewertung" title="Letzte Bewertung ist ${staleDays} Tage alt">⚠ ${staleDays} Tage alt</a>` : ""}</div>
         <div class="hero-row"><div class="hero-total num" id="hero-total">${heroHTML(tot)}</div>${privBtn()}</div>
         <div class="hero-meta">
           <span class="chip" id="hero-dl"></span><span id="hero-dt"></span>
@@ -2205,11 +2295,11 @@ VIEWS.uebersicht = v => {
         <a class="btn primary" href="#bewertung">${I.plusCircle} Neue Bewertung</a>
       </div>
     </section>
-    <section class="kpis">
-      ${kpi("Seit letztem Stichtag", P ? sEur0(tot - ptot) : "–", P ? `<span class="${cls(tot - ptot)}">${pct(tot / ptot - 1)}</span> <span class="muted">ggü. ${fmtDate(P.date)}</span>` : "", I.trendingUp)}
-      ${kpi("Seit Jahresbeginn", ytdBase ? sEur0(tot - total(ytdBase)) : "–", ytdBase ? `<span class="${cls(tot - total(ytdBase))}">${pct(tot / total(ytdBase) - 1)}</span> <span class="muted">ggü. ${fmtDate(ytdBase.date)}</span>` : '<span class="muted">kein Vorjahreswert</span>', I.calendar)}
-      ${kpi("12 Monate", y1 ? sEur0(tot - total(y1)) : "–", y1 ? `<span class="${cls(tot - total(y1))}">${pct(tot / total(y1) - 1)}</span> <span class="muted">ggü. ${fmtDate(y1.date)}</span>` : '<span class="muted">noch kein Jahr erfasst</span>', I.chartColumn)}
-      ${kpi("Ø Zuwachs pro Monat", G ? sEur0(G.perMonth) : "–", G ? `<span class="muted">Wachstum ${pct(G.cagr).replace("+", "")} p. a. seit ${fmtDate(S[0].date)}</span>` : "", I.layers)}
+    <section class="kpis kx-row" id="ov-kpis">
+      ${kpiX("Seit letztem Stichtag", P ? sEur0(tot - ptot) : "–", P ? `<span class="${cls(tot - ptot)}">${pct(tot / ptot - 1)}</span> <span class="muted">ggü. ${fmtDate(P.date)}</span>` : "", I.trendingUp, "sprout", "#10B981", P ? tot - ptot : 0, S.slice(-8).map(total))}
+      ${kpiX("Seit Jahresbeginn", ytdBase ? sEur0(tot - total(ytdBase)) : "–", ytdBase ? `<span class="${cls(tot - total(ytdBase))}">${pct(tot / total(ytdBase) - 1)}</span> <span class="muted">ggü. ${fmtDate(ytdBase.date)}</span>` : '<span class="muted">kein Vorjahreswert</span>', I.calendar, "calendar", "#0EA5E9", ytdBase ? tot - total(ytdBase) : 0, ytdBase ? S.filter(s => s.date >= ytdBase.date).map(total) : [])}
+      ${kpiX("12 Monate", y1 ? sEur0(tot - total(y1)) : "–", y1 ? `<span class="${cls(tot - total(y1))}">${pct(tot / total(y1) - 1)}</span> <span class="muted">ggü. ${fmtDate(y1.date)}</span>` : '<span class="muted">noch kein Jahr erfasst</span>', I.chartColumn, "bars", "#8B5CF6", y1 ? tot - total(y1) : 0, y1 ? S.filter(s => s.date >= y1.date).map(total) : [])}
+      ${kpiX("Ø Zuwachs pro Monat", G ? sEur0(G.perMonth) : "–", G ? `<span class="muted">Wachstum ${pct(G.cagr).replace("+", "")} p. a. seit ${fmtDate(S[0].date)}</span>` : "", I.layers, "rocket", "#F59E0B", G ? G.perMonth : 0, S.slice(-13).map(total), true)}
     </section>
     <section class="card ov-goal" id="ov-goal"></section>
     <section class="card" id="ov-movers"></section>
@@ -2257,7 +2347,7 @@ VIEWS.uebersicht = v => {
       </div>
     </section>
     <section class="card ov-sport" id="ov-sport"></section>`;
-  spOvCard($("#ov-sport")); ovGoalCard($("#ov-goal"));
+  spOvCard($("#ov-sport")); ovGoalCard($("#ov-goal")); playEmpties(v); bindStale(v);
 
   // this month: income, open Lieferando money, valuation reminder
   {
@@ -2269,7 +2359,7 @@ VIEWS.uebersicht = v => {
     $("#ov-month").innerHTML =
       card("#einkommen", kpi(`Einkommen ${monthLabel(M).split(" ")[0]}`, eur0(inc), incP ? `<span class="${cls(inc - incP)}">${sEur0(inc - incP)}</span> <span class="muted">ggü. Vormonat</span>` : '<span class="muted">zum Einkommen</span>', I.banknote).replace(/^<div class="kpi">|<\/div>$/g, "")) +
       card("#lieferando", kpi("Lieferando offen", eur(open), open ? `<span class="muted">${debts.map(d => d.code).slice(0, 4).join(", ")}${debts.length > 4 ? " …" : ""}</span>` : '<span class="pos">alle haben bezahlt</span>', lfIcon()).replace(/^<div class="kpi">|<\/div>$/g, "")) +
-      card("#bewertung", kpi("Letzte Bewertung", days === 0 ? "heute" : `vor ${days} Tag${days === 1 ? "" : "en"}`, due ? '<span class="chip warn">Zeit für eine neue Bewertung</span>' : `<span class="muted">${fmtDate(L.date)}</span>`, I.history).replace(/^<div class="kpi">|<\/div>$/g, ""));
+      `<a class="kpi kpi-link${due ? " kpi-due" : ""}" href="#bewertung">` + (kpi("Letzte Bewertung", days === 0 ? "heute" : `vor ${days} Tag${days === 1 ? "" : "en"}`, due ? '<span class="chip warn">Zeit für eine neue Bewertung</span>' : `<span class="muted">${fmtDate(L.date)}</span>`, I.history).replace(/^<div class="kpi">|<\/div>$/g, "")) + "</a>";
   }
 
   // allocation: donut of asset categories + legend with amount, share and change
@@ -2834,6 +2924,8 @@ function drawTreemap(animate) {
   }).join("");
   $$(".tm", box).forEach((t, i) => t.onclick = () => { const it = shown[i]; if (!it) return; const r = allHoldings().find(z => hKey(z.h) === it.k); if (r) holdingDialog(r.a, r.h, () => go(true)); });
 }
+/** Page art per category: an animation that says what the page is about (emoji while it loads or offline). */
+const CAT_ART = {wertpapiere: ["hdstocks", "📈"], krypto: ["hdcrypto", "💎"], edelmetalle: ["hdgold", "🪙"], einkommen: ["hdincome", "💶"]};
 function catView(v, key) {
   const S = DB.snapshots, label = catLabel(key), color = catColor(key);
   const intro = key === "krypto" ? "Alle Coins, Wallets und Krypto-Börsen auf einen Blick." : key === "edelmetalle" ? "Gold, Silber, Platin und Palladium – Münzen und Barren mit Live-Kurs, in Feinunzen und Gramm." : "Alle Depots, Aktien, ETFs und Fonds auf einen Blick.";
@@ -2846,8 +2938,10 @@ function catView(v, key) {
   const accs = DB.accounts.filter(a => a.cat === key && (!a.archived || L.values[a.id]));
   const holdType = key === "krypto" ? "crypto" : key === "edelmetalle" ? "metal" : "stock";
 
+  const art = CAT_ART[key] || CAT_ART.wertpapiere;
   v.innerHTML = `
-    <section class="hero">
+    <section class="hero cat-hero" style="--cc:${color}">
+      <div class="cat-art" data-lottie="${art[0]}" aria-hidden="true"><span class="lt-fb">${art[1]}</span></div>
       <div>
         <div class="eyebrow inl" style="gap:8px">${catChip(key, "sm")}${esc(label)} · Stichtag ${fmtDateL(L.date)}</div>
         <div class="hero-row"><div class="hero-total num">${heroHTML(val)}</div>${privBtn()}</div>
@@ -2881,6 +2975,7 @@ function catView(v, key) {
     <section class="card" id="cv-mix" hidden></section>
     <section class="card" id="cv-pos-card"></section>
     <section class="card"><div class="card-h"><h2>Konten</h2><a class="btn ghost sm" href="#konten">Zu Vermögen</a></div><div class="tbl-wrap" style="margin-top:8px"><table id="cv-accs"></table></div></section>`;
+  playEmpties(v);
 
   // chart
   let range = store.get("cv-range", "all");
@@ -3083,7 +3178,7 @@ let incMonth = null, incFilter = "alle";
 VIEWS.einkommen = v => {
   const items = incomeItems();
   incMonth ||= store.get("inc-month", null) || todayISO().slice(0, 7);
-  v.innerHTML = `<div class="head"><div><h1>Einkommen</h1><p>Was du im Monat verdient hast und woher: Gehalt, Lieferando-Bestellungen, Cashback, Willhaben-Deals, Zinsen und Sonstiges.</p></div>
+  v.innerHTML = `<div class="head cat-head" style="--cc:#10B981"><div class="cat-art" data-lottie="hdincome" aria-hidden="true"><span class="lt-fb">💶</span></div><div><span class="eyebrow">Was reinkommt</span><h1>Einkommen</h1><p>Was du im Monat verdient hast und woher: Gehalt, Lieferando-Bestellungen, Cashback, Willhaben-Deals, Zinsen und Sonstiges.</p></div>
       <div class="quick">
         <button class="btn" type="button" id="inc-month">${I.calendarDays} Monat erfassen</button>
         <button class="btn primary" type="button" data-new="lieferando">${lfIcon()} Lieferando-Bestellung</button>
@@ -3105,6 +3200,7 @@ VIEWS.einkommen = v => {
       <div class="card" id="inc-deals"></div>
     </section>
     <section class="card"><div class="card-h"><h2>Einträge</h2><div class="actions"><div class="seg" id="inc-filter"></div><button class="btn sm" type="button" id="inc-csv">${I.download} CSV</button></div></div><div class="tbl-wrap" style="margin-top:8px"><table id="inc-list"></table></div></section>`;
+  playEmpties(v);
   const render = () => {
     const all = incomeItems(), M = incMonth, prevM = shiftMonth(M, -1);
     const inM = all.filter(x => monthOf(x.date) === M), inP = all.filter(x => monthOf(x.date) === prevM);
@@ -3890,8 +3986,11 @@ const GIFT_SHOPS = {"amazon": "amazon.de", "ikea": "ikea.com", "zalando": "zalan
   "xbox": "xbox.com", "nintendo": "nintendo.com", "wolt": "wolt.com", "foodora": "foodora.at", "mjam": "foodora.at", "billa": "billa.at", "spar": "spar.at", "hofer": "hofer.at", "rewe": "rewe.de", "dm": "dm.at",
   "bipa": "bipa.at", "müller": "mueller.at", "xxxlutz": "xxxlutz.at", "decathlon": "decathlon.at", "about you": "aboutyou.at", "booking": "booking.com", "airbnb": "airbnb.com", "eventim": "eventim.de",
   "oeticket": "oeticket.com", "cineplexx": "cineplexx.at", "starbucks": "starbucks.at", "zara": "zara.com", "nike": "nike.com", "adidas": "adidas.at", "intersport": "intersport.at", "hervis": "hervis.at",
-  "otto": "otto.de", "ebay": "ebay.at", "lieferando": "lieferando.at", "uber": "uber.com", "bahn": "bahn.de", "öbb": "oebb.at", "obb": "oebb.at", "lego": "lego.com", "flaschenpost": "flaschenpost.de"};
-const giftDomain = g => g.domain || GIFT_SHOPS[Object.keys(GIFT_SHOPS).sort((a, b) => b.length - a.length).find(k => norm(g.shop || "").includes(k))] || guessDomain(g.shop || "") || "";
+  "otto": "otto.de", "ebay": "ebay.at", "lieferando": "lieferando.at", "uber": "uber.com", "bahn": "bahn.de", "öbb": "oebb.at", "obb": "oebb.at", "lego": "lego.com", "flaschenpost": "flaschenpost.de",
+  "on running": "on.com", "on": "on.com", "jysk": "jysk.at", "interspar": "spar.at", "eurospar": "spar.at", "donauzentrum": "donauzentrum.at", "donau zentrum": "donauzentrum.at", "westfield": "donauzentrum.at", "shopping city süd": "scs.at", "scs": "scs.at",
+  "humanic": "humanic.net", "deichmann": "deichmann.com", "c&a": "c-and-a.com", "peek & cloppenburg": "peek-cloppenburg.at", "libro": "libro.at", "morawa": "morawa.at", "kika": "kika.at", "leiner": "leiner.at",
+  "hornbach": "hornbach.at", "obi": "obi.at", "bauhaus": "bauhaus.at", "tchibo": "tchibo.at", "lush": "lush.com", "sephora": "sephora.at", "rituals": "rituals.com", "mcdonald": "mcdonalds.at", "vapiano": "vapiano.com"};
+const giftDomain = g => g.domain || GIFT_SHOPS[byLongest(GIFT_SHOPS).find(k => hasWord(g.shop, k))] || guessDomain(g.shop || "") || "";
 const giftcards = () => DB.giftcards || (DB.giftcards = []);
 const giftActive = g => !g.redeemed && (+g.amount || 0) > .004 && !(g.expires && daysUntil(g.expires) < 0);
 /** Masked secret with eye (shows it for 30 s) and copy (works without showing it). */
@@ -4005,6 +4104,56 @@ const SPORT = {
   other: {l: "Andere", e: "✨", c: "#06B6D4", c2: "#5EEAD4"},
 };
 const SP_SHORT = {run: "Laufen", gym: "Gym", swim: "Schwimmen", sauna: "Sauna", other: "Myclubs"};
+/* Apple Health brings dozens of sports: each gets its own symbol, colours, emoji and – where there is one – an animation. */
+const SPX = {
+  bike: spSvg(`<circle cx="5.5" cy="17.5" r="3.5"/><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1.2"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/>`),
+  hike: spSvg(`<path d="m8 3 4 8 5-5 5 15H2L8 3z"/><path d="M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19"/>`),
+  walk: spSvg(`<path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/><path d="M16 17h4M4 13h4"/>`),
+  yoga: spSvg(`<circle cx="12" cy="4.5" r="2"/><path d="M12 7.5v5.5"/><path d="M4.5 10.5 12 13l7.5-2.5"/><path d="M5 20c2.3-2.6 4.6-3.8 7-3.8s4.7 1.2 7 3.8"/><path d="M8.5 17.5 12 13l3.5 4.5"/>`),
+  stretch: spSvg(`<path d="M12.8 19.6A2 2 0 1 0 14 16H2"/><path d="M17.5 8a2.5 2.5 0 1 1 2 4H2"/><path d="M9.8 4.4A2 2 0 1 1 11 8H2"/>`),
+  box: spSvg(`<path d="M7 11V7a4 4 0 0 1 4-4h3a5 5 0 0 1 5 5v4a5 5 0 0 1-5 5H9a2 2 0 0 1-2-2z"/><path d="M7 11H5.5a2 2 0 0 0 0 4H7"/><path d="M9 17v4h8v-4"/><path d="M11 7h4"/>`),
+  racket: spSvg(`<ellipse cx="9.5" cy="9.5" rx="5.5" ry="6.5" transform="rotate(-45 9.5 9.5)"/><path d="m13.5 13.5 7 7"/><path d="M6.5 6.5l6 6M5.2 9.6l4.2 4.2M9.6 5.2l4.2 4.2"/><circle cx="19" cy="5" r="2"/>`),
+  dance: spSvg(`<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>`),
+  ski: spSvg(`<circle cx="16" cy="4" r="2"/><path d="m3 17 18 5"/><path d="m7 12 4-4 4 2-2 4 4 3"/><path d="M11 8 8.5 6.5"/>`),
+  climb: spSvg(`<path d="M4 21 11 4l9 17"/><path d="M8 13h6"/><circle cx="12.5" cy="9" r="1"/><circle cx="15" cy="16" r="1"/><circle cx="9" cy="17" r="1"/>`),
+  ball: spSvg(`<circle cx="12" cy="12" r="9"/><path d="m12 7 4 3-1.5 4.5h-5L8 10z"/><path d="M12 3v4M21 10.5l-5-.5M17.5 19.5l-3-5M6.5 19.5l3-5M3 10.5l5-.5"/>`),
+  row: spSvg(`<path d="M2 18c2 0 2-1.5 4-1.5S8 18 10 18s2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5"/><path d="m4 14 16-10"/><path d="m17 3 4 2-1.5 2.5-4-2z"/>`),
+  stairs: spSvg(`<path d="M3 20h5v-5h5v-5h5V5h3"/>`),
+};
+const SPA = (k, l, e, c, c2, ic, lottie) => ({k, l, e, c, c2, ic, lottie});
+const SP_ACTS = [
+  [/^(rad|cycling|spinning|indoor.?cycl|e-?bike|mountainbike|mtb|rennrad)/i, SPA("bike", "Radfahren", "🚴", "#F97316", "#FDBA74", SPX.bike, "spbike")],
+  [/^(wandern|hiking|bergwandern|bergsteigen|klettersteig|skitour)/i, SPA("hike", "Wandern", "🥾", "#16A34A", "#86EFAC", SPX.hike, "sphike")],
+  [/^(gehen|spazier|walking)/i, SPA("walk", "Spazieren", "🚶", "#0EA5E9", "#7DD3FC", SPX.walk, "spwalk")],
+  [/^(yoga|pilates|barre|mind|meditation)/i, SPA("yoga", null, "🧘", "#A855F7", "#E9D5FF", SPX.yoga, "spyoga")],
+  [/^(dehnen|stretch|cooldown|mobility|beweglich|flexib|faszien)/i, SPA("stretch", null, "🤸", "#14B8A6", "#99F6E4", SPX.stretch, "spstretch")],
+  [/^(box|kickbox|kampfsport|martial|mma|muay|thai|karate|judo|taekwondo)/i, SPA("box", null, "🥊", "#EF4444", "#FCA5A5", SPX.box, "spbox")],
+  [/^(tennis|padel|squash|badminton|tischtennis|pickleball|racquet)/i, SPA("racket", null, "🎾", "#65A30D", "#D9F99D", SPX.racket, "sptennis")],
+  [/^(tanz|dance|zumba)/i, SPA("dance", "Tanzen", "💃", "#EC4899", "#F9A8D4", SPX.dance, "spdance")],
+  [/^(ski|langlauf|snowboard|rodeln)/i, SPA("ski", null, "⛷️", "#38BDF8", "#E0F2FE", SPX.ski, "spski")],
+  [/^(kletter|boulder|climb)/i, SPA("climb", null, "🧗", "#D97706", "#FCD34D", SPX.climb, "spclimb")],
+  [/^(hiit|crosstrain|crossfit|cardio|zirkel|functional|bootcamp|seilspring|jump|tabata|bodyweight|aerobic)/i, SPA("hiit", null, "⚡", "#CA8A04", "#FDE047", SPI.bolt, "sphiit")],
+  [/^(fußball|fussball|basketball|volleyball|handball|soccer|football|hockey|rugby)/i, SPA("ball", null, "⚽", "#22C55E", "#BBF7D0", SPX.ball, null)],
+  [/^(rudern|rowing|paddel|kajak|kanu|sup|surf)/i, SPA("row", null, "🚣", "#0891B2", "#67E8F9", SPX.row, null)],
+  [/^(treppen|stair)/i, SPA("stairs", "Treppensteigen", "🪜", "#64748B", "#CBD5E1", SPX.stairs, null)],
+  [/^(golf)/i, SPA("golf", "Golf", "⛳", "#15803D", "#BBF7D0", SPI.flag, null)],
+  [/^(aqua|wasser)/i, SPA("aqua", null, "🌊", "#3B82F6", "#7DD3FC", SPI.swim, "spswim")],
+  [/^(lauf|jogg|run)/i, SPA("run2", "Laufen", "🏃", "#FF4D6D", "#FF8A5B", SPI.run, "sprun")],
+  [/^(skat|inline|eislauf)/i, SPA("skate", null, "⛸️", "#6366F1", "#C7D2FE", SPI.shoe, "spskate")],
+];
+const SP_LOTTIE = {run: "sprun", gym: "spgym", swim: "spswim", sauna: "spsauna"};
+/** Look of one session: symbol, colours, emoji, label, animation. */
+function spVis(s) {
+  if (s.type !== "other") return {k: s.type, l: SPORT[s.type].l, e: SPORT[s.type].e, c: SPORT[s.type].c, c2: SPORT[s.type].c2, ic: SPI[s.type], lottie: SP_LOTTIE[s.type]};
+  const a = String(s.act || "").trim(), m = SP_ACTS.find(([re]) => re.test(a));
+  if (s.via === "myclubs" && !m) return {k: "other", l: a || "Myclubs", e: "✨", c: SPORT.other.c, c2: SPORT.other.c2, ic: SPI.other, lottie: null};
+  return m ? {...m[1], l: m[1].k === "walk" ? "Spazieren" : a || m[1].l} : {k: "other", l: a || "Training", e: "✨", c: SPORT.other.c, c2: SPORT.other.c2, ic: SPI.other, lottie: null};
+}
+const spIconS = (s, cls = "") => { const x = spVis(s); return `<span class="sp-ic ${cls}" style="--c:${x.c};--c2:${x.c2}" aria-hidden="true">${x.ic}</span>`; };
+/** A walk is only a workout from one hour on – shorter ones are everyday life and stay out of every count and list. */
+const isWalk = s => s.type === "other" && /^(gehen|spazier|walking)/i.test(String(s.act || "").trim());
+const spHidden = s => isWalk(s) && !(+s.min >= 60);
+const spList = () => sport().sessions.filter(s => !spHidden(s));
 const SP_TRAIN = ["run", "gym", "swim", "other"];
 /** Sauna is recovery: never a training (no minutes, no unit). */
 const isTrain = s => s.type !== "sauna";
@@ -4023,7 +4172,7 @@ const FEEL = ["😫", "😕", "🙂", "😀", "🔥"];
 const sport = () => DB.sport || (DB.sport = {sessions: [], goals: {}});
 const spArr = k => (sport()[k] ||= []);
 const spGoals = () => ({week: 4, km: 15, min: 150, yearKm: 500, unitMin: 30, ...(sport().goals || {})});
-const spSessions = () => [...sport().sessions].sort((a, b) => b.date.localeCompare(a.date) || (b.added || "").localeCompare(a.added || ""));
+const spSessions = () => [...spList()].sort((a, b) => b.date.localeCompare(a.date) || (b.added || "").localeCompare(a.added || ""));
 const weekStart = iso => { const d = parseD(iso), w = (d.getDay() + 6) % 7; return addDays(iso, -w); };
 const isoWeekNo = iso => { const d = parseD(iso); d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7); const y = new Date(d.getFullYear(), 0, 4); return 1 + Math.round(((d - y) / 864e5 - 3 + (y.getDay() + 6) % 7) / 7); };
 const spNum = (v, max = 1) => (+v || 0).toLocaleString("de-DE", {maximumFractionDigits: max});
@@ -4080,7 +4229,7 @@ const setsTxt = sets => { const S = (sets || []).filter(z => z.r > 0); if (!S.le
   const same = S.every(z => z.r === S[0].r && (+z.w || 0) === (+S[0].w || 0));
   return same ? `${S.length}×${S[0].r}${S[0].w ? " · " + fmtKg(S[0].w) + " kg" : " Wdh."}` : S.map(z => z.w ? `${z.r}×${fmtKg(z.w)}` : `${z.r}`).join(" · ") + (S.some(z => z.w) ? " kg" : " Wdh."); };
 /** Every exercise with its history: best set (by estimated max), heaviest weight, volume. Bodyweight exercises rank by reps. */
-function spLifts(list = sport().sessions) {
+function spLifts(list = spList()) {
   const M = new Map();
   [...list].filter(s => s.type === "gym" && s.ex?.length).sort((a, b) => a.date.localeCompare(b.date)).forEach(s => s.ex.forEach(e => {
     const k = exKey(e.n); if (!k) return;
@@ -4097,7 +4246,7 @@ function spLifts(list = sport().sessions) {
 const liftVal = (b, bw) => bw ? `${b.r} Wdh.` : `${fmtKg(b.w)} kg × ${b.r}`;
 
 /** All numbers the page, the badges and the story need. */
-function spStats(list = sport().sessions) {
+function spStats(list = spList()) {
   const all = [...list].sort((a, b) => a.date.localeCompare(b.date)), S = all.filter(isTrain), unit = spUnits(all), U = all.filter(s => unit.has(s));
   const runs = S.filter(s => s.type === "run"), gyms = S.filter(s => s.type === "gym"), others = S.filter(s => s.type === "other"), swims = S.filter(s => s.type === "swim"), saunas = all.filter(s => s.type === "sauna");
   const sum = (a, f) => a.reduce((t, x) => t + (+f(x) || 0), 0);
@@ -4108,7 +4257,7 @@ function spStats(list = sport().sessions) {
   const best = (arr, f) => arr.reduce((b, x) => (b == null || f(x) > f(b) ? x : b), null);
   const wd = Array(7).fill(0); U.forEach(s => wd[parseD(s.date).getDay()]++);
   const focus = {}; gyms.forEach(g => (g.focus || []).forEach(f => focus[f] = (focus[f] || 0) + 1));
-  const acts = {}; others.forEach(o => { const k = o.act || "Training"; acts[k] = (acts[k] || 0) + 1; });
+  const acts = {}; others.forEach(o => { const k = spVis(o).l; acts[k] = (acts[k] || 0) + 1; });
   const est = d => { const c = runs.filter(r => r.km >= d && paceOf(r)); const b = c.length ? c.reduce((m, r) => paceOf(r) < paceOf(m) ? r : m) : null; return b ? {r: b, time: paceOf(b) * d} : null; };
   return {all, S, U, unit, runs, gyms, others, swims, saunas, n: U.length, km: sum(runs, r => r.km), min: sum(S, s => s.min), weeks, wd, focus, acts,
     swimM: sum(swims, w => w.m), longestSwim: best(swims.filter(w => w.m > 0), w => +w.m), fastestSwim: swPaced.length ? swPaced.reduce((m, w) => swimPace(w) < swimPace(m) ? w : m) : null,
@@ -4178,7 +4327,7 @@ const SUB_KINDS = {
 const subMonthly = x => (+x.price || 0) / (x.per === "year" ? 12 : 1);
 const subActive = (x, M) => (!x.from || M >= x.from) && (!x.to || M <= x.to);
 /** Visits = days with a matching session (gym + sauna on one day is one visit). */
-const subVisits = (x, from, to) => new Set(sport().sessions.filter(s => s.date.slice(0, 7) >= from && s.date.slice(0, 7) <= to && SUB_KINDS[x.kind || "all"].f(s, x)).map(s => s.date)).size;
+const subVisits = (x, from, to) => new Set(spList().filter(s => s.date.slice(0, 7) >= from && s.date.slice(0, 7) <= to && SUB_KINDS[x.kind || "all"].f(s, x)).map(s => s.date)).size;
 function subCost(x) {
   const M = todayISO().slice(0, 7), cur = subActive(x, M), vis = subVisits(x, M, M), mo = subMonthly(x);
   let months = 0, from = M; for (let m = M, i = 0; i < 12; i++, m = prevMonth(m)) if (subActive(x, m)) { months++; from = m; }
@@ -4216,10 +4365,10 @@ const CH_KINDS = {
   swim: {l: "km schwimmen", u: "km", v: L => L.filter(s => s.type === "swim").reduce((t, s) => t + (+s.m || 0), 0) / 1000, def: 5, step: 1},
   sauna: {l: "Saunagänge", u: "Sauna", v: L => L.filter(s => s.type === "sauna").length, def: 4, step: 1},
 };
-const spChValue = c => CH_KINDS[c.kind]?.v(sport().sessions.filter(s => s.date.startsWith(c.month))) || 0;
+const spChValue = c => CH_KINDS[c.kind]?.v(spList().filter(s => s.date.startsWith(c.month))) || 0;
 /** Suggested targets: a little more than the average of the last three months. */
 function spChPresets(M = todayISO().slice(0, 7)) {
-  const ms = [prevMonth(M), prevMonth(prevMonth(M)), prevMonth(prevMonth(prevMonth(M)))], all = sport().sessions;
+  const ms = [prevMonth(M), prevMonth(prevMonth(M)), prevMonth(prevMonth(prevMonth(M)))], all = spList();
   return Object.entries(CH_KINDS).map(([k, d]) => {
     const vals = ms.map(m => d.v(all.filter(s => s.date.startsWith(m)))), avg = vals.reduce((a, b) => a + b, 0) / 3;
     const used = k === "units" || k === "hours" || vals.some(v => v > 0);
@@ -4261,7 +4410,7 @@ function spCelebrate(before, recs, fallback) {
   else if (wk === weekStart(todayISO()) && wkB < g && wkA >= g) celebrate("Wochenziel geschafft! 🔥", `${g} Einheiten diese Woche`, true);
   else fallback();
 }
-const spSavedMsg = (recs, unitsBefore) => { const r = recs[0], units = spUnits(sport().sessions), counted = units.has(r), why = spWhyNot(r, units);
+const spSavedMsg = (recs, unitsBefore) => { const r = recs[0], units = spUnits(spList()), counted = units.has(r), why = spWhyNot(r, units);
   return `${{run: "Lauf", gym: "Gym", swim: "Schwimmen", sauna: "Sauna", other: r.act || "Training"}[r.type]}${recs.length > 1 ? " + Sauna" : ""} · ${spDayLabel(r.date)} gespeichert${counted ? "" : ` (${why}, keine eigene Einheit)`}`; };
 const spPush = rec => { const s = {id: "sp" + uid(), added: new Date().toISOString(), ...rec}; sport().sessions.push(s); return s; };
 
@@ -4422,7 +4571,7 @@ function spTemplates(limit = 4) {
   return [...T.values()].sort((a, b) => b.recent - a.recent || b.n - a.n || b.s.date.localeCompare(a.s.date)).slice(0, limit);
 }
 const spTplHTML = (t, i) => { const s = t.s, title = s.type === "run" ? `${fmtKm(s.km)} km` : s.type === "gym" ? ((s.focus || []).join(" · ") || "Gym") : s.type === "swim" ? (s.m ? fmtM(s.m) : "Schwimmen") : s.type === "sauna" ? `Sauna${s.rounds ? " · " + s.rounds + " G." : ""}` : (s.act || "Training");
-  return `<button type="button" class="sp-tpl" data-tpl="${i}" style="--c:${SPORT[s.type].c};--c2:${SPORT[s.type].c2}" title="Mit einem Tipp speichern">${SPI[s.type]}<span><b>${esc(title)}</b><small>${esc(fmtDur(s.min))}${t.sa ? " + 🧖" : ""}</small></span>${s.via === "myclubs" ? myclubsLogo() : ""}</button>`; };
+  return `<button type="button" class="sp-tpl" data-tpl="${i}" style="--c:${spVis(s).c};--c2:${spVis(s).c2}" title="Mit einem Tipp speichern">${spVis(s).ic}<span><b>${esc(title)}</b><small>${esc(fmtDur(s.min))}${t.sa ? " + 🧖" : ""}</small></span>${s.via === "myclubs" ? myclubsLogo() : ""}</button>`; };
 
 /* ---------- stopwatch ---------- */
 const spTimer = () => store.get("sp-timer", null);
@@ -4468,7 +4617,7 @@ function spGoalDialog(done) {
 }
 /** A day from the calendar: what happened, and add something right there. */
 function spDaySheet(iso, done = () => go(true)) {
-  const L = spSessions().filter(s => s.date === iso), units = spUnits(sport().sessions), tpl = spTemplates(4), future = iso > todayISO();
+  const L = spSessions().filter(s => s.date === iso), units = spUnits(spList()), tpl = spTemplates(4), future = iso > todayISO();
   openDlg(`<div class="dlg-h"><h2>${esc(WEEKDAYS[parseD(iso).getDay()])}, ${esc(fmtDate(iso))}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
     <div class="dlg-b sp-daysheet">${L.length ? `<div class="sp-list in-dlg">${L.map(s => spRowHTML(s, units, false)).join("")}</div>` : `<p class="muted" style="margin:0">${future ? "Dieser Tag kommt erst noch." : "An diesem Tag war kein Training."}</p>`}
       ${future ? "" : `<div class="eyebrow" style="margin-top:6px">Eintragen für diesen Tag</div>
@@ -4594,9 +4743,9 @@ function spByDay(all, units) {
 function spCalCell(iso, L, units, today, small) {
   const fut = iso > today, d = parseD(iso).getDate();
   if (!L?.length) return `<button type="button" class="sp-cd ${fut ? "fut" : ""} ${iso === today ? "today" : ""}" data-day="${iso}" ${fut ? "disabled" : ""} aria-label="${esc(fmtDate(iso))}: frei"><span class="dn">${d}</span></button>`;
-  const main = L[0], rest = !units.has(main), more = [...new Set(L.slice(1).map(s => s.type))].slice(0, 3), m = SPORT[main.type];
+  const main = L[0], rest = !units.has(main), m = spVis(main), more = [...new Set(L.slice(1).map(s => spVis(s).c))].slice(0, 3);
   return `<button type="button" class="sp-cd on ${rest ? "rest" : ""} ${iso === today ? "today" : ""}" data-day="${iso}" style="--c:${m.c};--c2:${m.c2}" aria-label="${esc(fmtDate(iso))}: ${esc(L.map(spTitle).join(", "))}" title="${esc(L.map(s => spTitle(s) + " · " + fmtDur(s.min)).join("\n"))}">
-    <span class="dn">${d}</span><span class="ci">${SPI[main.type]}</span>${more.length ? `<span class="dots">${more.map(t => `<i style="--c:${SPORT[t].c}"></i>`).join("")}</span>` : ""}${L.filter(s => units.has(s)).length > 1 ? `<b class="x2">${L.filter(s => units.has(s)).length}</b>` : ""}</button>`;
+    <span class="dn">${d}</span><span class="ci">${m.ic}</span>${more.length ? `<span class="dots">${more.map(c => `<i style="--c:${c}"></i>`).join("")}</span>` : ""}${L.filter(s => units.has(s)).length > 1 ? `<b class="x2">${L.filter(s => units.has(s)).length}</b>` : ""}</button>`;
 }
 const spCalSummary = (L, units) => { const days = new Set(L.filter(isTrain).map(s => s.date)).size, U = L.filter(s => units.has(s)).length, km = L.filter(s => s.type === "run").reduce((t, s) => t + (+s.km || 0), 0), min = L.filter(isTrain).reduce((t, s) => t + (+s.min || 0), 0), sa = L.filter(s => s.type === "sauna").length;
   return `<div class="sp-calsum"><span><b class="num">${days}</b> Sporttage</span><span><b class="num">${U}</b> Einheiten</span>${km ? `<span><b class="num">${fmtKm(km)}</b> km</span>` : ""}<span><b class="num">${fmtHours(min)}</b> h</span>${sa ? `<span><b class="num">${sa}</b>× Sauna</span>` : ""}</div>`; };
@@ -4622,7 +4771,7 @@ function spHeatmap(st) {
     months += `<span style="grid-column:${w + 1}">${m !== lastM && parseD(ws).getDate() <= 7 ? esc(parseD(ws).toLocaleDateString(LOCALE, {month: "short"}).replace(".", "")) : ""}</span>`; if (parseD(ws).getDate() <= 7) lastM = m;
     for (let d = 0; d < 7; d++) {
       const iso = addDays(ws, d); if (iso > today) { cols += `<i class="fut" style="grid-column:${w + 1};grid-row:${d + 1}"></i>`; continue; }
-      const L = by[iso], min = L ? L.reduce((t, s) => t + (+s.min || 0), 0) : 0, a = L ? Math.min(1, .35 + min / 120) : 0, t = SPORT[L?.[0].type || "run"];
+      const L = by[iso], min = L ? L.reduce((t, s) => t + (+s.min || 0), 0) : 0, a = L ? Math.min(1, .35 + min / 120) : 0, t = L ? spVis(L[0]) : SPORT.run;
       cols += `<i data-day="${iso}" style="grid-column:${w + 1};grid-row:${d + 1}${L ? `;--c:${t.c};--a:${a.toFixed(2)}` : ""}" class="${L ? "on" : ""} ${iso === today ? "today" : ""}" title="${esc(fmtDate(iso))}${L ? " · " + esc(L.map(spTitle).join(", ")) + " · " + fmtDur(min) : " · frei"}"></i>`;
     }
   }
@@ -4666,7 +4815,7 @@ let spCalM = null, spFilter = "all", spMonthsShown = 3, spLiftSel = null;
 const spRowHTML = (s, units, repeat = true) => {
   const p = paceOf(s), wp = swimPace(s), why = spWhyNot(s, units), shoe = s.shoe && spArr("shoes").find(z => z.id === s.shoe);
   const sub = [WEEKDAYS[parseD(s.date).getDay()].slice(0, 2) + ", " + fmtDate(s.date).slice(0, 6), fmtDur(s.min), p && fmtPace(p) + " /km", wp && fmtPace(wp) + " /100 m", s.elev && `↑ ${s.elev} m`, s.ex?.length && `${s.ex.length} Übung${s.ex.length === 1 ? "" : "en"}`, s.place, shoe && "👟 " + shoe.name].filter(Boolean).join(" · ");
-  return `<div class="sp-row" role="button" tabindex="0" data-sp="${s.id}">${spIcon(s.type)}<span class="sp-rt"><b>${esc(spTitle(s))}${s.via === "myclubs" ? `<span class="sp-via">${myclubsLogo()}Myclubs</span>` : ""}${why ? `<span class="sp-tag ${why === "Erholung" ? "warm" : ""}">${esc(why)}</span>` : ""}</b><small>${esc(sub)}</small>${s.note ? `<small class="sp-note">${esc(s.note)}</small>` : ""}</span>
+  return `<div class="sp-row" role="button" tabindex="0" data-sp="${s.id}">${spIconS(s)}<span class="sp-rt"><b>${esc(spTitle(s))}${s.via === "myclubs" ? `<span class="sp-via">${myclubsLogo()}Myclubs</span>` : ""}${why ? `<span class="sp-tag ${why === "Erholung" ? "warm" : ""}">${esc(why)}</span>` : ""}</b><small>${esc(sub)}</small>${s.note ? `<small class="sp-note">${esc(s.note)}</small>` : ""}</span>
     <span class="sp-fe">${s.feel ? FEEL[s.feel - 1] : ""}</span>${repeat ? `<button type="button" class="sp-rep" data-rep="${s.id}" aria-label="${esc(spTitle(s))} heute nochmal eintragen" title="Heute nochmal">${SPI.repeat}</button>` : ""}</div>`;
 };
 /** One line under the big number: what to do this week, in plain words. */
@@ -4684,7 +4833,7 @@ function spCalHTML(st) {
   return `<div class="card-h"><h2>Kalender</h2><div class="sp-calbar">${mode === "m" ? `<div class="sp-calnav"><button type="button" class="btn ghost sm icon" data-calm="-1" aria-label="Voriger Monat" ${spCalM <= first ? "disabled" : ""}>‹</button><b>${esc(monthLabel(spCalM))}</b><button type="button" class="btn ghost sm icon" data-calm="1" aria-label="Nächster Monat" ${spCalM >= cur ? "disabled" : ""}>›</button></div>` : ""}
     <div class="seg" id="sp-calmode">${[["m", "Monat"], ["90", "90 Tage"], ["y", "Jahr"]].map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${mode === k}">${l}</button>`).join("")}</div></div></div>
     <div class="card-b">${mode === "y" ? spHeatmap(st) : mode === "90" ? spCal90(st) : spCalMonth(st, spCalM)}
-    <div class="sp-legend" style="margin-top:12px">${Object.entries(SPORT).map(([k, m]) => `<span><i style="--c:${m.c}"></i>${k === "other" ? "Kurse" : m.l}</span>`).join("")}<span class="muted">· Tag antippen für Details</span></div></div>`;
+    <div class="sp-legend" style="margin-top:12px">${(() => { const K = spKinds(st).slice(0, 7), sa = st.saunas.length; return K.map(x => `<span><i style="--c:${x.v.c}"></i>${esc(x.k)}</span>`).join("") + (sa ? `<span><i style="--c:${SPORT.sauna.c}"></i>Sauna</span>` : ""); })()}<span class="muted">· Tag antippen für Details</span></div></div>`;
 }
 function spLiftsCard(st) {
   const L = spLifts(st.all); if (!L.length) return `<div class="card sp-liftcard"><div class="card-h"><h2>Kraft</h2></div><div class="card-b"><div class="sp-gymhead"><div class="sp-gymanim" data-lottie="spgym" aria-hidden="true"></div><p class="muted" style="margin:0">Trag beim Gym deine Übungen mit Sätzen und Gewichten ein. Beim nächsten Mal steht alles schon vorausgefüllt da – und hier siehst du deine Rekorde und wie du stärker wirst.</p></div>
@@ -4726,7 +4875,7 @@ function spShoeCard() {
     ${S.length ? act.map(row).join("") + (old.length ? `<details class="sp-old"><summary>${old.length} ausgemustert</summary>${old.map(row).join("")}</details>` : "") : `<p class="muted" style="margin:0">Leg deine Laufschuhe an: Tracky zählt die Kilometer mit, warnt rechtzeitig vor dem Tausch und zeigt dir, was ein Kilometer kostet.</p>`}</div></div>`;
 }
 function spCostCard() {
-  const S = spArr("subs"), Y = todayISO().slice(0, 4), yc = spYearCost(Y), yU = spStats(sport().sessions.filter(s => s.date.startsWith(Y))).n;
+  const S = spArr("subs"), Y = todayISO().slice(0, 4), yc = spYearCost(Y), yU = spStats(spList().filter(s => s.date.startsWith(Y))).n;
   const row = x => { const c = subCost(x), k = x.kind === "myclubs" ? myclubsLogo("") : `<span class="sp-ic sm" style="--c:#84CC16;--c2:#BEF264">${SPI.euro}</span>`;
     return `<button type="button" class="sp-abo ${c.cur ? "" : "old"}" data-sub="${x.id}">${k}<span class="sp-rt"><b>${esc(x.name)}</b><small>${spEur(x.price)} pro ${x.per === "year" ? "Jahr" : "Monat"}${x.per === "year" ? ` (${spEur(c.mo)}/Monat)` : ""} · ${esc(SUB_KINDS[x.kind || "all"].sub)}${c.cur ? "" : " · beendet"}</small>
       ${c.cur && c.even ? `<span class="sp-shbar"><i style="width:${Math.min(100, c.vis / c.even * 100)}%;background:${c.vis >= c.even ? "#84CC16" : "#22D3EE"}"></i></span><small>${c.vis >= c.even ? `<span class="pos">lohnt sich diesen Monat ✓</span>` : `lohnt sich ab ${c.even} Besuchen – noch ${c.even - c.vis}`}</small>` : ""}
@@ -4738,6 +4887,72 @@ function spCostCard() {
     ${S.length ? `<div class="sp-abos">${S.map(row).join("")}</div>` : `<p class="muted" style="margin:0">Trag deine Abos ein (Myclubs, Fitnessstudio, Bad) – Tracky rechnet aus, was dich ein Besuch kostet und ab wann sich das Abo lohnt.</p>`}</div></section>`;
 }
 
+
+/* ---------- your sports & highlights ---------- */
+function spKindDialog(x) {
+  const L = spSessions().filter(s => isTrain(s) && spVis(s).l === x.k), byY = {}; L.forEach(s => { const y = s.date.slice(0, 4); (byY[y] ||= {n: 0, min: 0}); byY[y].n++; byY[y].min += +s.min || 0; });
+  const avg = x.min / x.n, longest = L.reduce((b, s) => (+s.min || 0) > (+b.min || 0) ? s : b, L[0]);
+  openDlg(`<div class="dlg-h"><h2 class="inl" style="gap:10px"><span class="sp-ic sm" style="--c:${x.v.c};--c2:${x.v.c2}">${x.v.ic}</span>${esc(x.k)}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+    <div class="dlg-b" style="display:grid;gap:14px">
+      <div class="sp-kd-hero" style="--c:${x.v.c};--c2:${x.v.c2}">${x.v.lottie ? `<div class="sp-kd-l" data-lottie="${x.v.lottie}" aria-hidden="true"><div class="sp-kd-i lt-fb">${x.v.ic}</div></div>` : `<div class="sp-kd-i">${x.v.ic}</div>`}
+        <div><b class="num">${x.n}×</b><span>${fmtHours(x.min)} Stunden${x.km >= 1 ? ` · ${fmtKm(x.km)} km` : ""}</span><small>Ø ${fmtDur(avg)} · längstes ${fmtDur(longest?.min)}</small></div></div>
+      <div class="sp-kd-years">${Object.entries(byY).sort((a, b) => b[0].localeCompare(a[0])).map(([y, o]) => `<div><b>${y}</b><span class="num">${o.n}× · ${fmtHours(o.min)} h</span></div>`).join("")}</div>
+      <div class="sp-list" style="max-height:44vh;overflow:auto;border:1px solid var(--line);border-radius:12px">${L.slice(0, 60).map(s => spRowHTML(s, spUnits(spList()), false)).join("")}</div>
+    </div>`);
+  playEmpties(dlg);
+  $$("[data-sp]", dlg).forEach(r => r.onclick = () => sportDialog(null, sport().sessions.find(z => z.id === r.dataset.sp), () => go(true)));
+}
+/** Training grouped by what it looks like (Laufen, Radfahren, Yoga …) – biggest share of time first. */
+function spKinds(st) {
+  const M = new Map();
+  st.S.forEach(s => { const v = spVis(s), k = v.l; const x = M.get(k) || {k, v, n: 0, min: 0, km: 0, last: s.date}; x.n++; x.min += +s.min || 0; x.km += +s.km || 0; if (s.date > x.last) x.last = s.date; M.set(k, x); });
+  return [...M.values()].sort((a, b) => b.min - a.min || b.n - a.n);
+}
+function spKindsCard(st) {
+  const K = spKinds(st); if (K.length < 2) return "";
+  const top = K.slice(0, 8), rest = K.slice(8), tot = K.reduce((t, x) => t + x.min, 0) || 1;
+  return `<section class="card sp-kinds"><div class="card-h"><h2>Deine Sportarten</h2><span class="muted" style="font-size:12.5px">${K.length} verschiedene · nach Trainingszeit</span></div><div class="card-b">
+    <div class="sp-kgrid">${top.map((x, i) => `<button type="button" class="sp-kt" data-kind="${esc(x.k)}" style="--c:${x.v.c};--c2:${x.v.c2};--i:${i}">
+      <span class="sp-kt-a">${x.v.lottie ? `<span class="sp-kt-l" data-lottie="${x.v.lottie}" aria-hidden="true"><span class="sp-kt-i lt-fb">${x.v.ic}</span></span>` : `<span class="sp-kt-i">${x.v.ic}</span>`}</span>
+      <span class="sp-kt-t"><b>${esc(x.k)}</b><small>${x.n}× · ${fmtHours(x.min)} h${x.km >= 1 ? ` · ${fmtKm(x.km)} km` : ""}</small><small class="muted">zuletzt ${esc(spDayLabel(x.last))}</small></span>
+      <span class="sp-kt-p num">${Math.round(x.min / tot * 100)} %</span></button>`).join("")}</div>
+    ${rest.length ? `<div class="sp-acts" style="margin-top:12px">${rest.map(x => `<button type="button" class="sp-kchip" data-kind="${esc(x.k)}"><span class="sp-ic xs" style="--c:${x.v.c};--c2:${x.v.c2}" aria-hidden="true">${x.v.ic}</span> ${esc(x.k)} <b>${x.n}×</b></button>`).join("")}</div>` : ""}</div></section>`;
+}
+/** When during the day: from the Apple-Health start time ("hk:2025-05-01 18:22:11 +0200"). */
+function spDaytime(list) {
+  const B = [["Morgens", 5, 11, "🌅"], ["Mittags", 11, 14, "☀️"], ["Nachmittags", 14, 18, "🌤️"], ["Abends", 18, 23, "🌙"]], n = [0, 0, 0, 0]; let all = 0;
+  list.forEach(s => { const m = /^hk:\d{4}-\d{2}-\d{2}[ T](\d{2})/.exec(s.src || ""); if (!m) return; const h = +m[1], i = B.findIndex(b => h >= b[1] && h < b[2]); if (i >= 0) { n[i]++; all++; } });
+  if (all < 5) return null;
+  const top = n.indexOf(Math.max(...n));
+  return {B, n, all, top, share: n[top] / all};
+}
+function spHighlightsCard(st) {
+  if (st.S.length < 8) return "";
+  const today = todayISO(), Y = +today.slice(0, 4), md = today.slice(5);
+  const byM = {}; st.S.forEach(s => { const k = s.date.slice(0, 7); byM[k] = (byM[k] || 0) + (+s.min || 0); });
+  const topM = Object.entries(byM).sort((a, b) => b[1] - a[1])[0];
+  const bestW = Object.entries(st.weeks).sort((a, b) => b[1].n - a[1].n || b[1].min - a[1].min)[0];
+  const days = [...new Set(st.S.map(s => s.date))].sort(); let run = 1, bestRun = 1, gap = 0, gapEnd = null;
+  for (let i = 1; i < days.length; i++) { const d = Math.round((parseD(days[i]) - parseD(days[i - 1])) / 864e5); run = d === 1 ? run + 1 : 1; bestRun = Math.max(bestRun, run); if (d - 1 > gap) { gap = d - 1; gapEnd = days[i]; } }
+  const ytd = st.U.filter(s => s.date.startsWith(Y) ).length, ly = st.U.filter(s => s.date.startsWith(Y - 1) && s.date.slice(5) <= md).length;
+  const dt = spDaytime(st.S), L = st.longestSession;
+  const tile = (e, l, v, sub) => `<div class="sp-hl"><span class="sp-hl-e" aria-hidden="true">${e}</span><span class="eyebrow">${l}</span><b>${v}</b><small>${sub}</small></div>`;
+  const yoy = Array.from({length: 12}, (_, i) => { const m = String(i + 1).padStart(2, "0"); return {i, a: (byM[`${Y}-${m}`] || 0) / 60, b: (byM[`${Y - 1}-${m}`] || 0) / 60}; });
+  const mx = Math.max(1, ...yoy.map(x => Math.max(x.a, x.b))), hasLY = yoy.some(x => x.b > 0);
+  return `<section class="card sp-hlcard"><div class="card-h"><h2>Highlights</h2><span class="muted" style="font-size:12.5px">aus ${st.S.length.toLocaleString("de-DE")} Trainings</span></div><div class="card-b" style="display:grid;gap:16px">
+    <div class="sp-hls">
+      ${topM ? tile("🏆", "Aktivster Monat", esc(monthLabel(topM[0])), `${fmtHours(topM[1])} h trainiert`) : ""}
+      ${bestW ? tile("📅", "Stärkste Woche", `${bestW[1].n} Einheiten`, `KW ${isoWeekNo(bestW[0])} · ${parseD(bestW[0]).getFullYear()}`) : ""}
+      ${L ? tile(spVis(L).e, "Längstes Training", fmtDur(L.min), `${esc(spVis(L).l)} · ${fmtDate(L.date)}`) : ""}
+      ${tile("🔥", "Tage am Stück", `${bestRun} Tag${bestRun === 1 ? "" : "e"}`, gap ? `längste Pause ${gap} Tage (bis ${fmtDate(gapEnd)})` : "jeden Tag aktiv")}
+      ${dt ? tile(dt.B[dt.top][3], "Deine Tageszeit", dt.B[dt.top][0], `${Math.round(dt.share * 100)} % deiner Workouts`) : ""}
+      ${ly ? tile(ytd >= ly ? "📈" : "📉", `${Y} vs. ${Y - 1}`, `${ytd >= ly ? "+" : "−"}${Math.abs(Math.round((ytd / ly - 1) * 100))} %`, `${ytd} statt ${ly} Einheiten bis heute`) : ""}
+    </div>
+    ${hasLY ? `<div><div class="split" style="margin-bottom:8px"><b style="font-size:14px">Stunden pro Monat</b><span class="sp-yleg"><span><i style="--c:#84CC16"></i>${Y}</span><span><i style="--c:var(--line-2)"></i>${Y - 1}</span></span></div>
+      <div class="sp-yoy">${yoy.map(x => `<div title="${esc(parseD(`${Y}-${String(x.i + 1).padStart(2, "0")}-01`).toLocaleDateString(LOCALE, {month: "long"}))}: ${fmtHours(x.a * 60)} h (${Y - 1}: ${fmtHours(x.b * 60)} h)"><span class="b" style="--h:${(x.b / mx * 100).toFixed(1)}%"></span><span class="a" style="--h:${(x.a / mx * 100).toFixed(1)}%;--i:${x.i}"></span><small>${["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"][x.i]}</small></div>`).join("")}</div></div>` : ""}
+    ${dt ? `<div class="sp-dt">${dt.B.map((b, i) => `<div class="${i === dt.top ? "top" : ""}"><span>${b[3]} ${b[0]}</span><span class="sp-fb"><i style="--w:${(dt.n[i] / Math.max(...dt.n) * 100).toFixed(1)}%;--c:#22D3EE;--i:${i}"></i></span><b class="num">${Math.round(dt.n[i] / dt.all * 100)} %</b></div>`).join("")}</div>` : ""}
+  </div></section>`;
+}
 VIEWS.sport = v => {
   const st = spStats(), g = spGoals(), today = todayISO(), ws = weekStart(today), wk = st.weeks[ws] || {n: 0, km: 0, min: 0, sauna: 0, days: new Set()};
   const sk = spStreak(st, g.week), Y = today.slice(0, 4), yrU = st.U.filter(s => s.date.startsWith(Y)), yrS = st.S.filter(s => s.date.startsWith(Y)), wkSauna = wk.sauna || 0, yrKm = yrS.filter(s => s.type === "run").reduce((t, s) => t + (+s.km || 0), 0);
@@ -4745,10 +4960,10 @@ VIEWS.sport = v => {
   const rPrev = st.runs.filter(r => r.date <= addDays(today, -30) && r.date > addDays(today, -60) && paceOf(r)), pPrev = rPrev.length ? rPrev.reduce((t, r) => t + r.min, 0) / rPrev.reduce((t, r) => t + r.km, 0) : null;
   const by = spByDay(st.all, st.unit), days = Array.from({length: 7}, (_, i) => addDays(ws, i));
   const dayDots = days.map((d, i) => { const L = by[d] || [], main = L[0], extra = L.length > 1 && L.slice(1).some(s => s.type === "sauna");
-    return `<button type="button" class="sp-day ${d === today ? "today" : ""} ${d > today ? "fut" : ""}" data-day="${d}" ${d > today ? "disabled" : ""} aria-label="${esc(WEEKDAYS[parseD(d).getDay()])}${L.length ? ": " + esc(L.map(spTitle).join(", ")) : ""}"><small>${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][i]}</small><i>${main ? `<em class="${st.unit.has(main) ? "" : "rest"}" style="--c:${SPORT[main.type].c}">${SPI[main.type]}</em>` : ""}${extra && isTrain(main) ? '<b class="sp-sdot" aria-label="Sauna"></b>' : ""}${L.filter(s => st.unit.has(s)).length > 1 ? `<b class="sp-x2">${L.filter(s => st.unit.has(s)).length}</b>` : ""}</i></button>`; }).join("");
+    return `<button type="button" class="sp-day ${d === today ? "today" : ""} ${d > today ? "fut" : ""}" data-day="${d}" ${d > today ? "disabled" : ""} aria-label="${esc(WEEKDAYS[parseD(d).getDay()])}${L.length ? ": " + esc(L.map(spTitle).join(", ")) : ""}"><small>${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][i]}</small><i>${main ? `<em class="${st.unit.has(main) ? "" : "rest"}" style="--c:${spVis(main).c}">${spVis(main).ic}</em>` : ""}${extra && isTrain(main) ? '<b class="sp-sdot" aria-label="Sauna"></b>' : ""}${L.filter(s => st.unit.has(s)).length > 1 ? `<b class="sp-x2">${L.filter(s => st.unit.has(s)).length}</b>` : ""}</i></button>`; }).join("");
   const badges = spBadges(st), got = badges.filter(b => b.ok).length, tpl = spTemplates(4), pick = spPickDay();
   const nextRace = spArr("races").filter(r => r.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0], raceDays = nextRace && Math.round((parseD(nextRace.date) - parseD(today)) / 864e5);
-  const mixMin = SP_TRAIN.map(k => ({k, n: st.S.filter(s => s.type === k).length, min: st.S.filter(s => s.type === k).reduce((t, s) => t + (+s.min || 0), 0)})), totMin = mixMin.reduce((t, x) => t + x.min, 0) || 1;
+  const kinds = spKinds(st), mixMin = kinds.length > 5 ? [...kinds.slice(0, 4), {k: "Weitere", v: {c: "#94A3B8", c2: "#CBD5E1", ic: SPI.other}, n: kinds.slice(4).reduce((t, x) => t + x.n, 0), min: kinds.slice(4).reduce((t, x) => t + x.min, 0)}] : kinds, totMin = mixMin.reduce((t, x) => t + x.min, 0) || 1;
   v.innerHTML = `<div class="head"><div><h1>Sport</h1><p>Laufen, Gym, Schwimmen, Sauna und Myclubs – schnell erfasst, schön ausgewertet.</p></div>
       <div class="actions">${st.all.length ? `<button class="btn" type="button" id="sp-story">▶ Sport-Story</button>` : ""}<button class="btn primary" type="button" id="sp-add">${I.plus} Einheit</button></div></div>
     <section class="sp-hero">
@@ -4776,10 +4991,11 @@ VIEWS.sport = v => {
       ${kpi("Ø Pace 30 Tage", p30 ? fmtPace(p30) + " /km" : "–", p30 && pPrev ? `<span class="${p30 < pPrev ? "pos" : "neg"}">${p30 < pPrev ? "▲ " + fmtPace(pPrev - p30) + " schneller" : "▼ " + fmtPace(p30 - pPrev) + " langsamer"}</span> <span class="muted">als davor</span>` : '<span class="muted">aus deinen Läufen</span>', I.trendingUp)}
     </section>
     ${st.all.length ? `<section class="card sp-calcard" id="sp-cal">${spCalHTML(st)}</section>
+    ${spKindsCard(st)}${spHighlightsCard(st)}
     <section class="grid-2">
       <div class="card sp-volcard"><div class="card-h"><h2>Wochen-Volumen</h2><span class="muted" style="font-size:12.5px">Minuten pro Woche · km gelaufen</span></div><div class="card-b">${spWeekBars(st, g.min)}</div></div>
-      <div class="card"><div class="card-h"><h2>Mix</h2><span class="muted" style="font-size:12.5px">Anteil an deiner Trainingszeit</span></div><div class="card-b"><div class="sp-mix">${spDonut(mixMin.map(x => ({v: x.min, c: SPORT[x.k].c})))}<div class="sp-mix-c"><b class="num">${fmtHours(st.min)}</b><small>Stunden</small></div></div>
-        <div class="sp-mixl">${mixMin.filter(x => x.k !== "swim" || x.n).map(x => `<div>${spIcon(x.k, "sm")}<span><b>${x.k === "other" ? "Kurse & Co." : SPORT[x.k].l}</b><small>${x.n}× · ${fmtHours(x.min)} h</small></span><b class="num">${Math.round(x.min / totMin * 100)} %</b></div>`).join("")}${st.saunas.length ? `<div class="sp-mix-rest">${spIcon("sauna", "sm")}<span><b>Sauna</b><small>${st.saunas.length}× · ${fmtHours(st.saunaMin)} h · zählt als Erholung</small></span><b class="num"></b></div>` : ""}</div></div></div>
+      <div class="card"><div class="card-h"><h2>Mix</h2><span class="muted" style="font-size:12.5px">Anteil an deiner Trainingszeit</span></div><div class="card-b"><div class="sp-mix">${spDonut(mixMin.map(x => ({v: x.min, c: x.v.c})))}<div class="sp-mix-c"><b class="num">${fmtHours(st.min)}</b><small>Stunden</small></div></div>
+        <div class="sp-mixl">${mixMin.map(x => `<div><span class="sp-ic sm" style="--c:${x.v.c};--c2:${x.v.c2}" aria-hidden="true">${x.v.ic}</span><span><b>${esc(x.k)}</b><small>${x.n}× · ${fmtHours(x.min)} h</small></span><b class="num">${Math.round(x.min / totMin * 100)} %</b></div>`).join("")}${st.saunas.length ? `<div class="sp-mix-rest">${spIcon("sauna", "sm")}<span><b>Sauna</b><small>${st.saunas.length}× · ${fmtHours(st.saunaMin)} h · zählt als Erholung</small></span><b class="num"></b></div>` : ""}</div></div></div>
     </section>
     <section class="grid-2e">
       <div class="card sp-runcard"><div class="card-h"><h2>Laufen</h2><span class="muted" style="font-size:12.5px">Pace der letzten Läufe · oben = schneller</span></div><div class="card-b" style="display:grid;gap:14px">
@@ -4791,7 +5007,7 @@ VIEWS.sport = v => {
       <div class="card sp-gymcard"><div class="card-h"><h2>Gym & Kurse</h2>${st.myclubs ? `<span class="sp-via">${myclubsLogo()}${st.myclubs}× Myclubs</span>` : ""}</div><div class="card-b" style="display:grid;gap:14px">
         <div class="sp-gymhead"><div class="sp-gymanim" data-lottie="spgym" aria-hidden="true"></div><div><b class="num" style="font-size:28px">${st.gyms.length}×</b><span class="muted"> im Gym</span><br><span class="muted">${st.others.length}× Myclubs & Co. · längste Einheit ${st.longestSession ? fmtDur(st.longestSession.min) : "–"}</span></div></div>
         ${Object.keys(st.focus).length ? `<div class="sp-fbars">${Object.entries(st.focus).sort((a, b) => b[1] - a[1]).map(([f, n], i, A) => `<div><span>${esc(f)}</span><span class="sp-fb"><i style="--w:${n / A[0][1] * 100}%;--c:${SPORT.gym.c};--i:${i}"></i></span><b class="num">${n}×</b></div>`).join("")}</div>` : '<p class="muted" style="margin:0">Wähle beim Erfassen einen Fokus (Push, Pull, Beine …), dann siehst du hier deine Verteilung.</p>'}
-        ${Object.keys(st.acts).length ? `<div class="sp-acts">${Object.entries(st.acts).sort((a, b) => b[1] - a[1]).map(([a, n]) => `<span>${esc(a)} <b>${n}×</b></span>`).join("")}</div>` : ""}
+        ${Object.keys(st.acts).length ? `<div class="sp-acts">${Object.entries(st.acts).sort((a, b) => b[1] - a[1]).map(([a, n]) => `<span>${spIconS({type: "other", act: a}, "xs")} ${esc(a)} <b>${n}×</b></span>`).join("")}</div>` : ""}
         <div class="sp-wd">${[1, 2, 3, 4, 5, 6, 0].map(d => `<div class="${d === st.topDay ? "top" : ""}"><span style="--h:${st.wd[d] / Math.max(1, ...st.wd) * 100}%"></span><small>${WEEKDAYS[d].slice(0, 2)}</small></div>`).join("")}</div>
         <p class="hint" style="margin:0">Dein Sporttag: <b>${WEEKDAYS[st.topDay]}</b></p></div></div>
       ${spChallengeCard()}
@@ -4810,6 +5026,7 @@ VIEWS.sport = v => {
     <section class="card"><div class="card-h"><h2>Abzeichen</h2><span class="chip ${got ? "pos" : ""}">${got} von ${badges.length}</span></div><div class="card-b"><div class="sp-badges" id="sp-badges">${[...badges.filter(b => b.ok), ...badges.filter(b => !b.ok).sort((a, b) => b.have / b.need - a.have / a.need)].map((b, i) => spBadgeHTML(b).replace('class="sp-badge', `class="sp-badge${i >= Math.ceil((got + 3) / 3) * 3 ? " more" : ""}`)).join("")}</div>${badges.length > Math.ceil((got + 3) / 3) * 3 ? `<button type="button" class="btn ghost sm sp-bmore" id="sp-bmore" aria-expanded="false">Alle ${badges.length} Abzeichen zeigen</button>` : ""}</div></section>
     ${st.all.length ? `<section class="card"><div class="card-h"><h2>Verlauf</h2><span class="muted" style="font-size:12.5px">${st.n} Einheiten${st.saunas.length ? ` · ${st.saunas.length}× Sauna` : ""}</span></div><div class="sp-filter" id="sp-filter"></div><div class="sp-list" id="sp-list"></div></section>` : ""}
     <section class="card sp-hk"><div class="card-b"><div class="sp-hkrow"><span class="sp-ic" style="--c:#FF2D55;--c2:#FF6B8B">${SPI.heart}</span><span><b>Aus Apple Health übernehmen</b><small>Läufe, Schwimmen und Workouts deiner Apple Watch – doppelte werden übersprungen. In der Health-App: Profilbild → „Alle Gesundheitsdaten exportieren“ → Datei sichern, dann hier auswählen.</small></span>
+      ${(() => { const n = sport().sessions.filter(spHidden).length; return n ? `<button class="btn ghost sm" type="button" id="sp-walkclean" title="${n} Spaziergänge unter einer Stunde endgültig entfernen">🚶 ${n} kurze Spaziergänge ausgeblendet · entfernen</button>` : ""; })()}
       <label class="btn" for="sp-hkf">${I.upload} Export wählen</label><input type="file" id="sp-hkf" accept=".zip,.xml,application/zip,text/xml" hidden></div></div></section>`;
 
   const done = () => go(true);
@@ -4862,6 +5079,9 @@ VIEWS.sport = v => {
   $$("[data-subadd]", v).forEach(b => b.onclick = () => subDialog(null, done));
   $$("[data-sub]", v).forEach(b => b.onclick = () => subDialog(spArr("subs").find(z => z.id === b.dataset.sub), done));
   $("#sp-hkf").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) healthImport(f); };
+  const wc = $("#sp-walkclean"); if (wc) wc.onclick = () => { const old = sport().sessions, gone = old.filter(spHidden); sport().sessions = old.filter(x => !spHidden(x)); save(true); done();
+    toast(`${gone.length} kurze Spaziergänge entfernt`, {undo: () => { sport().sessions = old; save(true); done(); toast("Wiederhergestellt"); }}); };
+  $$("[data-kind]", v).forEach(b => b.onclick = () => { const x = spKinds(spStats()).find(z => z.k === b.dataset.kind); if (x) spKindDialog(x); });
   playEmpties(v);
 };
 /** Small card on the overview: this week, streak, a running stopwatch, one tap to add. */
@@ -4874,17 +5094,17 @@ function spOvCard(el) {
     <div class="sp-ovrow">${spRing1(wk.n / g.week, "#84CC16", "#D9F99D", `${wk.n}/${g.week}`, "big")}
       <div class="sp-ovt"><b>${wk.n >= g.week ? "Wochenziel geschafft 🔥" : `Noch ${g.week - wk.n} Einheit${g.week - wk.n === 1 ? "" : "en"} diese Woche`}</b>
         <small>${[wk.km && `${fmtKm(wk.km)} km gelaufen`, wk.min && `${Math.round(wk.min)} min aktiv`, sk.cur && `🔥 ${sk.cur} Woche${sk.cur === 1 ? "" : "n"} in Folge`].filter(Boolean).join(" · ") || "Diese Woche noch nichts erfasst."}</small>
-        <div class="sp-ovdays">${days.map((d, i) => { const m = by[d]?.[0]; return `<span class="${d === today ? "today" : ""}" title="${esc(fmtDate(d))}">${m ? `<em class="${st.unit.has(m) ? "" : "rest"}" style="--c:${SPORT[m.type].c}">${SPI[m.type]}</em>` : `<small>${["M", "D", "M", "D", "F", "S", "S"][i]}</small>`}</span>`; }).join("")}</div></div>
+        <div class="sp-ovdays">${days.map((d, i) => { const m = by[d]?.[0]; return `<span class="${d === today ? "today" : ""}" title="${esc(fmtDate(d))}">${m ? `<em class="${st.unit.has(m) ? "" : "rest"}" style="--c:${spVis(m).c}">${spVis(m).ic}</em>` : `<small>${["M", "D", "M", "D", "F", "S", "S"][i]}</small>`}</span>`; }).join("")}</div></div>
       <button class="btn primary sm" type="button" data-ovsp>${I.plus} Einheit</button></div></div>`;
   $("[data-ovsp]", el).onclick = () => sportDialog(spSessions()[0]?.type || "run", null, () => spOvCard(el));
   bindLive(el, () => spOvCard(el));
 }
 
 /* ---------- story ---------- */
-const spPeriods = () => { const ms = [...new Set(sport().sessions.map(s => s.date.slice(0, 7)))].sort().reverse(), ys = [...new Set(ms.map(m => m.slice(0, 4)))];
+const spPeriods = () => { const ms = [...new Set(spList().map(s => s.date.slice(0, 7)))].sort().reverse(), ys = [...new Set(ms.map(m => m.slice(0, 4)))];
   return [...ms.slice(0, 3).map(m => [m, parseD(m + "-01").toLocaleDateString(LOCALE, {month: "long", year: "numeric"})]), ...ys.map(y => [y, "Jahr " + y]), ["all", "Alles"]]; };
-const spPeriodList = P => P === "all" ? sport().sessions : sport().sessions.filter(s => s.date.startsWith(P));
-const spDefaultPeriod = () => { const t = todayISO(), cur = t.slice(0, 7), prev = prevMonth(cur), has = m => sport().sessions.some(s => s.date.startsWith(m));
+const spPeriodList = P => P === "all" ? spList() : spList().filter(s => s.date.startsWith(P));
+const spDefaultPeriod = () => { const t = todayISO(), cur = t.slice(0, 7), prev = prevMonth(cur), has = m => spList().some(s => s.date.startsWith(m));
   return t.slice(8) <= "07" && has(prev) ? prev : has(cur) ? cur : spPeriods()[0]?.[0] || "all"; };
 const KM_TRIPS = [[42.195, "einen Marathon"], [60, "einmal rund um den Neusiedler See (ca. 60 km)"], [185, "von Wien nach Linz (ca. 185 km)"], [300, "von Wien nach Salzburg (ca. 300 km)"], [435, "von Wien nach München (ca. 435 km)"], [680, "von Wien nach Berlin (ca. 680 km)"], [1240, "von Wien nach Paris (ca. 1.240 km)"]];
 function spType(st) {
@@ -4908,7 +5128,7 @@ function openSportStory(P = spDefaultPeriod()) {
   S.push({bg: "sp2", html: `<div class="st-top st-in" style="--d:.1s">In Bewegung</div>
     <div class="st-big st-in" style="--d:.25s">${cnt(Math.round(st.min / 60))}<small style="font-size:.4em"> Stunden</small></div>
     <p class="st-lead st-in" style="--d:.6s">aktiv in <b>${st.n}</b> Einheiten – das sind <b>${Math.round(st.min).toLocaleString("de-DE")}</b> Minuten, in denen du etwas für dich getan hast.</p>
-    <div class="st-card st-in" style="--d:.9s"><span class="eb">Aufgeteilt</span>${Object.entries(SPORT).map(([k, m]) => { const a = st.all.filter(s => s.type === k).length; return a ? `<div class="row"><b>${m.e} ${m.l}</b><span class="num">${a}×</span></div>` : ""; }).join("")}</div>`});
+    <div class="st-card st-in" style="--d:.9s"><span class="eb">Aufgeteilt</span>${spKinds(st).slice(0, 6).map(x => `<div class="row"><b>${x.v.e} ${esc(x.k)}</b><span class="num">${x.n}×</span></div>`).join("")}${st.saunas.length ? `<div class="row"><b>🧖 Sauna</b><span class="num">${st.saunas.length}×</span></div>` : ""}</div>`});
   if (st.runs.length) S.push({bg: "sp3", html: `<div class="st-top st-in" style="--d:.1s">Gelaufen</div>
     <div class="st-big st-in" style="--d:.25s">${cnt(Math.round(st.km))}<small style="font-size:.4em"> km</small></div>
     <p class="st-lead st-in" style="--d:.6s">${trip ? `Das ist so weit wie <b>${esc(trip[1])}</b>. 🗺️` : `Noch ${fmtKm(42.195 - st.km)} km bis zur Marathon-Distanz.`}</p>
@@ -4925,7 +5145,7 @@ function openSportStory(P = spDefaultPeriod()) {
   if (st.others.length) { const A = Object.entries(st.acts).sort((a, b) => b[1] - a[1]);
     S.push({bg: "sp5", html: `<div class="st-top st-in" style="--d:.1s">Myclubs & Co.</div>
     <h2 class="st-h st-in" style="--d:.2s">${A.length > 1 ? `${A.length} verschiedene Sportarten` : esc(A[0][0])}</h2>
-    <div class="st-list">${A.slice(0, 5).map(([a, n], i) => `<div class="st-in" style="--d:${.35 + i * .12}s">✨ ${esc(a)} · ${n}×</div>`).join("")}</div>`}); }
+    <div class="st-list">${A.slice(0, 5).map(([a, n], i) => `<div class="st-in" style="--d:${.35 + i * .12}s">${spVis({type: "other", act: a}).e} ${esc(a)} · ${n}×</div>`).join("")}</div>`}); }
   if (st.swims.length || st.saunas.length) S.push({bg: "sp7", lottie: st.swims.length >= st.saunas.length ? "spswim" : "spsauna", loop: true, html: `<div class="st-top st-in" style="--d:.1s">Wasser & Wärme</div>
     <div class="st-anim" data-anim></div>
     <div class="st-card st-in" style="--d:.4s">${st.swims.length ? `<div class="row"><b>🏊 Schwimmen</b><span class="num">${st.swims.length}×${st.swimM ? " · " + fmtM(st.swimM) : ""}</span></div>` : ""}${st.saunas.length ? `<div class="row"><b>🧖 Sauna</b><span class="num">${st.saunas.length}× · ${fmtHours(st.saunaMin)} h</span></div>` : ""}${st.rounds ? `<div class="row"><b>♨️ Saunagänge</b><span class="num">${st.rounds}</span></div>` : ""}</div>
@@ -4979,7 +5199,7 @@ async function zipFind(file, test) {
   }
   return null;
 }
-const HK_ACTS = {Cycling: "Radfahren", Yoga: "Yoga", Pilates: "Pilates", Boxing: "Boxen", Kickboxing: "Kickboxen", Climbing: "Klettern", Hiking: "Wandern", Walking: "Gehen", Rowing: "Rudern", Tennis: "Tennis", PaddleSports: "Paddeln",
+const HK_ACTS = {Cycling: "Radfahren", Yoga: "Yoga", Pilates: "Pilates", Boxing: "Boxen", Kickboxing: "Kickboxen", Climbing: "Klettern", Hiking: "Wandern", Walking: "Spazieren", Rowing: "Rudern", Tennis: "Tennis", PaddleSports: "Paddeln",
   Dance: "Tanzen", SocialDance: "Tanzen", CardioDance: "Tanzen", Elliptical: "Crosstrainer", MixedCardio: "Cardio", HighIntensityIntervalTraining: "HIIT", CrossTraining: "Crosstraining", Cooldown: "Cooldown", FlexibilityTraining: "Dehnen",
   DownhillSkiing: "Skifahren", CrossCountrySkiing: "Langlauf", Snowboarding: "Snowboarden", StairClimbing: "Treppensteigen", Stairs: "Treppensteigen", Soccer: "Fußball", Basketball: "Basketball", Volleyball: "Volleyball",
   Badminton: "Badminton", TableTennis: "Tischtennis", Squash: "Squash", Pickleball: "Pickleball", MartialArts: "Kampfsport", Barre: "Barre", MindAndBody: "Mind & Body", JumpRope: "Seilspringen", Golf: "Golf", Skating: "Skaten"};
@@ -5031,13 +5251,13 @@ async function healthImport(file) {
   try { W = await hkRead(file, k => { const p = $("#hk-p", dlg); if (p) p.style.width = Math.max(2, Math.round(k * 100)) + "%"; }); }
   catch (e) { if (box()) box().innerHTML = `<p class="neg" style="margin:0">${esc(e.message || "Die Datei konnte nicht gelesen werden.")}</p>`; return; }
   if (!box()) return;
-  const have = sport().sessions, fresh = W.filter(w => !hkDupe(w, have)), groups = {};
-  fresh.forEach(w => { const k = w.type === "other" ? w.act : SPORT[w.type].l; (groups[k] ||= {k, type: w.type, list: []}).list.push(w); });
+  const have = sport().sessions, shortWalks = W.filter(spHidden), fresh = W.filter(w => !spHidden(w) && !hkDupe(w, have)), groups = {};
+  fresh.forEach(w => { const k = w.type === "other" ? spVis(w).l : SPORT[w.type].l; (groups[k] ||= {k, w, type: w.type, list: []}).list.push(w); });
   const G = Object.values(groups).sort((a, b) => b.list.length - a.list.length), first = W.map(w => w.date).sort()[0], last = W.map(w => w.date).sort().at(-1);
   if (!W.length) { box().innerHTML = `<p style="margin:0">In diesem Export sind keine Workouts.</p>`; return; }
   box().innerHTML = `<p style="margin:0 0 4px"><b>${W.length} Workouts</b> gefunden (${esc(fmtDate(first))} – ${esc(fmtDate(last))}).</p>
-    <p class="muted" style="margin:0 0 12px">${W.length - fresh.length ? `${W.length - fresh.length} davon sind schon in Tracky und werden übersprungen.` : "Keines davon ist schon in Tracky."}</p>
-    ${G.length ? `<div class="sp-hkg">${G.map((g, i) => `<label class="sp-myc"><input type="checkbox" data-hg="${i}" ${g.k === "Gehen" ? "" : "checked"}>${spIcon(g.type, "sm")}<span><b>${esc(g.k)}</b><small>${g.list.length}× · ${fmtHours(g.list.reduce((t, w) => t + w.min, 0))} h${g.type === "run" ? " · " + fmtKm(g.list.reduce((t, w) => t + w.km, 0)) + " km" : ""}</small></span></label>`).join("")}</div>
+    <p class="muted" style="margin:0 0 12px">${W.length - fresh.length - shortWalks.length ? `${W.length - fresh.length - shortWalks.length} davon sind schon in Tracky und werden übersprungen.` : "Keines davon ist schon in Tracky."}${shortWalks.length ? ` ${shortWalks.length === 1 ? "1 Spaziergang unter einer Stunde ist" : shortWalks.length + " Spaziergänge unter einer Stunde sind"} kein Workout und ${shortWalks.length === 1 ? "bleibt" : "bleiben"} draußen.` : ""}</p>
+    ${G.length ? `<div class="sp-hkg">${G.map((g, i) => `<label class="sp-myc"><input type="checkbox" data-hg="${i}" checked>${spIconS(g.w, "sm")}<span><b>${esc(g.k)}</b><small>${g.list.length}× · ${fmtHours(g.list.reduce((t, w) => t + w.min, 0))} h${g.type === "run" ? " · " + fmtKm(g.list.reduce((t, w) => t + w.km, 0)) + " km" : ""}</small></span></label>`).join("")}</div>
     <div class="field" style="margin-top:12px"><label for="hk-from">Erst ab</label><input class="input" type="date" id="hk-from" value="${esc(first)}" min="${esc(first)}" max="${esc(last)}"></div>` : ""}`;
   if (!G.length) return;
   dlg.querySelector(".dlg-b").insertAdjacentHTML("afterend", `<div class="dlg-f"><span class="muted" id="hk-n"></span><div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="button" id="hk-go">Importieren</button></div></div>`);
@@ -6143,7 +6363,7 @@ function syncJoinDialog() {
       const o = manual ? {g: $("#j-g", dlg).value.replace(/\s+/g, "").replace(/^.*gist\.github\.com\/(?:[^/]+\/)?/, ""), t: $("#j-t", dlg).value.replace(/\s+/g, "")} : Sync.parseCode($("#j-c", dlg).value);
       const {data, file} = await Sync.connect(o.t, o.g, $("#j-p", dlg).value);
       const localHas = DB.snapshots.length || DB.income.entries.length || DB.income.orders.length;
-      const takeRemote = () => { dlg.close(); Sync.apply(data, Sync.state.lastRemote); celebrate("Geräte verbunden", `Daten von ${file.device || "anderem Gerät"} übernommen`, false, "confetti", "sync"); };
+      const takeRemote = () => { dlg.close(); Sync.apply(data, Sync.state.lastRemote, file.h); celebrate("Geräte verbunden", `Daten von ${file.device || "anderem Gerät"} übernommen`, false, "confetti", "sync"); };
       if (!localHas) return takeRemote();
       openDlg(`<div class="dlg-h"><h2>Welche Daten sollen gelten?</h2></div><div class="dlg-b"><p class="sub" style="margin:0">Auf diesem Gerät gibt es schon Daten. Normalerweise übernimmst du die Daten vom anderen Gerät.</p>
         <div class="struct"><div class="r"><span>Dieses Gerät</span><span class="num">${DB.snapshots.length} Bewertungen · ${DB.income.entries.length + DB.income.orders.length} Einkommenseinträge</span></div>
@@ -6659,7 +6879,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v71";
+const APP_VERSION = "tracky-v72";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));

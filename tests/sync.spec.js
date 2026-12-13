@@ -51,3 +51,49 @@ test("Sync-Verschlüsselung kommt mit großen Datenmengen klar", async ({page}) 
   expect(ok).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test("Sync fragt nur bei echten Konflikten – keine zwei gleichen Stände mehr", async ({browser, baseURL}, info) => {
+  test.skip(info.project.name !== "desktop", "reine Logik, ein Gerät genügt");
+  const gh = fakeGitHub();
+  const ctx = await browser.newContext({baseURL, serviceWorkers: "block"}); await offline(ctx, {github: gh.handler});
+  const A = await ctx.newPage(), errors = await openWithDemo(A, "daten");
+  await A.evaluate(() => Sync.create("ghp_testtoken", "geheim123"));
+  const edit = id => A.evaluate(id => { DB.income.entries.push({id, type: "gehalt", date: todayISO(), amount: 100, source: "Test"}); save(true); clearTimeout(Sync.timer); }, id);
+  const later = () => new Date(Date.now() + 60000).toISOString();
+
+  // 1) right after an upload GitHub hands back the previous copy (older time) – no question, just upload again
+  const old = {...gh.gists.g1};
+  await edit("e1"); await A.evaluate(() => Sync.push());
+  gh.gists.g1 = {...old};
+  await edit("e2"); await A.evaluate(() => Sync.push());
+  await expect(A.locator("dialog[open]")).toHaveCount(0);
+  expect(await A.evaluate(() => Sync.state.dirty)).toBe(false);
+  expect(gh.gists.g1.updated_at > old.updated_at).toBe(true);
+
+  // 2) its own earlier upload comes back with a new time stamp – still nothing new there
+  const mine = {...gh.gists.g1};
+  await edit("e3");
+  gh.gists.g1 = {content: mine.content, updated_at: later()};
+  await A.evaluate(() => Sync.pull());
+  await expect(A.locator("dialog[open]")).toHaveCount(0);
+  expect(await A.evaluate(() => DB.income.entries.some(e => e.id === "e3"))).toBe(true);
+  await expect.poll(() => A.evaluate(() => Sync.state.dirty)).toBe(false);
+
+  // 3) only the other device changed something; a save here without real change does not count
+  gh.gists.g1 = {content: await A.evaluate(async () => { const d = JSON.parse(JSON.stringify(DB)); d.income.entries.push({id: "r1", type: "gehalt", date: todayISO(), amount: 1, source: "Anderes"}); const c = JSON.parse(await Sync.seal(d)); c.device = "iPhone"; return JSON.stringify(c); }), updated_at: later()};
+  await A.evaluate(() => { save(true); clearTimeout(Sync.timer); });
+  await A.evaluate(() => Sync.pull());
+  await expect(A.locator("dialog[open]")).toHaveCount(0);
+  expect(await A.evaluate(() => DB.income.entries.some(e => e.id === "r1"))).toBe(true);
+
+  // 4) both sides really changed – now it asks, with what each side holds and exact times
+  gh.gists.g1 = {content: await A.evaluate(async () => { const d = JSON.parse(JSON.stringify(DB)); d.income.entries.push({id: "r2", type: "gehalt", date: todayISO(), amount: 2, source: "Anderes"}); const c = JSON.parse(await Sync.seal(d)); c.device = "iPhone"; return JSON.stringify(c); }), updated_at: new Date(Date.now() + 120000).toISOString()};
+  await edit("e4");
+  await A.evaluate(() => Sync.pull());
+  await expect(A.locator("dialog[open]")).toContainText("Zwei verschiedene Stände");
+  await expect(A.locator("dialog[open] .sync-cf")).toContainText("Bewertungen");
+  await expect(A.locator("dialog[open] .sync-cf")).toContainText("iPhone");
+  await A.click("dialog[open] [data-local]");
+  await expect.poll(() => A.evaluate(() => Sync.state.dirty)).toBe(false);
+  expect(errors).toEqual([]);
+});

@@ -13,6 +13,7 @@ test("Übersicht: Heute live – größte Gewinner und Verlierer der Live-Positi
       {id: "t-m", name: "Hand", provider: "Hand", cat: "wertpapiere", archived: false, manual: true, holdings: [mk("h5", "stock", "DDD", "Delta AG", 100)]});
     const q = (sym, priceEur, change) => QUOTES[hKey({type: "stock", symbol: sym})] = {priceEur, change};
     q("AAA", 110, 0.10);   // 20 × 110 = 2.200 € → +200 € today (both brokers together)
+    Object.assign(QUOTES[hKey({type: "stock", symbol: "AAA"})], {currency: "USD", price: 119.5});
     q("BBB", 90, -0.10);   //  5 × 90  =   450 € → −50 €
     q("CCC", 50, 0.02);    //  2 × 50  =   100 € → +1,96 €
     q("DDD", 10, -0.5);
@@ -24,6 +25,9 @@ test("Übersicht: Heute live – größte Gewinner und Verlierer der Live-Positi
   await expect(ups.first()).toContainText("Alpha AG");
   await expect(ups.first()).toContainText("Broker A, Broker B");
   await expect(ups.first()).toContainText("+€ 200,00");
+  // the live price of one unit is shown too (with the original currency)
+  await expect(ups.first().locator(".mv-px")).toHaveText("110,00 € (119,50 $)");
+  await expect(downs.first().locator(".mv-px")).toHaveText("90,00 €");
   await expect(card.locator(".mv-col").nth(0)).toContainText("Gamma AG");
   await expect(downs.first()).toContainText("Beta AG");
   await expect(downs.first()).toContainText("−€ 50,00");

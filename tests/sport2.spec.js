@@ -255,28 +255,32 @@ test("Apple Health: export.zip wird gelesen, Doppelte übersprungen, Auswahl üb
  <Workout workoutActivityType="HKWorkoutActivityTypeSwimming" duration="35" durationUnit="min" totalDistance="1500" totalDistanceUnit="m" startDate="2026-11-05 18:00:00 +0100" endDate="2026-11-05 18:35:00 +0100"/>
  <Workout workoutActivityType="HKWorkoutActivityTypeTraditionalStrengthTraining" duration="3600" durationUnit="s" startDate="2026-11-06 17:30:00 +0100" endDate="2026-11-06 18:30:00 +0100"></Workout>
  <Workout workoutActivityType="HKWorkoutActivityTypeWalking" duration="30" durationUnit="min" startDate="2026-11-07 12:00:00 +0100" endDate="2026-11-07 12:30:00 +0100"/>
+ <Workout workoutActivityType="HKWorkoutActivityTypeWalking" duration="75" durationUnit="min" startDate="2026-11-09 15:00:00 +0100" endDate="2026-11-09 16:15:00 +0100"/>
  <Workout workoutActivityType="HKWorkoutActivityTypeYoga" duration="50" durationUnit="min" startDate="2026-11-08 09:00:00 +0100" endDate="2026-11-08 09:50:00 +0100"/>
 ${filler}</HealthData>`;
   // the gym session already exists in Tracky
   await page.evaluate(() => { sport().sessions.push({id: "g", type: "gym", date: "2026-11-06", min: 62}); save(true); go(); });
   await page.setInputFiles("#sp-hkf", {name: "export.zip", mimeType: "application/zip", buffer: zipOf("apple_health_export/export.xml", xml)});
-  await expect(page.locator("#hk-b")).toContainText("5 Workouts", {timeout: 10000});
+  await expect(page.locator("#hk-b")).toContainText("6 Workouts", {timeout: 10000});
   await expect(page.locator("#hk-b")).toContainText("1 davon sind schon in Tracky");
-  await expect(page.locator('#hk-b label', {hasText: "Gehen"}).locator("input")).not.toBeChecked();   // walks are off by default
-  await expect(page.locator("#hk-n")).toHaveText("3 werden übernommen");
+  // a stroll under an hour is not a workout; a long walk is
+  await expect(page.locator("#hk-b")).toContainText("1 Spaziergang unter einer Stunde ist kein Workout und bleibt draußen");
+  await expect(page.locator('#hk-b label', {hasText: "Spazieren"}).locator("input")).toBeChecked();
+  await expect(page.locator("#hk-n")).toHaveText("4 werden übernommen");
   await page.click("#hk-go");
   const ss = await page.evaluate(() => sport().sessions.filter(s => s.src).map(s => ({type: s.type, date: s.date, min: s.min, km: s.km, m: s.m, act: s.act})).sort((a, b) => a.date.localeCompare(b.date)));
-  expect(ss).toEqual([{type: "run", date: "2026-11-03", min: 42.5, km: 8.47}, {type: "swim", date: "2026-11-05", min: 35, m: 1500}, {type: "other", date: "2026-11-08", min: 50, act: "Yoga"}]);
+  expect(ss).toEqual([{type: "run", date: "2026-11-03", min: 42.5, km: 8.47}, {type: "swim", date: "2026-11-05", min: 35, m: 1500}, {type: "other", date: "2026-11-08", min: 50, act: "Yoga"}, {type: "other", date: "2026-11-09", min: 75, act: "Spazieren"}]);
   // importing the same file again finds nothing new
   await page.setInputFiles("#sp-hkf", {name: "export.zip", mimeType: "application/zip", buffer: zipOf("apple_health_export/export.xml", xml)});
-  await expect(page.locator("#hk-b")).toContainText("4 davon sind schon in Tracky", {timeout: 10000});
+  await expect(page.locator("#hk-b")).toContainText("5 davon sind schon in Tracky", {timeout: 10000});
+  await expect(page.locator("#hk-b")).toContainText("1 Spaziergang unter einer Stunde");
   await page.keyboard.press("Escape");
   // a plain export.xml works too; undo removes the batch
   await page.evaluate(() => { sport().sessions = sport().sessions.filter(s => !s.src); save(true); go(); });
   await page.setInputFiles("#sp-hkf", {name: "export.xml", mimeType: "text/xml", buffer: Buffer.from(xml)});
-  await expect(page.locator("#hk-n")).toHaveText("3 werden übernommen", {timeout: 10000});
+  await expect(page.locator("#hk-n")).toHaveText("4 werden übernommen", {timeout: 10000});
   await page.click("#hk-go");
-  expect(await page.evaluate(() => sport().sessions.filter(s => s.src).length)).toBe(3);
+  expect(await page.evaluate(() => sport().sessions.filter(s => s.src).length)).toBe(4);
   await page.click(".toast-undo");
   expect(await page.evaluate(() => sport().sessions.filter(s => s.src).length)).toBe(0);
   expect(errors).toEqual([]);

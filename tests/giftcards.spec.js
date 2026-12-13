@@ -55,3 +55,10 @@ test("Abgelaufene und eingelöste Gutscheine wandern nach unten; abgelaufene Lie
   await expect(page.locator("details .gc")).toHaveCount(3);
   expect(errors).toEqual([]);
 });
+
+test("Gutschein-Logos: ganze Wörter statt Wortteile (On Running ist nicht ING)", async ({page}) => {
+  const errors = await openWithDemo(page);
+  const r = await page.evaluate(() => ["On Running", "On", "JYSK", "Jysk Gutschein", "Donauzentrum", "Westfield Donau Zentrum", "Interspar", "Sparkasse", "Müller", "ING", "Raiffeisenbank", "Revolut-Konto"].map(n => giftDomain({shop: n})));
+  expect(r).toEqual(["on.com", "on.com", "jysk.at", "jysk.at", "donauzentrum.at", "donauzentrum.at", "spar.at", "sparkasse.at", "mueller.at", "ing.de", "raiffeisen.at", "revolut.com"]);
+  expect(errors).toEqual([]);
+});
