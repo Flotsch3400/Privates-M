@@ -3175,6 +3175,39 @@ function barChart(el, months, stacks) {
   });
 }
 let incMonth = null, incFilter = "alle";
+/* ---------- this month vs. last month, per source ---------- */
+/** Where the money comes from: Lieferando orders count as one source (not per restaurant), everything else by its source name. */
+const incSrc = x => x.kind === "order" ? "Lieferando" : (x.source || "").trim() || INC_TYPES[x.type].label;
+function incSources(inM, inP) {
+  const by = new Map(), add = (x, k) => { const n = incSrc(x), key = n.toLowerCase(); const r = by.get(key) || {name: n, type: x.type, cur: 0, prev: 0, nc: 0, np: 0}; r[k] += x.amount; r[k === "cur" ? "nc" : "np"]++; by.set(key, r); };
+  inM.forEach(x => add(x, "cur")); inP.forEach(x => add(x, "prev"));
+  return [...by.values()].filter(r => Math.abs(r.cur) > .004 || Math.abs(r.prev) > .004).sort((a, b) => Math.max(b.prev, b.cur) - Math.max(a.prev, a.cur));
+}
+/** Progress bar per source: how much of last month's amount is already there. In the running month a mark shows how far the month is. */
+function incCompare(el, inM, inP, M, prevM) {
+  const R = incSources(inM, inP), cur = inM.reduce((t, x) => t + x.amount, 0), prev = inP.reduce((t, x) => t + x.amount, 0);
+  const pm = monthLabel(prevM).split(" ")[0], today = todayISO(), running = M === today.slice(0, 7);
+  const dim = new Date(+M.slice(0, 4), +M.slice(5, 7), 0).getDate(), pace = running ? +today.slice(8, 10) / dim : null;
+  const share = (c, p) => p > .004 ? c / p : null;
+  const bar = (c, p, big) => {
+    const r = share(c, p), w = r == null ? (c > 0 ? 100 : 0) : Math.max(0, Math.min(1, r)) * 100, over = r != null && r > 1;
+    const tone = r == null ? (c > 0 ? "new" : "") : over ? "over" : r >= (pace ?? 1) - .02 ? "ok" : "low";
+    return `<span class="icmp-track ${big ? "big" : ""}" role="img" aria-label="${r == null ? (c > 0 ? "neu diesen Monat" : "") : `${fmtPs.format(r)} vom ${pm}`}"><span class="icmp-fill ${tone}" style="width:${w.toFixed(1)}%"></span>${over ? `<span class="icmp-over" style="width:${Math.min(100, (r - 1) / r * 100).toFixed(1)}%"></span>` : ""}${pace != null && p > .004 ? `<i class="icmp-pace" style="left:${(pace * 100).toFixed(1)}%"></i>` : ""}</span>`;
+  };
+  const label = (c, p) => { const r = share(c, p);
+    return r == null ? (c > 0 ? `<span class="chip pos">neu</span>` : "") : Math.abs(c) < .005 ? `<span class="muted">noch nichts</span>` : `<b class="num ${r >= 1 ? "pos" : ""}">${fmtPs.format(r)}</b>`; };
+  const delta = (c, p) => p > .004 || c ? `<span class="num ${cls(c - p)}">${sEur0(c - p)}</span>` : "";
+  if (!R.length) { el.innerHTML = `<div class="card-h"><h2 class="inl">${I.chartColumn}Vergleich mit ${pm}</h2></div><div class="card-b"><p class="muted" style="margin:0">In ${monthLabel(M)} und ${monthLabel(prevM)} ist noch kein Einkommen erfasst.</p></div>`; return; }
+  el.innerHTML = `<div class="card-h"><h2 class="inl">${I.chartColumn}Vergleich mit ${pm}</h2><span class="muted" style="font-size:12.5px">${running ? `Tag ${+today.slice(8, 10)} von ${dim} · Strich = Monatsfortschritt` : "pro Quelle"}</span></div>
+    <div class="card-b">
+      <div class="icmp-tot"><div class="icmp-th"><span><span class="eyebrow">Gesamt</span><b class="num">${eur0(cur)}</b><span class="muted num"> von ${eur0(prev)} im ${pm}</span></span><span class="icmp-r">${label(cur, prev)}${delta(cur, prev)}</span></div>${bar(cur, prev, true)}
+        <p class="hint" style="margin:8px 0 0">${prev > .004 ? (cur >= prev ? `Vormonat schon übertroffen – ${eur0(cur - prev)} mehr als im ${pm}.` : `Noch ${eur0(prev - cur)} bis zum Stand vom ${pm}.${running && pace && pace < .97 ? ` Hochgerechnet aufs Monatsende etwa ${eur0(R.reduce((t, r) => t + (r.type === "gehalt" ? r.cur : r.cur / pace), 0))} (Gehalt kommt einmal, der Rest im gleichen Tempo).` : ""}`) : `Im ${pm} gab es noch kein Einkommen zum Vergleichen.`}</p></div>
+      <div class="icmp-list">${R.map(r => `<div class="icmp-row">
+        <span class="nm with-logo">${r.type === "lieferando" ? typeIc("lieferando") : sourceLogo(r.name)}<span><b>${esc(r.name)}</b><small class="num">${eur0(r.cur)} <span class="muted">von ${eur0(r.prev)}</span>${r.nc ? ` · ${r.nc}×` : ""}</small></span></span>
+        ${bar(r.cur, r.prev)}
+        <span class="icmp-r">${label(r.cur, r.prev) || `<span class="muted">noch nichts</span>`}${delta(r.cur, r.prev)}</span></div>`).join("")}</div>
+    </div>`;
+}
 VIEWS.einkommen = v => {
   const items = incomeItems();
   incMonth ||= store.get("inc-month", null) || todayISO().slice(0, 7);
@@ -3190,6 +3223,7 @@ VIEWS.einkommen = v => {
       </div></div>
     <div class="month-nav"><button class="btn icon sm" type="button" id="m-prev" aria-label="Vormonat">${I.chevLeft}</button><b id="m-label"></b><button class="btn icon sm" type="button" id="m-next" aria-label="Nächster Monat">${I.chevRight}</button><button class="btn ghost sm" type="button" id="m-now">Aktueller Monat</button></div>
     <section class="kpis" id="inc-kpis"></section>
+    <section class="card inc-cmp" id="inc-cmp"></section>
     <section class="card" id="inc-save"></section>
     <section class="grid-2">
       <div class="card"><div class="card-h"><h2>Letzte 12 Monate</h2></div><div class="card-b"><div id="inc-chart" class="chart" style="height:280px"></div><div class="legend" style="padding:12px 0 0">${Object.entries(INC_TYPES).map(([k, t]) => `<span class="inl" style="gap:6px"><i class="sw" style="background:${t.color}"></i>${t.label}</span>`).join("")}</div></div></div>
@@ -3215,6 +3249,7 @@ VIEWS.einkommen = v => {
       kpi("Gehalt", eur0(sal), `<span class="muted">${inM.filter(x => x.type === "gehalt").length} Eingang${inM.filter(x => x.type === "gehalt").length === 1 ? "" : "e"}</span>`, I.briefcase) +
       kpi("Nebeneinkünfte", eur0(tot - sal), `<span class="muted">${tot ? fmtPs.format((tot - sal) / tot) : "–"} vom Einkommen</span>`, I.coins) +
       kpi("Ø pro Monat", filled.length ? eur0(filled.reduce((a, b) => a + b, 0) / filled.length) : "–", `<span class="muted">aus ${filled.length} Monat${filled.length === 1 ? "" : "en"} mit Einträgen</span>`, I.chartColumn);
+    incCompare($("#inc-cmp"), inM, inP, M, prevM);
     // savings rate: income of the month vs. change of net worth between the valuations at the month ends
     {
       const endOf = mo => isoD(new Date(+mo.slice(0, 4), +mo.slice(5, 7), 0));
@@ -6879,7 +6914,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v72";
+const APP_VERSION = "tracky-v73";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));

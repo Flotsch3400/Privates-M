@@ -1758,3 +1758,30 @@ input.rng:focus-visible{outline:2px solid var(--focus,var(--brand));outline-offs
   .head.cat-head{padding:16px}.head.cat-head>div:nth-child(2){max-width:calc(100% - 96px)}
   .head.cat-head .cat-art{right:-4px;top:4px;width:104px;height:88px}
 }
+
+/* ================= Income: this month vs. last month per source (v73) ================= */
+.icmp-tot{padding:14px 16px;border-radius:14px;background:linear-gradient(120deg,rgba(16,185,129,.08),transparent 70%);border:1px solid rgba(16,185,129,.18)}
+.icmp-th{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:10px}
+.icmp-th .eyebrow{display:block;margin-bottom:2px}
+.icmp-th b.num{font-size:24px;letter-spacing:-.02em}
+.icmp-r{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:13px;white-space:nowrap}
+.icmp-r b{font-size:15px}
+.icmp-track{position:relative;display:block;height:10px;border-radius:999px;background:var(--surface-2);overflow:visible}
+.icmp-track.big{height:16px}
+.icmp-fill{position:absolute;left:0;top:0;bottom:0;border-radius:inherit;background:linear-gradient(90deg,#F59E0B,#FBBF24);transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.icmp-fill.ok{background:linear-gradient(90deg,#10B981,#34D399)}
+.icmp-fill.over{background:linear-gradient(90deg,#10B981,#34D399)}
+.icmp-fill.new{background:linear-gradient(90deg,#6366F1,#A78BFA)}
+.icmp-over{position:absolute;right:0;top:0;bottom:0;border-radius:0 999px 999px 0;background:repeating-linear-gradient(135deg,#059669 0 6px,#047857 6px 12px)}
+.icmp-pace{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;border-radius:2px;background:var(--ink);opacity:.55}
+.icmp-list{display:grid;gap:2px;margin-top:12px}
+.icmp-row{display:grid;grid-template-columns:minmax(0,240px) minmax(0,1fr) 92px;gap:16px;align-items:center;padding:9px 2px;border-bottom:1px solid var(--line)}
+.icmp-row:last-child{border-bottom:0}
+.icmp-row .nm small{display:block;font-size:12px;color:var(--ink-2)}
+@media (max-width:760px){
+  .icmp-row{grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}
+  .icmp-row .icmp-track{grid-column:1/-1;grid-row:2}
+  .icmp-row .icmp-r{grid-row:1;grid-column:2}
+  .icmp-th b.num{font-size:20px}
+}
+@media (prefers-reduced-motion:reduce){.icmp-fill{transition:none}}
