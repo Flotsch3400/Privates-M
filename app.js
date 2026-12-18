@@ -188,7 +188,7 @@ function migrate() {
   DB.snapshots.sort((a, b) => a.date.localeCompare(b.date));
   const p = DB.plan ||= {};
   p.targets ||= {}; p.goals ||= []; p.milestones ||= [100000, 250000, 500000, 1000000]; p.forecast ||= {}; p.years ||= 15;
-  p.budget ||= {income: 0, expenses: 0}; p.cashflows ||= [];
+  p.budget ||= {income: 0, expenses: 0}; p.cashflows ||= []; p.locks ||= [];
   const inc = DB.income ||= {};
   inc.entries ||= []; inc.orders ||= []; inc.deals ||= []; inc.settings ||= {}; inc.vouchers ||= [];
   DB.giftcards ||= [];
@@ -1872,7 +1872,7 @@ function bindPosEditor(root, a, {onValue, redraw, prevAmt}) {
   inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("button", res)?.click(); } if (e.key === "Escape" && !res.hidden) { e.stopPropagation(); e.preventDefault(); res.hidden = true; } });
 }
 /* Overview layout: the blocks below the hero can be hidden and reordered (synced with the data). */
-const OV_BLOCKS = [["kpis", "Kennzahlen", "Seit Stichtag, Jahresbeginn, 12 Monate, Ø pro Monat"], ["goal", "Vermögensziele", "Fortschritt und ob du auf Kurs bist"], ["movers", "Heute live", "Größte Gewinner und Verlierer deiner Live-Positionen"], ["month", "Dieser Monat", "Einkommen, Lieferando, letzte Bewertung"],
+const OV_BLOCKS = [["kpis", "Kennzahlen", "Seit Stichtag, Jahresbeginn, 12 Monate, Ø pro Monat"], ["goal", "Vermögensziele", "Fortschritt und ob du auf Kurs bist"], ["locks", "Haltefristen & Boni", "Wie lange du Geld oder Token noch halten musst"], ["movers", "Heute live", "Größte Gewinner und Verlierer deiner Live-Positionen"], ["month", "Dieser Monat", "Einkommen, Lieferando, letzte Bewertung"],
   ["chart", "Entwicklung & Aufteilung", "Verlauf und Verteilung"], ["periods", "Zeitraumvergleich & Struktur", "Tabellen"], ["providers", "Anbieter & Veränderungen", "Nach Plattform, größte Bewegungen"], ["sport", "Sport", "Wochenziel, Serie, Stoppuhr"]];
 const ovLayout = () => {
   const saved = (DB.ui ||= {}).ov || [], L = saved.filter(x => OV_BLOCKS.some(b => b[0] === x.k)).map(x => ({...x}));
@@ -2011,6 +2011,7 @@ function searchItems() {
   add("Aktionen", "Monats-Challenge setzen", "Sport", SPI.bolt, after(() => challengeDialog(null)), "ziel monat");
   add("Aktionen", "Deal anlegen", "Willhaben & Co.", I.tag, after(() => dealDialog(null, () => go())), "willhaben verkauf");
   add("Aktionen", "Monat erfassen", "Gehalt, Zinsen und Cashback auf einmal", I.calendarDays, after(() => monthDialog(() => go())));
+  add("Aktionen", "Haltefrist oder Bonus eintragen", "Geld oder Token eine Zeit lang halten", I.lockIc, after(() => lockDialog(null, () => { location.hash = "#planung"; if (route === "planung") go(true); })), "haltefrist bonus sperrfrist vesting lock robinhood token halten");
   add("Aktionen", "Vermögensziel setzen", "z. B. 1 Million mit 40", I.target, after(() => goalDialog(null, {}, () => { location.hash = "#planung"; if (route === "planung") go(true); })), "ziel million sparziel planung");
   add("Aktionen", "Neue Bewertung", "Vermögen zum Stichtag erfassen", I.plusCircle, nav("bewertung"), "stichtag");
   add("Aktionen", "Position hinzufügen", "Aktie, ETF, Krypto, Edelmetall, Wallet", I.plus, after(() => holdingDialog(null, null, () => go())), "aktie etf coin depot");
@@ -2302,6 +2303,7 @@ VIEWS.uebersicht = v => {
       ${kpiX("Ø Zuwachs pro Monat", G ? sEur0(G.perMonth) : "–", G ? `<span class="muted">Wachstum ${pct(G.cagr).replace("+", "")} p. a. seit ${fmtDate(S[0].date)}</span>` : "", I.layers, "rocket", "#F59E0B", G ? G.perMonth : 0, S.slice(-13).map(total), true)}
     </section>
     <section class="card ov-goal" id="ov-goal"></section>
+    <section class="card ov-locks" id="ov-locks"></section>
     <section class="card" id="ov-movers"></section>
     <section class="kpis three" id="ov-month"></section>
     <section class="grid-2">
@@ -2347,7 +2349,7 @@ VIEWS.uebersicht = v => {
       </div>
     </section>
     <section class="card ov-sport" id="ov-sport"></section>`;
-  spOvCard($("#ov-sport")); ovGoalCard($("#ov-goal")); playEmpties(v); bindStale(v);
+  spOvCard($("#ov-sport")); ovGoalCard($("#ov-goal")); ovLocksCard($("#ov-locks")); playEmpties(v); bindStale(v);
 
   // this month: income, open Lieferando money, valuation reminder
   {
@@ -3943,6 +3945,7 @@ function healthIssues() {
   const nav = h => () => { dlg.open && dlg.close(); location.hash = "#" + h; };
   const L = latest(), today = todayISO();
   if (L) { const d = -daysUntil(L.date); if (d > 35) add("warn", "📅", `Letzte Bewertung vor ${d} Tagen`, "Höchste Zeit für einen Monatsabschluss – sonst stimmen Verlauf und Rückblick nicht.", "Neue Bewertung", nav("bewertung")); }
+  lockList().filter(x => !x.done && lockState(x).st === "end").forEach(x => add("warn", x.kind === "bonus" ? "🎁" : "🔓", `${x.name}: Frist vorbei`, x.kind === "bonus" ? "Hast du den Bonus bekommen? Dann abhaken und als Einkommen buchen." : "Ist jetzt frei verfügbar – abhaken, wenn erledigt.", "Ansehen", nav("planung")));
   const live = DB.accounts.filter(a => !a.archived && isLive(a));
   const noCost = live.flatMap(a => a.holdings.filter(h => ["stock", "crypto", "metal"].includes(h.type) && !h.cost && +h.qty > 0).map(h => h.name || h.symbol));
   if (noCost.length) add("info", "🧮", `${noCost.length} Position${noCost.length === 1 ? "" : "en"} ohne Einstand`, `Ohne Kaufpreis fehlt der Gewinn/Verlust: ${noCost.slice(0, 4).join(", ")}${noCost.length > 4 ? " …" : ""}`, "Zu Vermögen", nav("konten"));
@@ -5859,6 +5862,132 @@ function drawGoalList(box, onChange) {
   });
 }
 /** Übersicht: the nearest goals in one compact card. */
+/* ================= Holding periods & bonuses =================
+   Money that has to stay somewhere for a while (deposit bonus: "5.000 € 90 Tage halten → 200 €") or tokens/shares that
+   are locked until a date (vesting, lock-up). A bar shows how much of the time is done and how long it still takes. */
+const lockList = () => DB.plan.locks || (DB.plan.locks = []);
+const LOCK_KIND = {bonus: ["🎁", "Bonus-Aktion", "#8B5CF6"], lock: ["🔒", "Sperrfrist", "#0EA5E9"]};
+const daysL = n => `${n} Tag${n === 1 ? "" : "e"}`;
+function lockState(x) {
+  const total = Math.max(1, daysUntil(x.end) - daysUntil(x.start)), left = Math.max(0, daysUntil(x.end)), done = Math.min(total, Math.max(0, total - daysUntil(x.end)));
+  const st = x.done ? "done" : daysUntil(x.start) > 0 ? "soon" : left <= 0 ? "end" : "run";
+  return {total, left, done, prog: st === "soon" ? 0 : Math.min(1, done / total), st};
+}
+/** Current value of what is held: the linked position, else the linked account, else the amount typed in. */
+function lockValue(x) {
+  const pos = x.hold && allHoldings().find(z => z.h.id === x.hold);
+  if (pos) { const v = hVal(pos.h); return {value: v.value, qty: v.qty, sym: pos.h.symbol || pos.h.name, a: pos.a}; }
+  const a = x.acc && accById(x.acc);
+  if (a) { const v = accLive(a)?.value ?? latest()?.values?.[a.id] ?? null; return {value: v, a}; }
+  return {value: null, a: null};
+}
+function lockRow(x, compact) {
+  const S = lockState(x), V = lockValue(x), [ic, kl, c] = LOCK_KIND[x.kind] || LOCK_KIND.lock;
+  const short = x.kind === "bonus" && x.amount > 0 && V.value != null && V.value < x.amount - .5;
+  const pa = x.kind === "bonus" && x.bonus > 0 && x.amount > 0 ? x.bonus / x.amount * 365 / S.total : null;
+  const when = S.st === "done" ? `erledigt ${fmtDate(x.done)}` : S.st === "end" ? (x.kind === "bonus" ? "Frist vorbei – Bonus da?" : "frei verfügbar") : S.st === "soon" ? `startet ${fmtDate(x.start)}` : `noch ${daysL(S.left)}`;
+  const what = [x.kind === "bonus" && x.amount ? `${eur0(x.amount)} halten` : "", (x.qty || V.qty) ? `${fmtQ.format(x.qty || V.qty)} ${esc(x.sym || V.sym || "")}`.trim() : "", V.value != null && (x.qty || x.hold) ? `aktuell ${eur0(V.value)}` : "", ].filter(Boolean).join(" · ") + (x.kind === "bonus" && x.bonus ? ` → <b class="pos">+${eur0(x.bonus)} Bonus</b>` : "");
+  return `<div class="lk-row ${S.st}" data-lk="${x.id}" style="--lc:${S.st === "end" ? "#10B981" : c}" role="button" tabindex="0">
+    <div class="lk-top"><span class="lk-ic" aria-hidden="true">${V.a ? accLogo(V.a) : ic}</span><span class="lk-nm"><b>${esc(x.name)}</b><small>${what || kl}</small></span><span class="lk-when ${S.st}">${when}</span></div>
+    <div class="lk-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${S.total}" aria-valuenow="${S.done}" aria-label="${esc(x.name)}: ${S.done} von ${S.total} Tagen"><span style="width:${(S.st === "done" ? 100 : S.prog * 100).toFixed(1)}%"></span></div>
+    <div class="lk-sub"><span class="num">${S.st === "soon" ? `${daysL(S.total)} ab ${fmtDate(x.start)}` : `Tag ${S.done} von ${S.total} · ${Math.round(S.prog * 100)} %`}</span><span class="num">${fmtDate(x.start)} → ${fmtDate(x.end)}</span></div>
+    ${short && S.st !== "done" ? `<div class="lk-warn">⚠ Auf dem Konto sind gerade nur ${eur0(V.value)} – für den Bonus müssen ${eur0(x.amount)} drauf bleiben.</div>` : ""}
+    ${!compact && pa != null && S.st !== "done" ? `<div class="lk-pa">Der Bonus entspricht ${fmtPs.format(pa)} Zinsen p. a. auf ${eur0(x.amount)}.</div>` : ""}
+    ${S.st === "end" ? `<div class="lk-act"><button class="btn sm primary" type="button" data-lkdone="${x.id}">${x.kind === "bonus" ? "Bonus erhalten" : "Erledigt"}</button></div>` : ""}
+  </div>`;
+}
+function bindLocks(root, redraw) {
+  $$("[data-lk]", root).forEach(r => { const open = e => { if (e.target.closest("[data-lkdone]")) return; lockDialog(lockList().find(x => x.id === r.dataset.lk), redraw); };
+    r.onclick = open; r.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(e); } }; });
+  $$("[data-lkdone]", root).forEach(b => b.onclick = e => { e.stopPropagation(); lockDone(lockList().find(x => x.id === b.dataset.lkdone), redraw); });
+}
+/** Ticked off. A bonus can go straight into the income (as „Sonstiges“, source = the provider) – undo takes both back. */
+function lockDone(x, redraw) {
+  if (!x) return;
+  const V = lockValue(x), src = V.a ? (V.a.provider || V.a.name) : x.name;
+  x.done = todayISO();
+  let entry = null;
+  if (x.kind === "bonus" && x.bonus > 0) { entry = {id: "e" + uid(), type: "sonstiges", date: todayISO(), amount: x.bonus, source: src, note: `Bonus: ${x.name}`}; DB.income.entries.push(entry); }
+  save(true); haptic(); redraw();
+  if (x.kind === "bonus" && x.bonus > 0) celebrate("Bonus geschafft", `+${eur0(x.bonus)} von ${src}`, false, "confetti", "coins");
+  toast(entry ? `Erledigt · ${eur0(x.bonus)} als Einkommen gebucht` : "Erledigt", {undo: () => { delete x.done; if (entry) DB.income.entries = DB.income.entries.filter(e => e !== entry); save(true); redraw(); }});
+}
+function drawLockList(el, redraw) {
+  const L = lockList(), open = L.filter(x => !x.done).sort((a, b) => a.end.localeCompare(b.end)), done = L.filter(x => x.done).sort((a, b) => b.done.localeCompare(a.done));
+  const bonusOpen = open.filter(x => x.kind === "bonus").reduce((t, x) => t + (+x.bonus || 0), 0), held = open.filter(x => x.kind === "bonus").reduce((t, x) => t + (+x.amount || 0), 0);
+  el.innerHTML = !L.length ? `<button class="ovg-cta lk-cta" type="button" data-lknew><span class="ge-ic sm" aria-hidden="true">⏳</span><span><b>Haltefrist oder Bonus eintragen</b><small>z. B. Robinhood: 5.000 € für 90 Tage halten und Bonus kassieren – oder Token, die bis zu einem Datum gesperrt sind</small></span>${I.chev}</button>`
+    : `${open.length ? `<div class="lk-sum"><span><b class="num">${open.length}</b> laufend</span>${held ? `<span><b class="num">${eur0(held)}</b> gebunden</span>` : ""}${bonusOpen ? `<span><b class="num pos">+${eur0(bonusOpen)}</b> Boni in Aussicht</span>` : ""}${(n => n ? `<span>nächste Frist <b>${fmtDate(n.end)}</b></span>` : "")(open.find(x => x.end > todayISO()))}</div>` : ""}
+      <div class="lk-list">${open.map(x => lockRow(x)).join("") || `<p class="muted" style="margin:0">Gerade läuft nichts.</p>`}</div>
+      ${done.length ? `<details class="lk-done"><summary>Erledigt (${done.length})${done.some(x => x.bonus) ? ` · ${eur0(done.reduce((t, x) => t + (x.kind === "bonus" ? +x.bonus || 0 : 0), 0))} Boni kassiert` : ""}</summary><div class="lk-list">${done.map(x => lockRow(x, true)).join("")}</div></details>` : ""}`;
+  $$("[data-lknew]", el).forEach(b => b.onclick = () => lockDialog(null, redraw));
+  bindLocks(el, redraw);
+}
+function ovLocksCard(el) {
+  if (!el) return;
+  const open = lockList().filter(x => !x.done).sort((a, b) => (lockState(a).st === "end" ? -1 : 0) - (lockState(b).st === "end" ? -1 : 0) || a.end.localeCompare(b.end));
+  if (!open.length) { el.innerHTML = ""; return; }
+  el.innerHTML = `<div class="card-h"><h2 class="inl">${I.lockIc}Haltefristen & Boni</h2><a class="link" href="#planung">Alle</a></div><div class="card-b lk-list">${open.slice(0, 3).map(x => lockRow(x, true)).join("")}${open.length > 3 ? `<a class="link" href="#planung" style="font-size:13px">+ ${open.length - 3} weitere</a>` : ""}</div>`;
+  bindLocks(el, () => go(true));
+}
+function lockDialog(x, after = () => go(true)) {
+  const isNew = !x, d = x ? {...x} : {kind: "bonus", name: "", start: todayISO(), end: addDays(todayISO(), 90), amount: null, bonus: null, qty: null, acc: "", hold: "", note: ""};
+  const accs = DB.accounts.filter(a => !a.archived), holds = allHoldings().filter(({h}) => h.type !== "cash");
+  const days0 = Math.max(1, daysUntil(d.end) - daysUntil(d.start));
+  openDlg(`<div class="dlg-h"><h2>${isNew ? "Haltefrist eintragen" : "Haltefrist bearbeiten"}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+    <div class="dlg-b lk-dlg">
+      <div class="seg" id="lk-k" role="group" aria-label="Art"><button type="button" data-k="bonus">🎁 Bonus fürs Halten</button><button type="button" data-k="lock">🔒 Gesperrt bis</button></div>
+      <p class="hint" id="lk-kh" style="margin:0"></p>
+      <div class="field"><label for="lk-n">Name</label><input class="input" id="lk-n" value="${esc(d.name)}" maxlength="50" placeholder="z. B. Robinhood Einzahlungsbonus"></div>
+      <div class="row2"><div class="field"><label for="lk-acc">Konto <span class="muted">(optional)</span></label><select class="input" id="lk-acc"><option value="">–</option>${accs.map(a => `<option value="${a.id}" ${a.id === d.acc ? "selected" : ""}>${esc(a.name)}${a.provider && a.provider !== a.name ? " · " + esc(a.provider) : ""}</option>`).join("")}</select></div>
+        <div class="field" id="lk-hold-f"><label for="lk-hold">Position <span class="muted">(optional)</span></label><select class="input" id="lk-hold"><option value="">–</option>${holds.map(({h, a}) => `<option value="${h.id}" data-acc="${a.id}" ${h.id === d.hold ? "selected" : ""}>${esc(h.name || h.symbol)} · ${esc(a.provider || a.name)}</option>`).join("")}</select></div></div>
+      <div class="row2"><div class="field" id="lk-amt-f"><label for="lk-amt">Betrag, der drauf bleiben muss</label><input class="input n" id="lk-amt" inputmode="decimal" value="${d.amount != null ? fmtN.format(d.amount) : ""}" placeholder="z. B. 5.000"></div>
+        <div class="field" id="lk-bon-f"><label for="lk-bon">Bonus</label><input class="input n" id="lk-bon" inputmode="decimal" value="${d.bonus != null ? fmtN.format(d.bonus) : ""}" placeholder="z. B. 200"></div>
+        <div class="field" id="lk-qty-f"><label for="lk-qty">Menge <span class="muted">(optional)</span></label><input class="input n" id="lk-qty" inputmode="decimal" value="${d.qty != null ? fmtN.format(d.qty) : ""}" placeholder="z. B. 1.200"></div>
+        <div class="field" id="lk-sym-f"><label for="lk-sym">Token / Aktie <span class="muted">(optional)</span></label><input class="input" id="lk-sym" value="${esc(d.sym || "")}" maxlength="20" placeholder="z. B. KUKA"></div></div>
+      <div class="row3"><div class="field"><label for="lk-s">Ab</label><input class="input" type="date" id="lk-s" value="${d.start}"></div>
+        <div class="field"><label for="lk-d">Dauer in Tagen</label><input class="input n" id="lk-d" inputmode="numeric" value="${days0}"></div>
+        <div class="field"><label for="lk-e">Bis</label><input class="input" type="date" id="lk-e" value="${d.end}"></div></div>
+      <div class="sp-chips" id="lk-dur">${[[30, "30 Tage"], [60, "60 Tage"], [90, "90 Tage"], [182, "6 Monate"], [365, "1 Jahr"]].map(([n, l]) => `<button type="button" data-dd="${n}">${l}</button>`).join("")}</div>
+      <div class="field"><label for="lk-note">Notiz <span class="muted">(optional)</span></label><input class="input" id="lk-note" value="${esc(d.note || "")}" maxlength="120" placeholder="z. B. Bedingungen, Aktionscode"></div>
+      <div class="goal-prev" id="lk-prev" aria-live="polite"></div>
+    </div>
+    <div class="dlg-f">${isNew ? "" : `<button class="btn danger" type="button" id="lk-del">Löschen</button>`}<div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="button" id="lk-ok">${isNew ? "Eintragen" : "Speichern"}</button></div></div>`);
+  const q = sel => $(sel, dlg);
+  let kind = d.kind;
+  const num = sel => { const v = parseNum(q(sel).value); return okNum(v) ? v : null; };
+  const prev = () => {
+    $$("#lk-k button", dlg).forEach(b => b.setAttribute("aria-pressed", b.dataset.k === kind));
+    q("#lk-kh").textContent = kind === "bonus" ? "Du musst einen Betrag eine Zeit lang auf einem Konto lassen und bekommst dafür einen Bonus." : "Token oder Aktien sind bis zu einem Datum gesperrt (Vesting, Lock-up) und erst dann frei handelbar.";
+    q("#lk-amt-f").hidden = q("#lk-bon-f").hidden = kind !== "bonus"; q("#lk-qty-f").hidden = q("#lk-sym-f").hidden = kind !== "lock";
+    q("#lk-n").placeholder = kind === "bonus" ? "z. B. Robinhood Einzahlungsbonus" : "z. B. KUKA-Token gesperrt";
+    const s0 = q("#lk-s").value, e0 = q("#lk-e").value, n = s0 && e0 ? daysUntil(e0) - daysUntil(s0) : null;
+    $$("[data-dd]", dlg).forEach(b => b.setAttribute("aria-pressed", +b.dataset.dd === n));
+    const amt = num("#lk-amt"), bon = num("#lk-bon");
+    q("#lk-prev").innerHTML = !(n > 0) ? `<span class="neg">„Bis“ muss nach „Ab“ liegen.</span>`
+      : `<div class="split"><span>${daysL(n)} · bis <b>${fmtDateL(e0)}</b></span><span class="muted">${daysUntil(e0) > 0 ? `noch ${daysL(daysUntil(e0))}` : "schon vorbei"}</span></div>${kind === "bonus" && amt > 0 && bon > 0 ? `<div class="gp-r"><span>Entspricht</span><b class="num">${fmtPs.format(bon / amt * 365 / n)} p. a.</b></div>` : ""}`;
+  };
+  const setEnd = () => { const s0 = q("#lk-s").value, n = parseNum(q("#lk-d").value); if (s0 && okNum(n) && n > 0) q("#lk-e").value = addDays(s0, Math.round(n)); prev(); };
+  const setDays = () => { const s0 = q("#lk-s").value, e0 = q("#lk-e").value; if (s0 && e0) q("#lk-d").value = daysUntil(e0) - daysUntil(s0); prev(); };
+  $$("#lk-k button", dlg).forEach(b => b.onclick = () => { kind = b.dataset.k; prev(); });
+  $$("[data-dd]", dlg).forEach(b => b.onclick = () => { q("#lk-d").value = b.dataset.dd; setEnd(); });
+  q("#lk-s").addEventListener("input", setEnd); q("#lk-d").addEventListener("input", setEnd); q("#lk-e").addEventListener("input", setDays);
+  ["#lk-amt", "#lk-bon"].forEach(sel => q(sel).addEventListener("input", prev));
+  q("#lk-hold").onchange = () => { const o = q("#lk-hold").selectedOptions[0]; if (o?.dataset.acc) q("#lk-acc").value = o.dataset.acc; if (!q("#lk-n").value.trim() && o?.value) q("#lk-n").value = o.textContent.split(" · ")[0] + " gesperrt"; };
+  prev();
+  q("#lk-ok").onclick = () => {
+    const name = q("#lk-n").value.trim(), start = q("#lk-s").value, end = q("#lk-e").value; let bad = null;
+    if (!name) bad = "#lk-n"; else if (!start) bad = "#lk-s"; else if (!end || end <= start) bad = "#lk-e";
+    else if (kind === "bonus" && q("#lk-amt").value.trim() && !(num("#lk-amt") > 0)) bad = "#lk-amt";
+    if (bad) { q(bad).setAttribute("aria-invalid", "true"); q(bad).focus(); return; }
+    const t = x || {id: "lk" + uid(), created: todayISO()};
+    Object.assign(t, {kind, name, start, end, acc: q("#lk-acc").value || "", hold: q("#lk-hold").value || "", note: q("#lk-note").value.trim(),
+      amount: kind === "bonus" ? num("#lk-amt") : null, bonus: kind === "bonus" ? num("#lk-bon") : null, qty: kind === "lock" ? num("#lk-qty") : null, sym: kind === "lock" ? q("#lk-sym").value.trim() : ""});
+    if (t.done && end > todayISO()) delete t.done;
+    if (isNew) lockList().push(t);
+    save(true); dlg.close(); haptic(); toast(isNew ? `„${name}“ eingetragen` : "Gespeichert"); after();
+  };
+  if (!isNew) q("#lk-del").onclick = () => { dlg.close(); removeWithUndo(lockList(), x, `„${x.name}“ gelöscht`, after); after(); };
+}
 function ovGoalCard(el) {
   if (!el) return;
   const gs = goalsSorted();
@@ -5941,6 +6070,7 @@ VIEWS.planung = v => {
   const tot = total(L), ct = catTotals(L), G = growthStats();
   v.innerHTML = `<div class="head"><div><h1>Ziele & Planung</h1><p>Deine Vermögensziele, Soll-Aufteilung, Prognose und deine echte Rendite. Grundlage ist die Bewertung vom ${fmtDate(L.date)} mit ${eur0(tot)}. Alle Eingaben werden sofort gespeichert.</p></div></div>
     <section class="card goals" id="goals"><div class="card-h"><h2>Vermögensziele</h2><button class="btn sm primary" type="button" id="g-add">${I.plus} Ziel</button></div><div class="card-b goal-list" id="goals-b"></div></section>
+    <section class="card locks" id="locks"><div class="card-h"><h2 class="inl">${I.lockIc}Haltefristen & Boni</h2><button class="btn sm primary" type="button" id="lk-add">${I.plus} Frist</button></div><div class="card-b" id="locks-b"></div></section>
     <section class="card fire" id="fire"><div class="card-h"><h2>🔥 Finanzielle Freiheit</h2><span class="chip" id="fire-chip"></span></div>
       <div class="card-b" style="display:grid;gap:16px">
         <div class="fire-hero"><div><div class="eyebrow">Dein Freiheits-Ziel</div><div class="fire-big num" id="fire-target"></div><div class="muted" id="fire-sub"></div></div><div class="fire-ring" id="fire-ring"></div></div>
@@ -6008,6 +6138,8 @@ VIEWS.planung = v => {
   drawFire(); resizeFns.push(drawFire);
 
   // wealth goals
+  const drawLocks = () => { drawLockList($("#locks-b"), drawLocks); };
+  drawLocks(); $("#lk-add").onclick = () => lockDialog(null, drawLocks);
   function drawGoals() { drawGoalList($("#goals-b"), () => { drawGoals(); drawFire(); }); $("#g-add").hidden = !(P.goals || []).length; }
   $("#g-add").onclick = () => goalDialog(null, {}, drawGoals);
   drawGoals(); resizeFns.push(drawGoals);
@@ -6914,7 +7046,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v73";
+const APP_VERSION = "tracky-v74";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
