@@ -1816,3 +1816,15 @@ input.rng:focus-visible{outline:2px solid var(--focus,var(--brand));outline-offs
 :root[data-theme="dark"] .lk-warn{color:#FDE68A}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .lk-warn{color:#FDE68A}}
 @media (max-width:760px){.lk-row{padding:12px}.lk-when{font-size:13px}.lk-dlg .row3{grid-template-columns:1fr 1fr}.lk-dlg .row3 .field:nth-child(2){grid-column:1/-1;grid-row:2}}
+
+/* v75: income since the last valuation on Vermögen */
+.inc-since{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:var(--surface-2);border:1px solid var(--line);margin:0 0 4px}
+.inc-since.on{background:color-mix(in srgb,var(--pos) 8%,var(--surface));border-color:color-mix(in srgb,var(--pos) 25%,var(--line))}
+.inc-since .is-ic{flex:none;width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:color-mix(in srgb,var(--pos) 16%,transparent);color:var(--pos)}
+.inc-since .is-t{flex:1;min-width:0;display:grid;gap:4px}
+.inc-since .is-t b{font-weight:600;line-height:1.3}
+.inc-since small{display:flex;flex-wrap:wrap;gap:4px 12px;color:var(--ink-2);align-items:center}
+.is-ty{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.is-ty i{width:8px;height:8px;border-radius:50%}
+.chip.inc-chip{margin-left:6px;background:color-mix(in srgb,var(--pos) 12%,transparent);color:var(--pos);border-color:transparent}
+.chip.inc-chip .ic{width:13px;height:13px}

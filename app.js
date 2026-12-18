@@ -1096,6 +1096,15 @@ function liveEstimate() {
   DB.accounts.filter(a => isLive(a) && !a.archived).forEach(a => { const l = accLive(a); if (l && l.anyFresh && l.complete) { values[a.id] = l.value; n++; } });
   return n ? {values, n} : null;
 }
+/** Income booked after the last valuation (salary, cashback, deals …): not in any account value yet. */
+function incSince() {
+  const L = latest(); if (!L) return {sum: 0, items: [], by: {}, date: null};
+  const t = todayISO(), items = incomeItems().filter(x => x.date > L.date && x.date <= t && x.amount);
+  return {sum: round2(items.reduce((a, x) => a + x.amount, 0)), items, by: sumBy(items, x => x.type), date: L.date};
+}
+const incNwOn = () => DB.income?.settings?.nwInc !== false;
+/** What gets added to today's net worth for income since the last valuation (0 when switched off). */
+const incAdd = () => incNwOn() ? Math.max(0, incSince().sum) : 0;
 function setLiveStatus(state) {
   const dot = $("#st-live-dot"), t = $("#st-live");
   const n = allHoldings().length;
@@ -2443,10 +2452,10 @@ VIEWS.uebersicht = v => {
 
   heroChart(tot);
   const paintLive = () => {
-    const est = liveEstimate(), el = $("#live-chip"); if (!el) return;
-    if (!est) { el.innerHTML = ""; return; }
-    const lt = total({values: est.values});
-    el.innerHTML = `<span class="chip live ${cls(lt - tot)}" title="Letzte Bewertung, ${est.n} Konto/Konten mit aktuellen Kursen neu bewertet">Heute live ${eur0(lt)} (${sEur0(lt - tot)})</span>`;
+    const est = liveEstimate(), inc = incAdd(), el = $("#live-chip"); if (!el) return;
+    if (!est && !inc) { el.innerHTML = ""; return; }
+    const lt = (est ? total({values: est.values}) : tot) + inc;
+    el.innerHTML = `<span class="chip live ${cls(lt - tot)}" title="Letzte Bewertung${est ? `, ${est.n} Konto/Konten mit aktuellen Kursen neu bewertet` : ""}${inc ? ", plus Einkommen seit der Bewertung" : ""}">Heute live ${eur0(lt)} (${sEur0(lt - tot)})</span>${inc ? `<span class="chip inc-chip" title="Einkommen seit der letzten Bewertung, schon eingerechnet">${I.coins} inkl. ${sEur0(inc)} Einkommen</span>` : ""}`;
   };
   const paintNew = () => { const el = $("#ov-nm"); if (!el) return; const h = newMoneyMsg(); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; bindNewMoney(el, () => { paintNew(); paintLive(); }); } };
   $$("[data-recap]", v).forEach(b => b.onclick = () => { openRecap(b.dataset.recap); b.remove(); });
@@ -5614,11 +5623,23 @@ function setAuto(a, on, done) {
     else { save(true); platformDialog(platKey(a), done, a.id); toast("Erfasse die Positionen – dann bewertet Tracky das Konto automatisch."); }
   } else { a.manual = true; save(true); toast(`${a.name}: Wert pflegst du jetzt händisch`); done(); }
 }
+/** Vermögen page: income since the last valuation, per type, with a switch to (not) count it. */
+function incSinceCard(el, done) {
+  const S = incSince(); if (!el) return;
+  if (!S.items.length) { el.innerHTML = ""; return; }
+  const on = incNwOn(), types = Object.entries(S.by).filter(([, v]) => v).sort((a, b) => b[1] - a[1]);
+  el.innerHTML = `<div class="inc-since ${on ? "on" : ""}"><span class="is-ic" aria-hidden="true">${I.coins}</span>
+    <div class="is-t"><b>${on ? "Eingerechnet" : "Nicht eingerechnet"}: <span class="num ${cls(S.sum)}">${sEur0(S.sum)}</span> Einkommen seit der Bewertung vom ${fmtDate(S.date)}</b>
+      <small>${types.map(([t, v]) => `<span class="is-ty"><i style="background:${INC_TYPES[t]?.color || "var(--ink-3)"}"></i>${esc(INC_TYPES[t]?.label || t)} <span class="num">${eur0(v)}</span></span>`).join("")}<span class="muted">${S.items.length} Buchung${S.items.length === 1 ? "" : "en"}${on ? " · bei der nächsten Bewertung steckt es in den Kontoständen" : ""}</span></small></div>
+    <label class="switch" title="${on ? "Einkommen nicht mehr dazurechnen" : "Einkommen zum Vermögen dazurechnen"}"><input type="checkbox" role="switch" id="is-sw" ${on ? "checked" : ""} aria-label="Einkommen seit der letzten Bewertung zum Vermögen dazurechnen"><span></span></label></div>`;
+  $("#is-sw", el).onchange = e => { DB.income.settings.nwInc = e.target.checked; save(true); done(); };
+}
 VIEWS.konten = v => {
   v.innerHTML = `<div class="head"><div><h1>Vermögen</h1><p>Alles an einem Ort: Plattformen (z. B. Trade Republic), darin Kategorien (Aktien, Krypto …) und darin Positionen. <b>Automatisch</b> heißt: der Wert kommt aus den Positionen mit Live-Kurs. <b>Händisch</b> heißt: du trägst einen Betrag bei der Bewertung ein. Umstellen kannst du das mit dem Schalter.</p></div>
     <div class="actions"><button class="btn icon" type="button" id="k-q" data-refresh aria-label="Kurse aktualisieren" title="Kurse aktualisieren">${I.refresh}</button><button class="btn" type="button" id="k-tr" data-more="Umbuchung zwischen Konten">⇄ Umbuchung</button><button class="btn" type="button" id="k-imp" data-more="Depot einfügen">${I.paste} Depot einfügen</button><button class="btn primary" type="button" id="k-add">${I.plus} Plattform hinzufügen</button></div></div>
     <div id="k-nm"></div>
     <section class="kpis" id="k-kpis"></section>
+    <div id="k-inc"></div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><div class="seg" id="k-mode"><button type="button" data-v="plat">Nach Plattform</button><button type="button" data-v="cat">Nach Kategorie</button></div>
       <div class="seg" id="k-filter" data-more-hide><button type="button" data-v="active">Aktiv</button><button type="button" data-v="all">Inkl. archiviert</button></div>
       <button class="btn ghost sm" type="button" id="k-all"></button><button class="btn ghost sm" type="button" id="k-cat" data-more="Kategorien bearbeiten">Kategorien bearbeiten</button><button class="menu-only" type="button" id="k-arch" data-more></button></div>
@@ -5643,11 +5664,11 @@ VIEWS.konten = v => {
         <button class="btn ghost sm" type="button" data-page="${a.id}" style="margin:4px 0 0 -8px">${I.plus} Position hinzufügen</button></div></div></div>` : ""}`;
   };
   const kpis = () => {
-    const act = DB.accounts.filter(a => !a.archived), all = act.reduce((t, a) => t + accNow(a), 0);
+    const act = DB.accounts.filter(a => !a.archived), inc = incAdd(), all = act.reduce((t, a) => t + accNow(a), 0) + inc;
     const liveAcc = act.filter(isLive), liveV = liveAcc.reduce((t, a) => t + accNow(a), 0);
     const rows = liveAcc.flatMap(a => a.holdings.map(hVal)), P_ = plSum(rows);
     const day = rows.reduce((t, r) => t + (r.value != null && r.change != null ? r.value - r.value / (1 + r.change) : 0), 0);
-    $("#k-kpis").innerHTML = kpi("Gesamt aktuell", eur0(all), `<span class="muted">${platforms().length} Plattformen</span>`, I.wallet) +
+    $("#k-kpis").innerHTML = kpi("Gesamt aktuell", eur0(all), inc ? `<span class="pos">inkl. ${sEur0(inc)} Einkommen</span> <span class="muted">seit ${fmtDate(latest().date)}</span>` : `<span class="muted">${platforms().length} Plattformen</span>`, I.wallet) +
       kpi("Automatisch", eur0(liveV), `<span class="muted">${all ? fmtPs.format(liveV / all) : "–"} live bewertet${quotesAt ? " · " + quotesAt.toLocaleTimeString(LOCALE, {hour: "2-digit", minute: "2-digit"}) : ""}</span>`, I.refresh) +
       kpi("Kursgewinn", P_.n ? sEur0(P_.pl) : "–", P_.n ? `<span class="${cls(P_.pl)}">${pct(P_.pct)}</span> <span class="muted">auf ${eur0(P_.cost)}</span>` : '<span class="muted">Einstand bei Positionen eintragen</span>', I.trendingUp) +
       kpi("Heute", rows.some(r => r.change != null) ? sEur0(day) : "–", rows.some(r => r.change != null) ? `<span class="${cls(day)}">${pct(day / (liveV - day || 1))}</span> <span class="muted">Kursbewegung</span>` : '<span class="muted">nach dem Laden der Kurse</span>', I.chartColumn);
@@ -5655,6 +5676,7 @@ VIEWS.konten = v => {
   const render = () => {
     kpis();
     $("#k-nm").innerHTML = newMoneyMsg(); bindNewMoney($("#k-nm"), render);
+    incSinceCard($("#k-inc"), render);
     $$("#k-filter button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === filter));
     $("#k-arch").dataset.more = filter === "all" ? "Archivierte ausblenden" : "Archivierte anzeigen";
     $$("#k-mode button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === mode));
@@ -5731,7 +5753,7 @@ const mDiff = (a, b) => { const [y1, m1, d1] = a.split("-").map(Number), [y2, m2
 const monY = d => parseD(d).toLocaleDateString(LOCALE, {month: "long", year: "numeric"});
 const durL = m => { m = Math.max(0, Math.round(m)); const y = Math.floor(m / 12), r = m % 12; return [y ? `${y} Jahr${y > 1 ? "e" : ""}` : "", r ? `${r} Monat${r > 1 ? "e" : ""}` : ""].filter(Boolean).join(" ") || "unter 1 Monat"; };
 const durS = m => { m = Math.max(0, Math.round(m)); const y = Math.floor(m / 12), r = m % 12; return y ? `${y}\u00a0J.${r ? `\u00a0${r}\u00a0M.` : ""}` : `${r}\u00a0M.`; };
-const nwLive = () => { const est = liveEstimate(), L = latest(); return est ? total({values: est.values}) : L ? total(L) : 0; };
+const nwLive = () => { const est = liveEstimate(), L = latest(); return (est ? total({values: est.values}) : L ? total(L) : 0) + (L ? incAdd() : 0); };
 /** The savings rate and return the plan works with – the same numbers as „Finanzielle Freiheit“. */
 function planPace() {
   const P = DB.plan, F = P.fire || {}, G = growthStats(), exp = +P.budget?.expenses || 0, inc = +P.budget?.income || 0;
@@ -6098,7 +6120,7 @@ VIEWS.planung = v => {
       <div class="tbl-wrap"><table id="cf"></table></div></div></section>`;
 
   // financial freedom
-  const est = liveEstimate(), nwNow = est ? total({values: est.values}) : tot;
+  const nwNow = nwLive() || tot;
   P.fire ||= {};
   const F = P.fire, defExp = +P.budget?.expenses || 0, defSave = (+P.budget?.income || 0) - defExp > 0 ? (+P.budget.income - defExp) : Math.max(0, G ? G.perMonth : 0);
   const fv = () => ({exp: F.exp ?? defExp, save: F.save ?? Math.round(defSave), ret: F.ret ?? .05, wr: F.wr ?? .04});
@@ -7046,7 +7068,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v74";
+const APP_VERSION = "tracky-v75";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
