@@ -5108,10 +5108,10 @@ function spKinds(st) {
   st.S.forEach(s => { const v = spVis(s), k = v.l; const x = M.get(k) || {k, v, n: 0, min: 0, km: 0, last: s.date}; x.n++; x.min += +s.min || 0; x.km += +s.km || 0; if (s.date > x.last) x.last = s.date; M.set(k, x); });
   return [...M.values()].sort((a, b) => b.min - a.min || b.n - a.n);
 }
-function spKindsCard(st) {
+function spKindsCard(st, per) {
   const K = spKinds(st); if (K.length < 2) return "";
   const top = K.slice(0, 8), rest = K.slice(8), tot = K.reduce((t, x) => t + x.min, 0) || 1;
-  return `<section class="card sp-kinds"><div class="card-h"><h2>Deine Sportarten</h2><span class="muted" style="font-size:12.5px">${K.length} verschiedene · nach Trainingszeit</span></div><div class="card-b">
+  return `<section class="card sp-kinds"><div class="card-h"><h2>Deine Sportarten${per ? " " + spPerChip(per) : ""}</h2><span class="muted" style="font-size:12.5px">${K.length} verschiedene · nach Trainingszeit</span></div><div class="card-b">
     <div class="sp-kgrid">${top.map((x, i) => `<button type="button" class="sp-kt" data-kind="${esc(x.k)}" style="--c:${x.v.c};--c2:${x.v.c2};--i:${i}">
       <span class="sp-kt-a">${x.v.lottie ? `<span class="sp-kt-l" data-lottie="${x.v.lottie}" aria-hidden="true"><span class="sp-kt-i lt-fb">${x.v.ic}</span></span>` : `<span class="sp-kt-i">${x.v.ic}</span>`}</span>
       <span class="sp-kt-t"><b>${esc(x.k)}</b><small>${x.n}× · ${fmtHours(x.min)} h${x.km >= 1 ? ` · ${fmtKm(x.km)} km` : ""}</small><small class="muted">zuletzt ${esc(spDayLabel(x.last))}</small></span>
@@ -5139,7 +5139,7 @@ function spHighlightsCard(st) {
   const tile = (e, l, v, sub) => `<div class="sp-hl"><span class="sp-hl-e" aria-hidden="true">${e}</span><span class="eyebrow">${l}</span><b>${v}</b><small>${sub}</small></div>`;
   const yoy = Array.from({length: 12}, (_, i) => { const m = String(i + 1).padStart(2, "0"); return {i, a: (byM[`${Y}-${m}`] || 0) / 60, b: (byM[`${Y - 1}-${m}`] || 0) / 60}; });
   const mx = Math.max(1, ...yoy.map(x => Math.max(x.a, x.b))), hasLY = yoy.some(x => x.b > 0);
-  return `<section class="card sp-hlcard"><div class="card-h"><h2>Highlights</h2><span class="muted" style="font-size:12.5px">aus ${st.S.length.toLocaleString("de-DE")} Trainings</span></div><div class="card-b" style="display:grid;gap:16px">
+  return `<section class="card sp-hlcard"><div class="card-h"><h2>Highlights</h2><span class="muted" style="font-size:12.5px">aus ${st.S.length.toLocaleString("de-DE")} Trainings seit ${esc(monthLabel(st.S[0].date.slice(0, 7)))}</span></div><div class="card-b" style="display:grid;gap:16px">
     <div class="sp-hls">
       ${topM ? tile("🏆", "Aktivster Monat", esc(monthLabel(topM[0])), `${fmtHours(topM[1])} h trainiert`) : ""}
       ${bestW ? tile("📅", "Stärkste Woche", `${bestW[1].n} Einheiten`, `KW ${isoWeekNo(bestW[0])} · ${parseD(bestW[0]).getFullYear()}`) : ""}
@@ -5153,7 +5153,53 @@ function spHighlightsCard(st) {
     ${dt ? `<div class="sp-dt">${dt.B.map((b, i) => `<div class="${i === dt.top ? "top" : ""}"><span>${b[3]} ${b[0]}</span><span class="sp-fb"><i style="--w:${(dt.n[i] / Math.max(...dt.n) * 100).toFixed(1)}%;--c:#22D3EE;--i:${i}"></i></span><b class="num">${Math.round(dt.n[i] / dt.all * 100)} %</b></div>`).join("")}</div>` : ""}
   </div></section>`;
 }
+/* ---------- period for the sport stats: this year (default), last year, 12 months, all ---------- */
+const spPers = () => { const Y = +todayISO().slice(0, 4); return [["y", String(Y)], ["py", String(Y - 1)], ["12", "12 Monate"], ["all", "Gesamt"]]; };
+const spPer = () => { const p = store.get("sp-per", "y"); return spPers().some(x => x[0] === p) ? p : "y"; };
+const spPerLabel = p => spPers().find(x => x[0] === p)[1];
+function spPerList(p) {
+  const t = todayISO(), Y = +t.slice(0, 4), L = spList();
+  return p === "y" ? L.filter(s => s.date.startsWith(Y + "-")) : p === "py" ? L.filter(s => s.date.startsWith(Y - 1 + "-")) : p === "12" ? L.filter(s => s.date > addDays(t, -365)) : L;
+}
+/** "1. Jänner 2026 – heute" etc., so a number never stands there without its time span. */
+function spPerRange(p, st) {
+  const t = todayISO(), Y = +t.slice(0, 4);
+  if (p === "y") return `01.01.${Y} – heute`;
+  if (p === "py") return `01.01.${Y - 1} – 31.12.${Y - 1}`;
+  if (p === "12") return `${fmtDate(addDays(t, -364))} – heute`;
+  return st.all.length ? `${fmtDate(st.all[0].date)} – heute` : "noch nichts";
+}
+const spPerChip = p => `<span class="sp-perchip">${esc(spPerLabel(p))}</span>`;
+function spPerBar(p, st) {
+  return `<section class="sp-perbar" id="sp-per"><div class="sp-per-t"><span class="eyebrow">Auswertung</span><b>${p === "all" ? "Alles seit Beginn" : p === "12" ? "Letzte 12 Monate" : "Jahr " + spPerLabel(p)}</b>
+    <small>${spPerRange(p, st)} · ${st.n.toLocaleString("de-DE")} Einheit${st.n === 1 ? "" : "en"} · ${fmtHours(st.min)} h${st.km >= 1 ? ` · ${fmtKm(st.km)} km gelaufen` : ""}</small></div>
+    <div class="seg" role="group" aria-label="Zeitraum der Auswertung">${spPers().map(([k, l]) => `<button type="button" data-per="${k}" aria-pressed="${k === p}">${esc(l)}</button>`).join("")}</div></section>`;
+}
+/** This year so far vs. last year up to the same day (and the whole last year), per sport. */
+function spYearCmpCard() {
+  const t = todayISO(), Y = +t.slice(0, 4), md = t.slice(5), L = spList();
+  const cy = L.filter(s => s.date.startsWith(Y + "-")), pyAll = L.filter(s => s.date.startsWith(Y - 1 + "-")), pyTd = pyAll.filter(s => s.date.slice(5) <= md);
+  if (!pyAll.some(isTrain)) return "";
+  const agg = arr => { const m = new Map(); arr.filter(isTrain).forEach(s => { const v = spVis(s), x = m.get(v.l) || {k: v.l, v, n: 0, min: 0, km: 0}; x.n++; x.min += +s.min || 0; x.km += s.type === "run" ? +s.km || 0 : 0; m.set(v.l, x); }); return m; };
+  const A = agg(cy), B = agg(pyTd), C = agg(pyAll), z = {n: 0, min: 0, km: 0};
+  const keys = [...new Set([...A.keys(), ...C.keys()])].sort((a, b) => ((A.get(b) || z).min + (C.get(b) || z).min) - ((A.get(a) || z).min + (C.get(a) || z).min)).slice(0, 6);
+  const sA = spStats(cy), sB = spStats(pyTd), sC = spStats(pyAll), dm = `${md.slice(3)}.${md.slice(0, 2)}.`;
+  const pc = (a, b) => b > 0 ? `<b class="num ${a >= b ? "pos" : "neg"}">${a >= b ? "+" : "−"}${Math.abs(Math.round((a / b - 1) * 100))} %</b>` : a > 0 ? `<span class="chip pos">neu</span>` : "";
+  const row = (ic, name, a, b, c, fmt, unit) => { const mx = Math.max(a, b, c, 1e-9);
+    return `<div class="sp-yc-row"><div class="sp-yc-h">${ic}<b>${esc(name)}</b><span class="num">${fmt(a)} ${unit}</span>${pc(a, b)}</div>
+      <div class="sp-yc-bars"><span class="sp-yc-b cy"><i style="width:${(a / mx * 100).toFixed(1)}%"></i></span><span class="sp-yc-b py"><i style="width:${(b / mx * 100).toFixed(1)}%"></i><em style="left:${(c / mx * 100).toFixed(1)}%" title="ganzes Jahr ${Y - 1}"></em></span></div>
+      <small class="muted">${Y - 1} bis ${dm}: <span class="num">${fmt(b)} ${unit}</span> · ganzes ${Y - 1}: <span class="num">${fmt(c)} ${unit}</span></small></div>`; };
+  const n0 = x => Math.round(x).toLocaleString("de-DE"), h = x => fmtHours(x), km = x => fmtKm(x);
+  return `<section class="card sp-yc"><div class="card-h"><h2>${Y} vs. ${Y - 1}</h2><span class="muted" style="font-size:12.5px">jeweils bis ${dm} · Strich = ganzes ${Y - 1}</span></div><div class="card-b">
+    <div class="sp-yc-leg"><span><i class="cy"></i>${Y}</span><span><i class="py"></i>${Y - 1} bis ${dm}</span></div>
+    <div class="sp-yc-tot">${row(`<span class="sp-ic sm" style="--c:#84CC16;--c2:#BEF264" aria-hidden="true">${SPI.pulse}</span>`, "Einheiten", sA.n, sB.n, sC.n, n0, "")}
+      ${row(`<span class="sp-ic sm" style="--c:#22D3EE;--c2:#A5F3FC" aria-hidden="true">${I.calendar}</span>`, "Trainingszeit", sA.min, sB.min, sC.min, h, "h")}</div>
+    <div class="sp-yc-list">${keys.map(k => { const a = A.get(k) || {...z, v: (C.get(k) || {}).v}, b = B.get(k) || z, c = C.get(k) || z, v = a.v || c.v, useKm = a.km >= 1 || c.km >= 1;
+      return row(`<span class="sp-ic sm" style="--c:${v.c};--c2:${v.c2}" aria-hidden="true">${v.ic}</span>`, k, useKm ? a.km : a.min, useKm ? b.km : b.min, useKm ? c.km : c.min, useKm ? km : h, useKm ? "km" : "h"); }).join("")}</div>
+  </div></section>`;
+}
 VIEWS.sport = v => {
+  const per = spPer(), stP = spStats(spPerList(per));
   const st = spStats(), g = spGoals(), today = todayISO(), ws = weekStart(today), wk = st.weeks[ws] || {n: 0, km: 0, min: 0, sauna: 0, days: new Set()};
   const sk = spStreak(st, g.week), Y = today.slice(0, 4), yrU = st.U.filter(s => s.date.startsWith(Y)), yrS = st.S.filter(s => s.date.startsWith(Y)), wkSauna = wk.sauna || 0, yrKm = yrS.filter(s => s.type === "run").reduce((t, s) => t + (+s.km || 0), 0);
   const r30 = st.runs.filter(r => r.date > addDays(today, -30) && paceOf(r)), p30 = r30.length ? r30.reduce((t, r) => t + r.min, 0) / r30.reduce((t, r) => t + r.km, 0) : null;
@@ -5163,7 +5209,7 @@ VIEWS.sport = v => {
     return `<button type="button" class="sp-day ${d === today ? "today" : ""} ${d > today ? "fut" : ""}" data-day="${d}" ${d > today ? "disabled" : ""} aria-label="${esc(WEEKDAYS[parseD(d).getDay()])}${L.length ? ": " + esc(L.map(spTitle).join(", ")) : ""}"><small>${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][i]}</small><i>${main ? `<em class="${st.unit.has(main) ? "" : "rest"}" style="--c:${spVis(main).c}">${spVis(main).ic}</em>` : ""}${extra && isTrain(main) ? '<b class="sp-sdot" aria-label="Sauna"></b>' : ""}${L.filter(s => st.unit.has(s)).length > 1 ? `<b class="sp-x2">${L.filter(s => st.unit.has(s)).length}</b>` : ""}</i></button>`; }).join("");
   const badges = spBadges(st), got = badges.filter(b => b.ok).length, tpl = spTemplates(4), pick = spPickDay();
   const nextRace = spArr("races").filter(r => r.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0], raceDays = nextRace && Math.round((parseD(nextRace.date) - parseD(today)) / 864e5);
-  const kinds = spKinds(st), mixMin = kinds.length > 5 ? [...kinds.slice(0, 4), {k: "Weitere", v: {c: "#94A3B8", c2: "#CBD5E1", ic: SPI.other}, n: kinds.slice(4).reduce((t, x) => t + x.n, 0), min: kinds.slice(4).reduce((t, x) => t + x.min, 0)}] : kinds, totMin = mixMin.reduce((t, x) => t + x.min, 0) || 1;
+  const kinds = spKinds(stP), mixMin = kinds.length > 5 ? [...kinds.slice(0, 4), {k: "Weitere", v: {c: "#94A3B8", c2: "#CBD5E1", ic: SPI.other}, n: kinds.slice(4).reduce((t, x) => t + x.n, 0), min: kinds.slice(4).reduce((t, x) => t + x.min, 0)}] : kinds, totMin = mixMin.reduce((t, x) => t + x.min, 0) || 1;
   v.innerHTML = `<div class="head"><div><h1>Sport</h1><p>Laufen, Gym, Schwimmen, Sauna und Myclubs – schnell erfasst, schön ausgewertet.</p></div>
       <div class="actions">${st.all.length ? `<button class="btn" type="button" id="sp-story">▶ Sport-Story</button>` : ""}<button class="btn primary" type="button" id="sp-add">${I.plus} Einheit</button></div></div>
     <section class="sp-hero">
@@ -5185,41 +5231,41 @@ VIEWS.sport = v => {
         <div class="sp-rl"><span><i style="--c:#A3E635"></i>${wk.n}/${g.week} Einheiten</span><span><i style="--c:#FF4D6D"></i>${fmtKm(wk.km)}/${fmtKm(g.km)} km</span><span><i style="--c:#22D3EE"></i>${Math.round(wk.min)}/${g.min} min</span></div></div>
     </section>
     <section class="kpis sp-kpis">
-      ${kpi(`Einheiten ${Y}`, yrU.length.toLocaleString("de-DE"), `<span class="muted">${st.n} insgesamt</span>`, SPI.pulse)}
+      ${kpi(`Einheiten ${Y}`, yrU.length.toLocaleString("de-DE"), (() => { const md = today.slice(5), n = spStats(spList().filter(s => s.date.startsWith(Y - 1 + "-") && s.date.slice(5) <= md)).n; return n ? `<span class="${yrU.length >= n ? "pos" : "neg"}">${yrU.length >= n ? "▲" : "▼"} ${Y - 1} bis heute: ${n}</span>` : `<span class="muted">${st.n} insgesamt</span>`; })(), SPI.pulse)}
       ${kpi(`Gelaufen ${Y}`, fmtKm(yrKm) + " km", `<span class="sp-mini"><i style="width:${Math.min(100, yrKm / g.yearKm * 100)}%"></i></span><span class="muted">${Math.round(yrKm / g.yearKm * 100)} % von ${g.yearKm.toLocaleString("de-DE")} km</span>`, SPI.run)}
       ${kpi(`Aktiv ${Y}`, fmtHours(yrS.reduce((t, s) => t + (+s.min || 0), 0)) + " h", `<span class="muted">Ø ${(yrU.length / Math.max(1, Math.ceil((parseD(today) - parseD(Y + "-01-01") + 864e5) / 6048e5))).toLocaleString("de-DE", {maximumFractionDigits: 1})} Einheiten pro Woche</span>`, I.calendar)}
       ${kpi("Ø Pace 30 Tage", p30 ? fmtPace(p30) + " /km" : "–", p30 && pPrev ? `<span class="${p30 < pPrev ? "pos" : "neg"}">${p30 < pPrev ? "▲ " + fmtPace(pPrev - p30) + " schneller" : "▼ " + fmtPace(p30 - pPrev) + " langsamer"}</span> <span class="muted">als davor</span>` : '<span class="muted">aus deinen Läufen</span>', I.trendingUp)}
     </section>
     ${st.all.length ? `<section class="card sp-calcard" id="sp-cal">${spCalHTML(st)}</section>
-    ${spKindsCard(st)}${spHighlightsCard(st)}
+    ${spPerBar(per, stP)}${spYearCmpCard()}${spKindsCard(stP, per)}${spHighlightsCard(st)}
     <section class="grid-2">
       <div class="card sp-volcard"><div class="card-h"><h2>Wochen-Volumen</h2><span class="muted" style="font-size:12.5px">Minuten pro Woche · km gelaufen</span></div><div class="card-b">${spWeekBars(st, g.min)}</div></div>
-      <div class="card"><div class="card-h"><h2>Mix</h2><span class="muted" style="font-size:12.5px">Anteil an deiner Trainingszeit</span></div><div class="card-b"><div class="sp-mix">${spDonut(mixMin.map(x => ({v: x.min, c: x.v.c})))}<div class="sp-mix-c"><b class="num">${fmtHours(st.min)}</b><small>Stunden</small></div></div>
-        <div class="sp-mixl">${mixMin.map(x => `<div><span class="sp-ic sm" style="--c:${x.v.c};--c2:${x.v.c2}" aria-hidden="true">${x.v.ic}</span><span><b>${esc(x.k)}</b><small>${x.n}× · ${fmtHours(x.min)} h</small></span><b class="num">${Math.round(x.min / totMin * 100)} %</b></div>`).join("")}${st.saunas.length ? `<div class="sp-mix-rest">${spIcon("sauna", "sm")}<span><b>Sauna</b><small>${st.saunas.length}× · ${fmtHours(st.saunaMin)} h · zählt als Erholung</small></span><b class="num"></b></div>` : ""}</div></div></div>
+      <div class="card"><div class="card-h"><h2>Mix ${spPerChip(per)}</h2><span class="muted" style="font-size:12.5px">Anteil an deiner Trainingszeit</span></div><div class="card-b"><div class="sp-mix">${spDonut(mixMin.map(x => ({v: x.min, c: x.v.c})))}<div class="sp-mix-c"><b class="num">${fmtHours(stP.min)}</b><small>Stunden</small></div></div>
+        <div class="sp-mixl">${mixMin.map(x => `<div><span class="sp-ic sm" style="--c:${x.v.c};--c2:${x.v.c2}" aria-hidden="true">${x.v.ic}</span><span><b>${esc(x.k)}</b><small>${x.n}× · ${fmtHours(x.min)} h</small></span><b class="num">${Math.round(x.min / totMin * 100)} %</b></div>`).join("")}${stP.saunas.length ? `<div class="sp-mix-rest">${spIcon("sauna", "sm")}<span><b>Sauna</b><small>${stP.saunas.length}× · ${fmtHours(stP.saunaMin)} h · zählt als Erholung</small></span><b class="num"></b></div>` : ""}</div></div></div>
     </section>
     <section class="grid-2e">
       <div class="card sp-runcard"><div class="card-h"><h2>Laufen</h2><span class="muted" style="font-size:12.5px">Pace der letzten Läufe · oben = schneller</span></div><div class="card-b" style="display:grid;gap:14px">
         ${spPaceChart(st.runs) || emptyAnim("sprun", st.runs.length ? "Ab zwei Läufen siehst du hier deinen Pace-Verlauf." : "Noch kein Lauf erfasst.", 110)}
-        <div class="sp-pr">${[["Längster Lauf", st.longest ? fmtKm(st.longest.km) + " km" : "–", st.longest && fmtDate(st.longest.date)], ["Schnellste Pace", st.fastest ? fmtPace(paceOf(st.fastest)) + " /km" : "–", st.fastest && `${fmtKm(st.fastest.km)} km · ${fmtDate(st.fastest.date)}`], ["Bester 5er", st.best5 ? fmtDur(st.best5.time) : "–", st.best5 && "hochgerechnet aus Pace"], ["Bester 10er", st.best10 ? fmtDur(st.best10.time) : "–", st.best10 && "hochgerechnet aus Pace"], ["Meiste km / Woche", st.bestWeekKm ? fmtKm(st.bestWeekKm) + " km" : "–", ""], ["Gesamt", fmtKm(st.km) + " km", `${st.runs.length} Läufe`]].map(([l, val, sub]) => `<div><span class="eyebrow">${l}</span><b class="num">${val}</b><small>${sub || "&nbsp;"}</small></div>`).join("")}</div></div></div>
+        <div class="sp-prh">Bestwerte ${spPerChip(per)}</div><div class="sp-pr">${[["Längster Lauf", stP.longest ? fmtKm(stP.longest.km) + " km" : "–", stP.longest && fmtDate(stP.longest.date)], ["Schnellste Pace", stP.fastest ? fmtPace(paceOf(stP.fastest)) + " /km" : "–", stP.fastest && `${fmtKm(stP.fastest.km)} km · ${fmtDate(stP.fastest.date)}`], ["Bester 5er", stP.best5 ? fmtDur(stP.best5.time) : "–", stP.best5 && "hochgerechnet aus Pace"], ["Bester 10er", stP.best10 ? fmtDur(stP.best10.time) : "–", stP.best10 && "hochgerechnet aus Pace"], ["Meiste km / Woche", stP.bestWeekKm ? fmtKm(stP.bestWeekKm) + " km" : "–", ""], ["Gesamt", fmtKm(stP.km) + " km", `${stP.runs.length} Läufe`]].map(([l, val, sub]) => `<div><span class="eyebrow">${l}</span><b class="num">${val}</b><small>${sub || "&nbsp;"}</small></div>`).join("")}</div></div></div>
       ${spLiftsCard(st)}
     </section>
     <section class="grid-2e">
-      <div class="card sp-gymcard"><div class="card-h"><h2>Gym & Kurse</h2>${st.myclubs ? `<span class="sp-via">${myclubsLogo()}${st.myclubs}× Myclubs</span>` : ""}</div><div class="card-b" style="display:grid;gap:14px">
-        <div class="sp-gymhead"><div class="sp-gymanim" data-lottie="spgym" aria-hidden="true"></div><div><b class="num" style="font-size:28px">${st.gyms.length}×</b><span class="muted"> im Gym</span><br><span class="muted">${st.others.length}× Myclubs & Co. · längste Einheit ${st.longestSession ? fmtDur(st.longestSession.min) : "–"}</span></div></div>
-        ${Object.keys(st.focus).length ? `<div class="sp-fbars">${Object.entries(st.focus).sort((a, b) => b[1] - a[1]).map(([f, n], i, A) => `<div><span>${esc(f)}</span><span class="sp-fb"><i style="--w:${n / A[0][1] * 100}%;--c:${SPORT.gym.c};--i:${i}"></i></span><b class="num">${n}×</b></div>`).join("")}</div>` : '<p class="muted" style="margin:0">Wähle beim Erfassen einen Fokus (Push, Pull, Beine …), dann siehst du hier deine Verteilung.</p>'}
-        ${Object.keys(st.acts).length ? `<div class="sp-acts">${Object.entries(st.acts).sort((a, b) => b[1] - a[1]).map(([a, n]) => `<span>${spIconS({type: "other", act: a}, "xs")} ${esc(a)} <b>${n}×</b></span>`).join("")}</div>` : ""}
-        <div class="sp-wd">${[1, 2, 3, 4, 5, 6, 0].map(d => `<div class="${d === st.topDay ? "top" : ""}"><span style="--h:${st.wd[d] / Math.max(1, ...st.wd) * 100}%"></span><small>${WEEKDAYS[d].slice(0, 2)}</small></div>`).join("")}</div>
-        <p class="hint" style="margin:0">Dein Sporttag: <b>${WEEKDAYS[st.topDay]}</b></p></div></div>
+      <div class="card sp-gymcard"><div class="card-h"><h2>Gym & Kurse ${spPerChip(per)}</h2>${stP.myclubs ? `<span class="sp-via">${myclubsLogo()}${stP.myclubs}× Myclubs</span>` : ""}</div><div class="card-b" style="display:grid;gap:14px">
+        <div class="sp-gymhead"><div class="sp-gymanim" data-lottie="spgym" aria-hidden="true"></div><div><b class="num" style="font-size:28px">${stP.gyms.length}×</b><span class="muted"> im Gym</span><br><span class="muted">${stP.others.length}× Myclubs & Co. · längste Einheit ${stP.longestSession ? fmtDur(stP.longestSession.min) : "–"}</span></div></div>
+        ${Object.keys(stP.focus).length ? `<div class="sp-fbars">${Object.entries(stP.focus).sort((a, b) => b[1] - a[1]).map(([f, n], i, A) => `<div><span>${esc(f)}</span><span class="sp-fb"><i style="--w:${n / A[0][1] * 100}%;--c:${SPORT.gym.c};--i:${i}"></i></span><b class="num">${n}×</b></div>`).join("")}</div>` : '<p class="muted" style="margin:0">Wähle beim Erfassen einen Fokus (Push, Pull, Beine …), dann siehst du hier deine Verteilung.</p>'}
+        ${Object.keys(stP.acts).length ? `<div class="sp-acts">${Object.entries(stP.acts).sort((a, b) => b[1] - a[1]).map(([a, n]) => `<span>${spIconS({type: "other", act: a}, "xs")} ${esc(a)} <b>${n}×</b></span>`).join("")}</div>` : ""}
+        <div class="sp-wd">${[1, 2, 3, 4, 5, 6, 0].map(d => `<div class="${d === stP.topDay ? "top" : ""}"><span style="--h:${stP.wd[d] / Math.max(1, ...stP.wd) * 100}%"></span><small>${WEEKDAYS[d].slice(0, 2)}</small></div>`).join("")}</div>
+        <p class="hint" style="margin:0">Dein Sporttag: <b>${WEEKDAYS[stP.topDay]}</b></p></div></div>
       ${spChallengeCard()}
     </section>
     <section class="grid-2e">${spRaceCard()}${spShoeCard()}</section>
     <section class="grid-2e">
-      <div class="card sp-water"><div class="card-h"><h2>Schwimmen</h2></div><div class="card-b" style="display:grid;gap:14px">
-        <div class="sp-gymhead"><div class="sp-gymanim water" data-lottie="spswim" aria-hidden="true"></div><div><b class="num" style="font-size:28px">${st.swims.length}×</b><span class="muted"> im Wasser</span><br><span class="muted">${st.swimM ? fmtM(st.swimM) + " geschwommen · " : ""}${fmtHours(st.swims.reduce((t, w) => t + (+w.min || 0), 0))} h</span></div></div>
-        ${st.swims.length ? `<div class="sp-pr two">${[["Längste Strecke", st.longestSwim ? fmtM(st.longestSwim.m) : "–", st.longestSwim && fmtDate(st.longestSwim.date)], ["Bestes Tempo", st.fastestSwim ? fmtPace(swimPace(st.fastestSwim)) + " /100 m" : "–", st.fastestSwim ? `${fmtM(st.fastestSwim.m)} · ${fmtDate(st.fastestSwim.date)}` : "ab 400 m mit Strecke"]].map(([l, val, sub]) => `<div><span class="eyebrow">${l}</span><b class="num">${val}</b><small>${sub || "&nbsp;"}</small></div>`).join("")}</div>` : '<p class="muted" style="margin:0">Noch keine Schwimmeinheit. Mit Strecke siehst du hier dein Tempo pro 100 m.</p>'}</div></div>
-      <div class="card sp-warm"><div class="card-h"><h2>Sauna</h2><span class="muted" style="font-size:12.5px">Erholung · zählt nicht als Einheit</span></div><div class="card-b" style="display:grid;gap:14px">
-        <div class="sp-gymhead"><div class="sp-gymanim warm" data-lottie="spsauna" aria-hidden="true"></div><div><b class="num" style="font-size:28px">${st.saunas.length}×</b><span class="muted"> geschwitzt</span><br><span class="muted">${fmtHours(st.saunaMin)} h${st.rounds ? ` · ${st.rounds} Gänge` : ""}</span></div></div>
-        ${st.saunas.length ? `<div class="sp-pr two">${[["Nach dem Training", `${st.saunaAfter}×`, `${Math.round(st.saunaAfter / st.saunas.length * 100)} % deiner Saunabesuche`], ["Ø Gänge", st.rounds ? (st.rounds / st.saunas.filter(x => x.rounds).length).toLocaleString("de-DE", {maximumFractionDigits: 1}) : "–", `Ø ${Math.round(st.saunaMin / st.saunas.length)} min pro Besuch`]].map(([l, val, sub]) => `<div><span class="eyebrow">${l}</span><b class="num">${val}</b><small>${sub || "&nbsp;"}</small></div>`).join("")}</div>` : '<p class="muted" style="margin:0">Tipp: Beim Erfassen von Gym oder Schwimmen einfach „Danach noch Sauna“ anhaken.</p>'}</div></div>
+      <div class="card sp-water"><div class="card-h"><h2>Schwimmen ${spPerChip(per)}</h2></div><div class="card-b" style="display:grid;gap:14px">
+        <div class="sp-gymhead"><div class="sp-gymanim water" data-lottie="spswim" aria-hidden="true"></div><div><b class="num" style="font-size:28px">${stP.swims.length}×</b><span class="muted"> im Wasser</span><br><span class="muted">${stP.swimM ? fmtM(stP.swimM) + " geschwommen · " : ""}${fmtHours(stP.swims.reduce((t, w) => t + (+w.min || 0), 0))} h</span></div></div>
+        ${stP.swims.length ? `<div class="sp-pr two">${[["Längste Strecke", stP.longestSwim ? fmtM(stP.longestSwim.m) : "–", stP.longestSwim && fmtDate(stP.longestSwim.date)], ["Bestes Tempo", stP.fastestSwim ? fmtPace(swimPace(stP.fastestSwim)) + " /100 m" : "–", stP.fastestSwim ? `${fmtM(stP.fastestSwim.m)} · ${fmtDate(stP.fastestSwim.date)}` : "ab 400 m mit Strecke"]].map(([l, val, sub]) => `<div><span class="eyebrow">${l}</span><b class="num">${val}</b><small>${sub || "&nbsp;"}</small></div>`).join("")}</div>` : '<p class="muted" style="margin:0">Noch keine Schwimmeinheit. Mit Strecke siehst du hier dein Tempo pro 100 m.</p>'}</div></div>
+      <div class="card sp-warm"><div class="card-h"><h2>Sauna ${spPerChip(per)}</h2><span class="muted" style="font-size:12.5px">Erholung · zählt nicht als Einheit</span></div><div class="card-b" style="display:grid;gap:14px">
+        <div class="sp-gymhead"><div class="sp-gymanim warm" data-lottie="spsauna" aria-hidden="true"></div><div><b class="num" style="font-size:28px">${stP.saunas.length}×</b><span class="muted"> geschwitzt</span><br><span class="muted">${fmtHours(stP.saunaMin)} h${stP.rounds ? ` · ${stP.rounds} Gänge` : ""}</span></div></div>
+        ${stP.saunas.length ? `<div class="sp-pr two">${[["Nach dem Training", `${stP.saunaAfter}×`, `${Math.round(stP.saunaAfter / stP.saunas.length * 100)} % deiner Saunabesuche`], ["Ø Gänge", stP.rounds ? (stP.rounds / stP.saunas.filter(x => x.rounds).length).toLocaleString("de-DE", {maximumFractionDigits: 1}) : "–", `Ø ${Math.round(stP.saunaMin / stP.saunas.length)} min pro Besuch`]].map(([l, val, sub]) => `<div><span class="eyebrow">${l}</span><b class="num">${val}</b><small>${sub || "&nbsp;"}</small></div>`).join("")}</div>` : '<p class="muted" style="margin:0">Tipp: Beim Erfassen von Gym oder Schwimmen einfach „Danach noch Sauna“ anhaken.</p>'}</div></div>
     </section>` : `<section class="card">${emptyAnim("sprun", "Noch keine Einheit – tippe oben auf Laufen, Gym, Schwimmen, Sauna oder Myclubs. Oder hol deine Workouts aus Apple Health (ganz unten).", 150)}</section>
     <section class="grid-2e">${spChallengeCard()}${spRaceCard()}</section>`}
     ${spCostCard()}
@@ -5281,6 +5327,7 @@ VIEWS.sport = v => {
   $("#sp-hkf").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) healthImport(f); };
   const wc = $("#sp-walkclean"); if (wc) wc.onclick = () => { const old = sport().sessions, gone = old.filter(spHidden); sport().sessions = old.filter(x => !spHidden(x)); save(true); done();
     toast(`${gone.length} kurze Spaziergänge entfernt`, {undo: () => { sport().sessions = old; save(true); done(); toast("Wiederhergestellt"); }}); };
+  $$("[data-per]", v).forEach(b => b.onclick = () => { store.set("sp-per", b.dataset.per); haptic(); const y = scrollY; go(true); requestAnimationFrame(() => scrollTo(0, y)); });
   $$("[data-kind]", v).forEach(b => b.onclick = () => { const x = spKinds(spStats()).find(z => z.k === b.dataset.kind); if (x) spKindDialog(x); });
   playEmpties(v);
 };
@@ -7221,7 +7268,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v76";
+const APP_VERSION = "tracky-v77";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
