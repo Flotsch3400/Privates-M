@@ -20,7 +20,7 @@ test("Handy: Tabellen passen ohne seitliches Scrollen, Details wandern in die Ze
   await expect(page.locator("#tgt tbody tr").first()).toBeVisible();
   expect(await fits(page, "#tgt")).toBe(true);
   await expect(page.locator('#tgt input[data-t]').first()).toBeVisible();   // the target input stays usable
-  for (const r of ["uebersicht", "bewertung", "depot", "einkommen", "lieferando", "gutscheine", "sport", "konten", "planung", "daten"]) {
+  for (const r of ["uebersicht", "bewertung", "depot", "einkommen", "lieferando", "gutscheine", "gratis", "sport", "konten", "planung", "daten"]) {
     await page.goto("./#" + r); await page.waitForTimeout(150);
     expect(await noOverflow(page), r).toBe(true);
   }

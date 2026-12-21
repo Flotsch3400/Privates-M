@@ -71,7 +71,7 @@ test("Einkommen: Vormonatsvergleich je Quelle mit Fortschrittsbalken", async ({p
   await expect(row("Testfirma").locator(".icmp-fill")).toHaveAttribute("style", /width:50\.0%/);
   await expect(row("Shoop")).toContainText("150,0 %");
   await expect(row("Shoop").locator(".icmp-over")).toHaveCount(1);       // more than last month
-  await expect(row("Tagesgeld")).toContainText("noch nichts");
+  await expect(row("Tagesgeld")).toContainText(/noch nichts|kommt ~28\./);   // came on the 28th last month
   await expect(row("Flohmarkt")).toContainText("neu");
   await expect(c.locator(".icmp-pace").first()).toBeAttached();          // the running month shows how far it is
   expect(await noOverflow(page)).toBe(true);

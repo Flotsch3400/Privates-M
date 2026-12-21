@@ -135,6 +135,7 @@ I.lockIc = svg('<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d
 I.camera = svg('<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>');
 I.chevLeft = svg('<path d="m15 18-6-6 6-6"/>');
 I.chevRight = svg('<path d="m9 18 6-6-6-6"/>');
+I.sparkles = svg('<path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0L14.06 8.5a2 2 0 0 0 1.44 1.44l6.14 1.58a.5.5 0 0 1 0 .96L15.5 14.06a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/>');
 I.menu = svg('<line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/>');
 // [route, label, icon, short label, group, shown in the phone tab bar]
 const NAV = [
@@ -146,6 +147,7 @@ const NAV = [
   ["einkommen", "Einkommen", I.banknote, "Einkommen", "Vermögen", true],
   ["lieferando", "Lieferando", `<span class="lf-ic" aria-hidden="true">${I.utensils}<img src="https://www.google.com/s2/favicons?domain=lieferando.at&sz=64" alt="" referrerpolicy="no-referrer" onload="this.classList.add('ok')" onerror="this.remove()"></span>`, "Lieferando", "Vermögen", true],
   ["gutscheine", "Gutscheine", I.gift, "Gutscheine", "Vermögen", false],
+  ["gratis", "Gratis", I.sparkles, "Gratis", "Vermögen", false],
   ["planung", "Ziele & Planung", I.target, "Ziele", "Vermögen", false],
   ["sport", "Sport", `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>`, "Sport", "Leben", false],
   ["bewertung", "Neue Bewertung", I.plusCircle, "Bewerten", "Verwalten", false],
@@ -191,7 +193,7 @@ function migrate() {
   p.budget ||= {income: 0, expenses: 0}; p.cashflows ||= []; p.locks ||= [];
   const inc = DB.income ||= {};
   inc.entries ||= []; inc.orders ||= []; inc.deals ||= []; inc.settings ||= {}; inc.vouchers ||= [];
-  DB.giftcards ||= [];
+  DB.giftcards ||= []; DB.freebies ||= [];
   if (inc.settings.discount == null) inc.settings.discount = 0.1;
   if (inc.settings.serviceRate == null) inc.settings.serviceRate = 0.025;
   if (inc.settings.serviceCap == null) inc.settings.serviceCap = 0.89;
@@ -1310,25 +1312,63 @@ function swipeRow(el, onRemove) {
     ind.style.opacity = 0; ind.style.transform = "translate(-50%, 0)"; ind.classList.remove("armed");
   });
 })();
+/* ---------- one tap: recurring income that hasn't been booked this month ---------- */
+/** Salary, interest, cashback … that came last month (and the month before, or is salary/interest) but not yet this month. */
+function incDue(M = todayISO().slice(0, 7)) {
+  const P1 = shiftMonth(M, -1), P2 = shiftMonth(M, -2), by = new Map();
+  DB.income.entries.forEach(e => {
+    if (!INC_TYPES[e.type] || /^Bonus:/.test(e.note || "")) return;
+    const k = e.type + "|" + (e.source || "").trim().toLowerCase(), r = by.get(k) || {type: e.type, source: (e.source || "").trim(), months: new Set(), last: null};
+    r.months.add(monthOf(e.date)); if (!r.last || e.date > r.last.date) r.last = e; by.set(k, r);
+  });
+  return [...by.values()].filter(r => !r.months.has(M) && r.months.has(P1) && (r.months.has(P2) || ["gehalt", "zinsen"].includes(r.type)) && r.last.amount > 0)
+    .map(r => ({type: r.type, source: r.source, amount: r.last.amount, day: +r.last.date.slice(8, 10)}))
+    .sort((a, b) => a.day - b.day).slice(0, 8);
+}
+function incDueRows(list) {
+  const t = +todayISO().slice(8, 10);
+  return list.map((r, i) => `<div class="qd-row" data-qd="${i}">${r.type === "gehalt" || !r.source ? typeIc(r.type) : sourceLogo(r.source)}
+    <span class="qd-t"><b>${esc(r.source || INC_TYPES[r.type].label)}</b><small>${INC_TYPES[r.type].label} · ${r.day <= t ? "fällig seit ~" + r.day + "." : "kommt ~" + r.day + "."}</small></span>
+    <button class="btn sm primary qd-add" type="button" data-qd-add="${i}" aria-label="${esc(r.source || INC_TYPES[r.type].label)} mit dem letzten Betrag buchen"><span class="num">+${eur(r.amount)}</span></button>
+    <button class="btn sm ghost icon" type="button" data-qd-edit="${i}" aria-label="Anderen Betrag eintragen" title="Anderer Betrag oder Datum">${I.pencil}</button></div>`).join("");
+}
+/** Book a recurring entry with last month's amount, dated today – with undo. */
+function incQuickAdd(r, done) {
+  const rec = {id: "i" + uid(), type: r.type, date: todayISO(), amount: round2(r.amount), source: r.source, note: ""};
+  DB.income.entries.push(rec); rememberSource(r.type, r.source); incMonth = monthOf(rec.date); save(true); haptic(); done();
+  toast(`${INC_TYPES[r.type].label}${r.source ? " von " + r.source : ""} gebucht · ${eur(rec.amount)}`, {undo: () => { DB.income.entries = DB.income.entries.filter(e => e !== rec); save(true); done(); }});
+}
+/** Draw the list into el; re-draws itself after each booking (several in a row, one tap each). */
+function drawIncDue(el, done, wrap = h => h) {
+  if (!el) return;
+  const list = incDue();
+  el.innerHTML = list.length ? wrap(incDueRows(list)) : "";
+  el.hidden = !list.length;
+  $$("[data-qd-add]", el).forEach(b => b.onclick = () => incQuickAdd(list[+b.dataset.qdAdd], () => { done(); drawIncDue(el, done, wrap); }));
+  $$("[data-qd-edit]", el).forEach(b => b.onclick = () => { const r = list[+b.dataset.qdEdit]; entryDialog(r.type, null, done, {source: r.source, amount: r.amount}); });
+}
 /** Quick actions behind the floating + button (phone). */
 function quickDialog() {
   const acts = [
     ["bewertung", I.plusCircle, "Neue Bewertung", "Monatsabschluss", () => { dlg.close(); location.hash = "#bewertung"; }],
     ["gehalt", I.briefcase, "Gehalt", DB.income.settings.employer || "Einkommen", () => entryDialog("gehalt", null, () => go(true))],
+    ["zinsen", I.landmark, "Zinsen", "Einkommen", () => entryDialog("zinsen", null, () => go(true))],
+    ["cashback", I.percent, "Cashback", "Einkommen", () => entryDialog("cashback", null, () => go(true))],
+    ["sonstiges", I.coins, "Sonstiges", "Bonus, Verkauf, Geschenk …", () => entryDialog("sonstiges", null, () => go(true))],
+    ["gratis", I.sparkles, "Gratis", "Kaffee, Essen, Probe …", () => freeDialog(null, () => go(true))],
     ["order", lfIcon(), "Lieferando", "Gruppenbestellung", () => orderDialog(null, () => go(true))],
     ["sport", SPI.run, "Sport", "Lauf, Gym, Schwimmen, Sauna", () => sportDialog(spSessions()[0]?.type || "run", null)],
     ["stoppuhr", SPI.timer, spTimer() ? "Training beenden" : "Stoppuhr", spTimer() ? "Dauer eintragen" : "Training starten", () => spTimer() ? spTimerStop() : spTimerDialog()],
     ["position", I.trendingUp, "Position", "Aktie, Krypto, Gold …", () => holdingDialog(null, null, () => go(true))],
-    ["cashback", I.percent, "Cashback", "Einkommen", () => entryDialog("cashback", null, () => go(true))],
-    ["zinsen", I.landmark, "Zinsen", "Einkommen", () => entryDialog("zinsen", null, () => go(true))],
     ["plattform", I.wallet, "Plattform", "Neue Plattform anlegen", () => accountDialog(null, a => { go(true); if (a) platformDialog(platKey(a), () => go(true), a.id); })],
     ["import", I.paste, "Depot einfügen", "Bestandsliste", () => importDepotDialog(() => go(true))],
     ["rueckblick", "<b style='font-size:15px'>▶</b>", "Monatsrückblick", "Zum Durchtippen", () => { dlg.close(); setTimeout(() => openRecap(), 60); }],
     ["umbuchung", "<b style='font-size:18px'>⇄</b>", "Umbuchung", "Geld zwischen Konten", () => transferDialog({}, () => go(true))],
   ];
   openDlg(`<div class="dlg-h"><h2>Schnell erfassen</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
-    <div class="dlg-b"><div class="qa-grid">${acts.map(([k, ic, l, sub]) => `<button type="button" data-qa="${k}"><span class="qi">${ic}</span><b>${esc(l)}</b><small>${esc(sub)}</small></button>`).join("")}</div></div>`);
+    <div class="dlg-b"><div class="qd" id="qa-due" hidden></div><div class="qa-grid">${acts.map(([k, ic, l, sub]) => `<button type="button" data-qa="${k}"><span class="qi">${ic}</span><b>${esc(l)}</b><small>${esc(sub)}</small></button>`).join("")}</div></div>`);
   $$("[data-qa]", dlg).forEach(b => b.onclick = () => acts.find(x => x[0] === b.dataset.qa)[4]());
+  drawIncDue($("#qa-due", dlg), () => go(true), h => `<div class="eyebrow qd-h">Diesen Monat noch offen · ein Tipp bucht den letzten Betrag</div>${h}`);
 }
 /* ================= Monthly recap: story-style, tap through ================= */
 const recapMonths = () => [...new Set(DB.snapshots.map(x => monthOf(x.date)))].sort();
@@ -3189,34 +3229,47 @@ let incMonth = null, incFilter = "alle";
 /* ---------- this month vs. last month, per source ---------- */
 /** Where the money comes from: Lieferando orders count as one source (not per restaurant), everything else by its source name. */
 const incSrc = x => x.kind === "order" ? "Lieferando" : (x.source || "").trim() || INC_TYPES[x.type].label;
-function incSources(inM, inP) {
-  const by = new Map(), add = (x, k) => { const n = incSrc(x), key = n.toLowerCase(); const r = by.get(key) || {name: n, type: x.type, cur: 0, prev: 0, nc: 0, np: 0}; r[k] += x.amount; r[k === "cur" ? "nc" : "np"]++; by.set(key, r); };
+function incSources(inM, inP, upTo = 31) {
+  const by = new Map(), add = (x, k) => { const n = incSrc(x), key = n.toLowerCase(); const r = by.get(key) || {name: n, type: x.type, cur: 0, prev: 0, nc: 0, np: 0, pd: 0, pday: 0}; r[k] += x.amount; r[k === "cur" ? "nc" : "np"]++;
+    if (k === "prev") { const day = +x.date.slice(8, 10); if (day <= upTo) r.pd += x.amount; r.pday = Math.max(r.pday, day); } by.set(key, r); };
   inM.forEach(x => add(x, "cur")); inP.forEach(x => add(x, "prev"));
   return [...by.values()].filter(r => Math.abs(r.cur) > .004 || Math.abs(r.prev) > .004).sort((a, b) => Math.max(b.prev, b.cur) - Math.max(a.prev, a.cur));
 }
-/** Progress bar per source: how much of last month's amount is already there. In the running month a mark shows how far the month is. */
+/** Progress bar per source: how much of last month's amount is already there.
+ *  In the running month the mark shows where last month stood on the same day – so a salary that comes on the 28th isn't "missing" on the 10th. */
 function incCompare(el, inM, inP, M, prevM) {
-  const R = incSources(inM, inP), cur = inM.reduce((t, x) => t + x.amount, 0), prev = inP.reduce((t, x) => t + x.amount, 0);
-  const pm = monthLabel(prevM).split(" ")[0], today = todayISO(), running = M === today.slice(0, 7);
-  const dim = new Date(+M.slice(0, 4), +M.slice(5, 7), 0).getDate(), pace = running ? +today.slice(8, 10) / dim : null;
+  const today = todayISO(), running = M === today.slice(0, 7), dim = new Date(+M.slice(0, 4), +M.slice(5, 7), 0).getDate();
+  const dayN = running ? +today.slice(8, 10) : dim, upTo = running && dayN < dim ? dayN : 31;
+  const R = incSources(inM, inP, upTo), cur = inM.reduce((t, x) => t + x.amount, 0), prev = inP.reduce((t, x) => t + x.amount, 0);
+  const pd = R.reduce((t, r) => t + r.pd, 0), pm = monthLabel(prevM).split(" ")[0];
   const share = (c, p) => p > .004 ? c / p : null;
-  const bar = (c, p, big) => {
+  /** pz: share of last month's amount that had arrived by the same day (null = no mark). */
+  const bar = (c, p, big, pz) => {
     const r = share(c, p), w = r == null ? (c > 0 ? 100 : 0) : Math.max(0, Math.min(1, r)) * 100, over = r != null && r > 1;
-    const tone = r == null ? (c > 0 ? "new" : "") : over ? "over" : r >= (pace ?? 1) - .02 ? "ok" : "low";
-    return `<span class="icmp-track ${big ? "big" : ""}" role="img" aria-label="${r == null ? (c > 0 ? "neu diesen Monat" : "") : `${fmtPs.format(r)} vom ${pm}`}"><span class="icmp-fill ${tone}" style="width:${w.toFixed(1)}%"></span>${over ? `<span class="icmp-over" style="width:${Math.min(100, (r - 1) / r * 100).toFixed(1)}%"></span>` : ""}${pace != null && p > .004 ? `<i class="icmp-pace" style="left:${(pace * 100).toFixed(1)}%"></i>` : ""}</span>`;
+    const tone = r == null ? (c > 0 ? "new" : "") : over ? "over" : r >= (pz ?? 1) - .02 ? "ok" : "low";
+    return `<span class="icmp-track ${big ? "big" : ""}" role="img" aria-label="${r == null ? (c > 0 ? "neu diesen Monat" : "") : `${fmtPs.format(r)} vom ${pm}`}"><span class="icmp-fill ${tone}" style="width:${w.toFixed(1)}%"></span>${over ? `<span class="icmp-over" style="width:${Math.min(100, (r - 1) / r * 100).toFixed(1)}%"></span>` : ""}${pz != null && p > .004 ? `<i class="icmp-pace" style="left:${(Math.max(0, Math.min(1, pz)) * 100).toFixed(1)}%" title="Stand im ${pm} am ${dayN}."></i>` : ""}</span>`;
   };
+  const pzOf = (pdv, p) => running && p > .004 ? pdv / p : null;
+  /** Not there yet, but last month it only came later: say when, instead of "noch nichts". */
+  const due = r => running && Math.abs(r.cur) < .005 && r.prev > .004 && r.pd < .005 && r.pday > dayN ? `<span class="muted icmp-due">kommt ~${r.pday}.</span>` : "";
   const label = (c, p) => { const r = share(c, p);
     return r == null ? (c > 0 ? `<span class="chip pos">neu</span>` : "") : Math.abs(c) < .005 ? `<span class="muted">noch nichts</span>` : `<b class="num ${r >= 1 ? "pos" : ""}">${fmtPs.format(r)}</b>`; };
   const delta = (c, p) => p > .004 || c ? `<span class="num ${cls(c - p)}">${sEur0(c - p)}</span>` : "";
   if (!R.length) { el.innerHTML = `<div class="card-h"><h2 class="inl">${I.chartColumn}Vergleich mit ${pm}</h2></div><div class="card-b"><p class="muted" style="margin:0">In ${monthLabel(M)} und ${monthLabel(prevM)} ist noch kein Einkommen erfasst.</p></div>`; return; }
-  el.innerHTML = `<div class="card-h"><h2 class="inl">${I.chartColumn}Vergleich mit ${pm}</h2><span class="muted" style="font-size:12.5px">${running ? `Tag ${+today.slice(8, 10)} von ${dim} · Strich = Monatsfortschritt` : "pro Quelle"}</span></div>
+  // forecast: what's here + what came last month after this day (salary on the 28th, interest at month end …)
+  const fc = cur + R.reduce((t, r) => t + (r.cur >= r.prev ? 0 : Math.max(0, Math.min(r.prev - r.pd, r.prev - r.cur))), 0);
+  const later = R.filter(r => r.prev - r.pd > .004 && r.cur < r.prev - .004).sort((a, b) => (b.prev - b.pd) - (a.prev - a.pd)).slice(0, 2);
+  const hint = prev <= .004 ? "" : cur >= prev ? `Vormonat schon übertroffen – ${eur0(cur - prev)} mehr als im ${pm}.`
+    : running && dayN < dim ? `${cur >= pd - .5 ? `Im Plan: am ${dayN}. hattest du im ${pm} erst ${eur0(pd)}.` : `Am ${dayN}. warst du im ${pm} bei ${eur0(pd)} – jetzt ${eur0(pd - cur)} weniger.`}${later.length ? ` Später kam noch ${later.map(r => `${esc(r.name)} (~${r.pday}.)`).join(" und ")}.` : ""} Erwartet zum Monatsende etwa <b class="num">${eur0(fc)}</b>.`
+    : `Noch ${eur0(prev - cur)} bis zum Stand vom ${pm}.`;
+  el.innerHTML = `<div class="card-h"><h2 class="inl">${I.chartColumn}Vergleich mit ${pm}</h2><span class="muted" style="font-size:12.5px">${running ? `Tag ${dayN} von ${dim} · Strich = Stand im ${pm} am ${dayN}.` : "pro Quelle"}</span></div>
     <div class="card-b">
-      <div class="icmp-tot"><div class="icmp-th"><span><span class="eyebrow">Gesamt</span><b class="num">${eur0(cur)}</b><span class="muted num"> von ${eur0(prev)} im ${pm}</span></span><span class="icmp-r">${label(cur, prev)}${delta(cur, prev)}</span></div>${bar(cur, prev, true)}
-        <p class="hint" style="margin:8px 0 0">${prev > .004 ? (cur >= prev ? `Vormonat schon übertroffen – ${eur0(cur - prev)} mehr als im ${pm}.` : `Noch ${eur0(prev - cur)} bis zum Stand vom ${pm}.${running && pace && pace < .97 ? ` Hochgerechnet aufs Monatsende etwa ${eur0(R.reduce((t, r) => t + (r.type === "gehalt" ? r.cur : r.cur / pace), 0))} (Gehalt kommt einmal, der Rest im gleichen Tempo).` : ""}`) : `Im ${pm} gab es noch kein Einkommen zum Vergleichen.`}</p></div>
+      <div class="icmp-tot"><div class="icmp-th"><span><span class="eyebrow">Gesamt</span><b class="num">${eur0(cur)}</b><span class="muted num"> von ${eur0(prev)} im ${pm}</span></span><span class="icmp-r">${label(cur, prev)}${delta(cur, prev)}</span></div>${bar(cur, prev, true, pzOf(pd, prev))}
+        ${hint ? `<p class="hint" style="margin:8px 0 0">${hint}</p>` : ""}</div>
       <div class="icmp-list">${R.map(r => `<div class="icmp-row">
         <span class="nm with-logo">${r.type === "lieferando" ? typeIc("lieferando") : sourceLogo(r.name)}<span><b>${esc(r.name)}</b><small class="num">${eur0(r.cur)} <span class="muted">von ${eur0(r.prev)}</span>${r.nc ? ` · ${r.nc}×` : ""}</small></span></span>
-        ${bar(r.cur, r.prev)}
-        <span class="icmp-r">${label(r.cur, r.prev) || `<span class="muted">noch nichts</span>`}${delta(r.cur, r.prev)}</span></div>`).join("")}</div>
+        ${bar(r.cur, r.prev, false, pzOf(r.pd, r.prev))}
+        <span class="icmp-r">${due(r) || label(r.cur, r.prev) || `<span class="muted">noch nichts</span>`}${delta(r.cur, r.prev)}</span></div>`).join("")}</div>
     </div>`;
 }
 VIEWS.einkommen = v => {
@@ -3234,6 +3287,7 @@ VIEWS.einkommen = v => {
       </div></div>
     <div class="month-nav"><button class="btn icon sm" type="button" id="m-prev" aria-label="Vormonat">${I.chevLeft}</button><b id="m-label"></b><button class="btn icon sm" type="button" id="m-next" aria-label="Nächster Monat">${I.chevRight}</button><button class="btn ghost sm" type="button" id="m-now">Aktueller Monat</button></div>
     <section class="kpis" id="inc-kpis"></section>
+    <section class="card qd inc-due" id="inc-due" hidden></section>
     <section class="card inc-cmp" id="inc-cmp"></section>
     <section class="card" id="inc-save"></section>
     <section class="grid-2">
@@ -3260,6 +3314,7 @@ VIEWS.einkommen = v => {
       kpi("Gehalt", eur0(sal), `<span class="muted">${inM.filter(x => x.type === "gehalt").length} Eingang${inM.filter(x => x.type === "gehalt").length === 1 ? "" : "e"}</span>`, I.briefcase) +
       kpi("Nebeneinkünfte", eur0(tot - sal), `<span class="muted">${tot ? fmtPs.format((tot - sal) / tot) : "–"} vom Einkommen</span>`, I.coins) +
       kpi("Ø pro Monat", filled.length ? eur0(filled.reduce((a, b) => a + b, 0) / filled.length) : "–", `<span class="muted">aus ${filled.length} Monat${filled.length === 1 ? "" : "en"} mit Einträgen</span>`, I.chartColumn);
+    if (M === todayISO().slice(0, 7)) drawIncDue($("#inc-due"), render, h => `<div class="card-h"><h2 class="inl">${I.coins}Schnell buchen</h2><span class="muted" style="font-size:12.5px">kam im ${monthLabel(prevM).split(" ")[0]}, fehlt noch</span></div><div class="card-b">${h}</div>`); else { $("#inc-due").hidden = true; $("#inc-due").innerHTML = ""; }
     incCompare($("#inc-cmp"), inM, inP, M, prevM);
     // savings rate: income of the month vs. change of net worth between the valuations at the month ends
     {
@@ -3334,12 +3389,12 @@ VIEWS.einkommen = v => {
 };
 const uniqVals = arr => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"));
 const defaultDate = () => { const t = todayISO(); return incMonth && monthOf(t) !== incMonth ? incMonth + "-01" : t; };
-function entryDialog(type, e, done) {
+function entryDialog(type, e, done, pre = {}) {
   const isNew = !e, t = INC_TYPES[type], S_ = DB.income.settings;
   const isSal = type === "gehalt";
   const employer = e?.source || S_.employer || lastEntry("gehalt")?.source || "";
-  const prevSrc = isSal ? employer : e?.source || lastEntry(type)?.source || "";
-  const prevAmt = e ? e.amount : isSal ? lastEntry("gehalt", employer)?.amount : null;
+  const prevSrc = pre.source ?? (isSal ? employer : e?.source || lastEntry(type)?.source || "");
+  const prevAmt = pre.amount ?? (e ? e.amount : isSal ? lastEntry("gehalt", employer)?.amount : null);
   const chips = isSal ? [] : knownSources(type).slice(0, 8);
   openDlg(`<form id="ef"><div class="dlg-h"><h2 class="inl">${typeIc(type)}${isNew ? t.label + " erfassen" : t.label + " bearbeiten"}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
     <div class="dlg-b">
@@ -3357,7 +3412,10 @@ function entryDialog(type, e, done) {
   const showLast = () => { const l = !isSal && src.value.trim() ? lastEntry(type, src.value.trim()) : null; $("#e-last", dlg).textContent = l ? `Zuletzt ${eur(l.amount)} am ${fmtDate(l.date)}` : ""; };
   comboBox(src, $("#e-sl", dlg), () => knownSources(type).map(r => ({name: r.name, sub: r.n ? `${r.n}× · zuletzt ${fmtDate(r.last)}` : "gespeichert", logo: sourceLogo(r.name)})), () => { syncChips(); showLast(); amt.focus(); }, isSal ? "Arbeitgeber" : "neue Quelle", !chips.length);
   const syncChips = () => $$(".src-chip", dlg).forEach(c => c.setAttribute("aria-pressed", c.dataset.src === src.value.trim()));
-  $$(".src-chip", dlg).forEach(c => c.onclick = () => { src.value = c.dataset.src; syncChips(); showLast(); amt.focus(); amt.select(); });
+  /** Picking a source on a new entry: take its last amount (selected, so typing replaces it). */
+  const fillLast = () => { if (!isNew || isSal) return; const l = src.value.trim() ? lastEntry(type, src.value.trim()) : null; if (l && (!amt.value.trim() || amt.dataset.auto)) { amt.value = fmtN.format(l.amount); amt.dataset.auto = "1"; } };
+  amt.addEventListener("input", () => delete amt.dataset.auto);
+  $$(".src-chip", dlg).forEach(c => c.onclick = () => { src.value = c.dataset.src; syncChips(); showLast(); fillLast(); amt.focus(); amt.select(); });
   src.addEventListener("input", () => { syncChips(); showLast(); });
   $("#e-emp-ch", dlg)?.addEventListener("click", () => { $("#e-emp", dlg).hidden = true; $("#e-src-f", dlg).hidden = false; src.focus(); src.select(); });
   showLast();
@@ -4036,7 +4094,7 @@ const GIFT_SHOPS = {"amazon": "amazon.de", "ikea": "ikea.com", "zalando": "zalan
   "otto": "otto.de", "ebay": "ebay.at", "lieferando": "lieferando.at", "uber": "uber.com", "bahn": "bahn.de", "öbb": "oebb.at", "obb": "oebb.at", "lego": "lego.com", "flaschenpost": "flaschenpost.de",
   "on running": "on.com", "on": "on.com", "jysk": "jysk.at", "interspar": "spar.at", "eurospar": "spar.at", "donauzentrum": "donauzentrum.at", "donau zentrum": "donauzentrum.at", "westfield": "donauzentrum.at", "shopping city süd": "scs.at", "scs": "scs.at",
   "humanic": "humanic.net", "deichmann": "deichmann.com", "c&a": "c-and-a.com", "peek & cloppenburg": "peek-cloppenburg.at", "libro": "libro.at", "morawa": "morawa.at", "kika": "kika.at", "leiner": "leiner.at",
-  "hornbach": "hornbach.at", "obi": "obi.at", "bauhaus": "bauhaus.at", "tchibo": "tchibo.at", "lush": "lush.com", "sephora": "sephora.at", "rituals": "rituals.com", "mcdonald": "mcdonalds.at", "vapiano": "vapiano.com"};
+  "hornbach": "hornbach.at", "obi": "obi.at", "bauhaus": "bauhaus.at", "tchibo": "tchibo.at", "lush": "lush.com", "sephora": "sephora.at", "rituals": "rituals.com", "mcdonald": "mcdonalds.at", "starbucks": "starbucks.at", "burger king": "burgerking.at", "kfc": "kfc.at", "subway": "subway.com", "nordsee": "nordsee.com", "vapiano": "vapiano.com"};
 const giftDomain = g => g.domain || GIFT_SHOPS[byLongest(GIFT_SHOPS).find(k => hasWord(g.shop, k))] || guessDomain(g.shop || "") || "";
 const giftcards = () => DB.giftcards || (DB.giftcards = []);
 const giftActive = g => !g.redeemed && (+g.amount || 0) > .004 && !(g.expires && daysUntil(g.expires) < 0);
@@ -4123,6 +4181,101 @@ VIEWS.gutscheine = v => {
   $$("#gc-f button").forEach(b => b.onclick = () => { gcFilter = b.dataset.v; render(); });
   $$("#gc-s button").forEach(b => b.onclick = () => { gcSort = b.dataset.v; render(); });
   $("#gc-add").onclick = () => giftDialog(null, render);
+  render();
+};
+/* ================= View: Gratis – free stuff (coffee, food, samples …): counts nowhere, just nice to see ================= */
+const freebies = () => DB.freebies || (DB.freebies = []);
+const FREE_SHOPS = ["Starbucks", "McDonald's", "Burger King", "KFC", "dm", "BILLA", "SPAR", "Lidl", "Hofer", "IKEA"];
+/** Frequent shop + item + value combinations, most used first – one tap books them again. */
+function freeCombos(n = 6) {
+  const by = new Map();
+  freebies().forEach(f => { const k = `${f.shop.toLowerCase()}|${(f.item || "").toLowerCase()}|${f.value}`; const r = by.get(k) || {shop: f.shop, item: f.item || "", value: +f.value || 0, n: 0, last: ""}; r.n++; if (f.date > r.last) r.last = f.date; by.set(k, r); });
+  return [...by.values()].sort((a, b) => b.n - a.n || b.last.localeCompare(a.last)).slice(0, n);
+}
+const freeLogo = (shop, size = "sm") => { const d = giftDomain({shop}); return logoBox(d ? favicon(d) : "", shop || "?", size); };
+function freeAdd(rec, done, quiet) {
+  const f = {id: "f" + uid(), date: todayISO(), note: "", ...rec, value: round2(+rec.value || 0)};
+  freebies().push(f); save(true); haptic(); done();
+  if (!quiet) toast(`Gratis eingetragen · ${f.shop}${f.item ? " – " + f.item : ""}${f.value ? " · " + eur(f.value) : ""}`, {undo: () => { DB.freebies = freebies().filter(x => x !== f); save(true); done(); }});
+  return f;
+}
+function freeDialog(f, done, pre = {}) {
+  const isNew = !f, x = f ? {...f} : {date: todayISO(), ...pre};
+  const known = [...new Set([...freebies().slice().reverse().map(z => z.shop), ...FREE_SHOPS])].slice(0, 10);
+  const items = [...new Set(freebies().slice().reverse().map(z => z.item).filter(Boolean))];
+  openDlg(`<form id="ff"><div class="dlg-h"><h2 class="inl">${I.sparkles}${isNew ? "Gratis bekommen" : "Eintrag bearbeiten"}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+    <div class="dlg-b">
+      <div class="field"><label for="f-s">Wo?</label><input class="input" id="f-s" value="${esc(x.shop || "")}" placeholder="z. B. Starbucks" autocomplete="off" required>
+        <div class="actions" style="margin-top:4px">${known.map(s => `<button type="button" class="btn sm src-chip" data-fs="${esc(s)}" aria-pressed="${s === x.shop}">${freeLogo(s)}${esc(s)}</button>`).join("")}</div></div>
+      <div class="field"><label for="f-i">Was?</label><input class="input" id="f-i" value="${esc(x.item || "")}" list="f-il" placeholder="z. B. Kaffee, Burger, Probe" autocomplete="off"><datalist id="f-il">${items.map(z => `<option value="${esc(z)}">`).join("")}</datalist></div>
+      <div class="row2"><div class="field"><label for="f-v">Wert</label><input class="input n" id="f-v" inputmode="decimal" value="${x.value != null && x.value !== "" ? fmtN.format(x.value) : ""}" placeholder="0,00"><span class="hint" id="f-last"></span></div>
+        <div class="field"><label for="f-d">Datum</label><input class="input" type="date" id="f-d" value="${esc(x.date || todayISO())}" required></div></div>
+      <div class="field"><label for="f-n">Notiz (optional)</label><input class="input" id="f-n" value="${esc(x.note || "")}" placeholder="z. B. App-Prämie, Geburtstag"></div>
+      <p class="hint" style="margin:0">Zählt nicht zum Vermögen und nicht zum Einkommen – nur für deinen Überblick.</p>
+    </div>
+    <div class="dlg-f">${!isNew ? '<button class="btn danger" type="button" data-del>Löschen</button>' : '<button class="btn" type="button" id="f-next">Speichern & nächster</button>'}<div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
+  const S = $("#f-s", dlg), It = $("#f-i", dlg), V = $("#f-v", dlg);
+  const last = () => { const s = S.value.trim().toLowerCase(), i = It.value.trim().toLowerCase(); return s ? freebies().filter(z => z.shop.toLowerCase() === s && (!i || (z.item || "").toLowerCase() === i)).sort((a, b) => b.date.localeCompare(a.date))[0] : null; };
+  const sync = () => { $$("[data-fs]", dlg).forEach(c => c.setAttribute("aria-pressed", c.dataset.fs === S.value.trim()));
+    const l = last(); $("#f-last", dlg).textContent = l ? `Zuletzt ${l.item ? l.item + " · " : ""}${eur(l.value)} am ${fmtDate(l.date)}` : "";
+    if (isNew && l && (!V.value.trim() || V.dataset.auto)) { V.value = fmtN.format(l.value); V.dataset.auto = "1"; if (!It.value.trim() && l.item) { It.value = l.item; } } };
+  V.addEventListener("input", () => delete V.dataset.auto);
+  $$("[data-fs]", dlg).forEach(c => c.onclick = () => { S.value = c.dataset.fs; sync(); (It.value ? V : It).focus(); });
+  S.addEventListener("input", sync); It.addEventListener("change", sync); sync();
+  $("[data-del]", dlg)?.addEventListener("click", () => { dlg.close(); removeWithUndo(freebies(), f, "Eintrag gelöscht", done); done(); });
+  const commit = keep => {
+    const shop = S.value.trim(), v = V.value.trim() ? parseNum(V.value) : 0, d = $("#f-d", dlg).value;
+    if (!shop) { S.setAttribute("aria-invalid", "true"); S.focus(); return; }
+    if (!okNum(v) || v < 0) { V.setAttribute("aria-invalid", "true"); V.focus(); return; }
+    const rec = {shop, item: It.value.trim(), value: round2(v), date: d || todayISO(), note: $("#f-n", dlg).value.trim()};
+    if (isNew) freeAdd(rec, done, true); else { Object.assign(f, rec); save(true); done(); }
+    toast(`${isNew ? "Gratis eingetragen" : "Gespeichert"} · ${shop}${rec.value ? " · " + eur(rec.value) : ""}`);
+    if (keep) { It.value = ""; V.value = ""; $("#f-n", dlg).value = ""; sync(); S.focus(); S.select(); } else dlg.close();
+  };
+  $("#ff", dlg).onsubmit = e => { e.preventDefault(); commit(false); };
+  $("#f-next", dlg)?.addEventListener("click", () => commit(true));
+  (S.value ? It : S).focus();
+}
+let freeYear = null;
+VIEWS.gratis = v => {
+  v.innerHTML = `<div class="head"><div><span class="eyebrow">Geschenkt bekommen</span><h1>Gratis</h1><p>Gratis-Kaffee, Essen über die App, Proben, Prämien: alles, was du bekommen hast, ohne zu zahlen. Zählt <b>nicht</b> zum Vermögen und nicht zum Einkommen – nur damit du siehst, was so zusammenkommt.</p></div>
+      <div class="actions"><button class="btn primary" type="button" id="fr-add">${I.plus} Gratis-Sache</button></div></div>
+    <section class="card fr-quick" id="fr-quick" hidden></section>
+    <section class="kpis" id="fr-kpis"></section>
+    <section class="grid-2">
+      <div class="card"><div class="card-h"><h2>Nach Shop</h2><div class="seg" id="fr-y"></div></div><div class="card-b" id="fr-shops"></div></div>
+      <div class="card"><div class="card-h"><h2>Letzte 12 Monate</h2></div><div class="card-b" id="fr-months"></div></div>
+    </section>
+    <section class="card"><div class="card-h"><h2>Alle Einträge</h2></div><div class="card-b" id="fr-list"></div></section>`;
+  const render = () => {
+    const F = freebies().slice().sort((a, b) => b.date.localeCompare(a.date)), t = todayISO(), Y = t.slice(0, 4), M = t.slice(0, 7);
+    const sum = L => L.reduce((s, x) => s + (+x.value || 0), 0), inY = F.filter(x => x.date.startsWith(Y)), inM = F.filter(x => x.date.startsWith(M));
+    const years = [...new Set(F.map(x => x.date.slice(0, 4)))].sort().reverse();
+    if (freeYear && freeYear !== "alle" && !years.includes(freeYear)) freeYear = null;
+    const fy = freeYear || "alle", sel = fy === "alle" ? F : F.filter(x => x.date.startsWith(fy));
+    const shops = [...sel.reduce((m, x) => { const k = x.shop.toLowerCase(), r = m.get(k) || {shop: x.shop, n: 0, v: 0}; r.n++; r.v += +x.value || 0; m.set(k, r); return m; }, new Map()).values()].sort((a, b) => b.v - a.v || b.n - a.n);
+    // one tap: what you get again and again
+    const C = freeCombos();
+    $("#fr-quick").hidden = !C.length;
+    $("#fr-quick").innerHTML = C.length ? `<div class="card-h"><h2 class="inl">${I.sparkles}Schnell eintragen</h2><span class="muted" style="font-size:12.5px">ein Tipp = heute bekommen</span></div><div class="card-b"><div class="fr-chips">${C.map((c, i) => `<button type="button" class="fr-chip" data-fq="${i}">${freeLogo(c.shop)}<span><b>${esc(c.item || c.shop)}</b><small>${c.item ? esc(c.shop) + " · " : ""}<span class="num">${eur(c.value)}</span></small></span></button>`).join("")}</div></div>` : "";
+    $("#fr-kpis").innerHTML = kpi("Dieses Jahr", eur0(sum(inY)), `<span class="muted">${inY.length} × gratis</span>`, I.sparkles) +
+      kpi("Dieser Monat", eur0(sum(inM)), `<span class="muted">${inM.length} × gratis</span>`, I.calendarDays) +
+      kpi("Insgesamt", eur0(sum(F)), `<span class="muted">${F.length} Einträge${F.length ? " seit " + fmtDate(F.at(-1).date) : ""}</span>`, I.gift) +
+      kpi("Top-Shop", shops[0] ? esc(shops[0].shop) : "–", shops[0] ? `<span class="muted">${shops[0].n} × · <span class="num">${eur0(shops[0].v)}</span></span>` : '<span class="muted">noch nichts</span>', I.trophy);
+    $("#fr-y").innerHTML = ["alle", ...years.slice(0, 3)].map(y => `<button type="button" data-v="${y}" aria-pressed="${y === fy}">${y === "alle" ? "Alle" : y}</button>`).join("");
+    $$("#fr-y button").forEach(b => b.onclick = () => { freeYear = b.dataset.v; render(); });
+    const mx = Math.max(...shops.map(s => s.v), 1);
+    $("#fr-shops").innerHTML = shops.length ? `<div class="fr-shops">${shops.slice(0, 10).map(s => `<div class="fr-shop">${freeLogo(s.shop)}<span class="fr-sn"><b>${esc(s.shop)}</b><small>${s.n} ×</small></span><span class="fr-bar"><i style="width:${(s.v / mx * 100).toFixed(1)}%"></i></span><b class="num">${eur0(s.v)}</b></div>`).join("")}</div>` : '<p class="muted" style="margin:0">Noch nichts eingetragen.</p>';
+    const months = Array.from({length: 12}, (_, i) => shiftMonth(M, i - 11)), mv = months.map(m => sum(F.filter(x => x.date.startsWith(m)))), mm = Math.max(...mv, 1);
+    $("#fr-months").innerHTML = `<div class="fr-cols">${months.map((m, i) => `<div class="fr-col" title="${monthLabel(m)}"><span class="fr-cb"><i style="height:${(mv[i] / mm * 100).toFixed(1)}%"></i></span><small>${monthLabel(m).slice(0, 3)}</small></div>`).join("")}</div>`;
+    const byM = F.reduce((m, x) => ((m[x.date.slice(0, 7)] ||= []).push(x), m), {});
+    $("#fr-list").innerHTML = F.length ? Object.entries(byM).map(([m, L]) => `<div class="fr-mh"><b>${monthLabel(m)}</b><span class="muted num">${L.length} × · ${eur0(sum(L))}</span></div>${L.map(x => `<div class="plat-row fr-row" data-fe="${x.id}" role="button" tabindex="0"><span class="nm with-logo">${freeLogo(x.shop)}<span><b>${esc(x.item || x.shop)}</b><small>${x.item ? esc(x.shop) + " · " : ""}${fmtDate(x.date)}${x.note ? " · " + esc(x.note) : ""}</small></span></span><span class="num">${eur(x.value)}</span></div>`).join("")}`).join("")
+      : emptyAnim("emptybox", "Noch nichts Gratis eingetragen. Gratis-Kaffee bekommen? Tipp auf „Gratis-Sache“.", 110);
+    playEmpties($("#fr-list"));
+    $$("[data-fq]", v).forEach(b => b.onclick = () => { const c = C[+b.dataset.fq]; freeAdd({shop: c.shop, item: c.item, value: c.value}, render); });
+    $$("[data-fe]", v).forEach(el => { const open = () => freeDialog(freebies().find(x => x.id === el.dataset.fe), render); el.onclick = open; el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } }; });
+  };
+  $("#fr-add").onclick = () => freeDialog(null, render);
   render();
 };
 /* ================= View: Sport ================= */
@@ -7068,7 +7221,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v75";
+const APP_VERSION = "tracky-v76";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
