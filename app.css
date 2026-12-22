@@ -1876,3 +1876,10 @@ input.rng:focus-visible{outline:2px solid var(--focus,var(--brand));outline-offs
 .sp-yc-b em{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;border-radius:2px;background:var(--ink);opacity:.5}
 .sp-yc-row small{font-size:12px}
 @media (max-width:640px){.sp-perbar .seg{width:100%;display:grid;grid-template-columns:repeat(4,1fr)}}
+
+/* v78: two devices – merged by itself, the newer side marked when it has to ask */
+.sync-st{display:grid;gap:4px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;font-size:14px}
+.sync-st.new{border:2px solid var(--pos);background:var(--pos-bg)}
+.sync-st small{color:var(--ink-2);font-size:12.5px}
+.sync-only{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sync-only .btn{white-space:normal}

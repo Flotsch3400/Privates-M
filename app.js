@@ -243,8 +243,84 @@ const b64 = buf => { const u = new Uint8Array(buf); let s = ""; for (let i = 0; 
 const unb64 = str => Uint8Array.from(atob(str), c => c.charCodeAt(0));
 const devId = () => { let d = store.get("tracky-dev", null); if (!d) { d = b64(crypto.getRandomValues(new Uint8Array(6))); store.set("tracky-dev", d); } return d; };
 const deviceName = () => { const u = navigator.userAgent; return /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) ? "iPad" : /Android/.test(u) ? "Android" : /Mac/.test(u) ? "Mac" : /Windows/.test(u) ? "Windows-PC" : "Gerät"; };
+/* ================= Merging two devices: three-way, against the last state both had ================= */
+const isRec = x => !!x && typeof x === "object" && !Array.isArray(x);
+/** Same content, whatever the order of the keys. */
+function eqv(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a)) return a.length === b.length && a.every((x, i) => eqv(x, b[i]));
+  const def = o => Object.keys(o).filter(k => o[k] !== undefined), A = def(a);
+  return A.length === def(b).length && A.every(k => eqv(a[k], b[k]));
+}
+/** Field by which the entries of all these lists can be told apart (null = the list only counts as a whole). */
+function listKey(...lists) {
+  if (!lists.some(l => l.length)) return null;
+  return ["id", "key", "k"].find(k => lists.every(l => l.every(x => isRec(x) && x[k] != null) && new Set(l.map(x => x[k])).size === l.length)) || null;
+}
+/** Joins both states: what only one side added, changed or deleted counts. Both changed the same field → the newer side;
+ *  changed here but deleted there → stays. base undefined = unknown, then nothing can be recognised as deleted.
+ *  Returns {data, conflicts: [{path, rec, mine, theirs}], doubles}. */
+function mergeStates(base, mine, theirs, newer) {
+  const conflicts = [], pick = (o, t) => newer === "mine" ? o : t;
+  const m = (b, o, t, path, rec) => {
+    if (eqv(o, t) || eqv(t, b)) return o;
+    if (eqv(o, b)) return t;
+    if (o === undefined || t === undefined) return o === undefined ? t : o;
+    // prices, daily values and the positions behind a valuation belong together – never mix two of them
+    const whole = (["lastQuotes", "daily"].includes(path[0]) && path.length > 1) || (path[0] === "snapshots" && path[2] === "detail" && path.length > 3);
+    if (!whole && isRec(o) && isRec(t)) {
+      const r = {}, B = isRec(b) ? b : {};
+      new Set([...Object.keys(o), ...Object.keys(t)]).forEach(k => { const v = m(B[k], o[k], t[k], [...path, k], rec); if (v !== undefined) r[k] = v; });
+      return r;
+    }
+    if (!whole && Array.isArray(o) && Array.isArray(t)) {
+      const B = Array.isArray(b) ? b : [], key = listKey(B, o, t);
+      if (key) {
+        const by = l => new Map(l.map(x => [x[key], x])), Bm = by(B), O = by(o), T = by(t);
+        const [first, second] = eqv([...O.keys()], [...Bm.keys()]) ? [T, O] : [O, T];   // only the other side re-sorted: its order
+        return [...new Set([...first.keys(), ...second.keys()])].map(id => m(Bm.get(id), O.get(id), T.get(id), [...path, id], O.get(id) || T.get(id))).filter(x => x !== undefined);
+      }
+      if ([B, o, t].every(l => l.every(x => typeof x === "string") && new Set(l).size === l.length))
+        return [...new Set([...pick(o, t), ...pick(t, o)])].filter(x => !B.includes(x) || (o.includes(x) && t.includes(x)));
+    }
+    if (!whole) conflicts.push({path, rec, mine: o, theirs: t});
+    return pick(o, t);
+  };
+  const data = m(base, mine, theirs, [], null);
+  // the same thing entered on both devices: one valuation per day, one Apple Health workout, one identical booking
+  const isIn = (l, x) => (l || []).some(y => y.id === x.id);
+  const both = (x, y, get) => !isIn(get(base || {}), x) && !isIn(get(base || {}), y) && isIn(get(mine), x) !== isIn(get(mine), y) && isIn(get(theirs), x) !== isIn(get(theirs), y);
+  let doubles = 0;
+  const once = (get, set, same) => { const out = []; (get(data) || []).forEach(x => { if (out.some(y => same(x, y) && both(x, y, get))) doubles++; else out.push(x); }); if (get(data)) set(data, out); };
+  const days = [];
+  (data.snapshots || []).forEach(s => {
+    const i = days.findIndex(x => x.date === s.date); if (i < 0) { days.push(s); return; }
+    const inMine = x => isIn(mine.snapshots, x), o = inMine(days[i]) ? days[i] : s, t = o === s ? days[i] : s;
+    const j = m(undefined, {...o, id: ""}, {...t, id: ""}, ["snapshots", o.id], o); days[i] = {...j, id: o.id};
+  });
+  if (data.snapshots) data.snapshots = days;
+  once(d => d.sport?.sessions, (d, l) => { d.sport = {...d.sport, sessions: l}; }, (x, y) => !!x.src && x.src === y.src);
+  once(d => d.income?.entries, (d, l) => { d.income = {...d.income, entries: l}; }, (x, y) => eqv({...x, id: 0}, {...y, id: 0}));
+  return {data: JSON.parse(JSON.stringify(data)), conflicts, doubles};
+}
+const MERGE_AREA = {accounts: "Konto", snapshots: "Bewertung", categories: "Kategorie", income: "Einkommen", plan: "Planung", sport: "Sport", giftcards: "Gutschein", freebies: "Gratis", transfers: "Umbuchung", ui: "Ansicht"};
+const MERGE_FIELD = {amount: "Betrag", value: "Wert", date: "Datum", source: "Quelle", note: "Notiz", name: "Name", qty: "Menge", min: "Dauer (min)", km: "Kilometer", shop: "Shop", item: "Was", expires: "Gültig bis", type: "Art", cost: "Einstand", target: "Ziel", provider: "Plattform", cat: "Kategorie", expenses: "Ausgaben", income: "Einnahmen", restaurant: "Restaurant", participants: "Teilnehmer", hide: "Ausgeblendet", hidden: "Ausgeblendet"};
+/** One line per field that was changed on both devices: what counts now and what it replaced. */
+function mergeRow(c, newer, here, there) {
+  const val = x => x === undefined || x === "" ? "leer" : typeof x === "number" ? (PRIV ? "•••" : x.toLocaleString(LOCALE, {maximumFractionDigits: 8})) : typeof x === "boolean" ? (x ? "ja" : "nein") : typeof x === "string" ? (/^\d{4}-\d{2}-\d{2}$/.test(x) ? fmtDate(x) : x) : "geändert";
+  const last = c.path.at(-1), acc = c.path.includes("values") ? DB.accounts.find(a => a.id === last) : null, r = c.rec;
+  const what = r ? [r.shop || r.source || r.name || r.label || r.restaurant || r.symbol || (INC_TYPES[r.type]?.label ?? ""), r.date ? fmtDate(r.date) : ""].filter(Boolean).join(" · ") : "";
+  const [win, lose, wn, ln] = newer === "mine" ? [c.mine, c.theirs, here, there] : [c.theirs, c.mine, there, here];
+  return `<div class="r"><span><b>${esc([MERGE_AREA[c.path[0]] || "Einstellungen", what].filter(Boolean).join(": "))}</b><small>${esc(acc ? acc.name : MERGE_FIELD[last] || (r ? "Angabe" : last))}</small></span><span class="num"><b>${esc(val(win))}</b> (${esc(wn)})<br><s>${esc(val(lose))}</s> (${esc(ln)})</span></div>`;
+}
+/** Is something being typed right now? Then a state from another device waits – otherwise it would pull the data away underneath. */
+let typedOn = null;
+document.addEventListener("input", e => { if (e.target.closest?.("#view")) typedOn = route; });
+window.addEventListener("hashchange", () => { typedOn = null; });
+const editingNow = () => dlg.open || (route === "bewertung" && typedOn === "bewertung") || !!document.activeElement?.closest?.("#view input, #view textarea");
 const Sync = {
-  KEY: "tracky-sync",
+  KEY: "tracky-sync", seq: 0,
   state: store.get("tracky-sync", null) || {},
   key: null, timer: null, busy: false,
   on() { return !!(this.state.token && this.state.gistId && this.state.keyJwk); },
@@ -261,12 +337,29 @@ const Sync = {
   },
   /** States this device has uploaded or taken over – if GitHub hands one of them back, nothing new is waiting there. */
   remember(h) { if (!h) return; const k = (this.state.known || []).filter(x => x !== h); k.unshift(h); this.state.known = k.slice(0, 12); this.state.base = h; },
+  /** The last state both sides had, kept on this device – only with it can the app tell what was changed or deleted where. */
+  baseDb() { return this._db ||= new Promise((res, rej) => { const r = indexedDB.open("tracky-sync-base", 1); r.onupgradeneeded = () => r.result.createObjectStore("base", {keyPath: "id"}); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
+  async setBase(txt) {
+    const bid = uid() + uid(); this.state.baseId = null; this.baseWant = bid;
+    try {
+      const db = await this.baseDb();
+      await new Promise((res, rej) => { const t = db.transaction("base", "readwrite"); t.objectStore("base").put({id: "base", bid, txt}); t.oncomplete = res; t.onerror = t.onabort = () => rej(t.error); });
+      if (this.baseWant === bid && this.on()) { this.state.baseId = bid; this.persist(); }
+    } catch { /* without it the app asks instead of merging */ }
+  },
+  async getBase() {
+    if (!this.state.baseId) return null;
+    try {
+      const db = await this.baseDb(), x = await new Promise((res, rej) => { const r = db.transaction("base").objectStore("base").get("base"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+      return x && x.bid === this.state.baseId ? JSON.parse(x.txt) : null;
+    } catch { return null; }
+  },
   async seal(obj) {
-    const txt = JSON.stringify(obj), h = await this.hash(txt);
+    const txt = JSON.stringify(obj), changedAt = this.state.localChangedAt, h = await this.hash(txt);
     const iv = crypto.getRandomValues(new Uint8Array(12)), key = await this.importKey();
     const ct = await crypto.subtle.encrypt({name: "AES-GCM", iv}, key, new TextEncoder().encode(txt));
-    this.sealed = h;
-    return JSON.stringify({app: "tracky", v: 1, salt: this.state.salt, iv: b64(iv), ct: b64(ct), savedAt: new Date().toISOString(), device: deviceName(), dev: devId(), h});
+    this.sealed = h; this.sealedTxt = txt;
+    return JSON.stringify({app: "tracky", v: 1, salt: this.state.salt, iv: b64(iv), ct: b64(ct), savedAt: new Date().toISOString(), changedAt, device: deviceName(), dev: devId(), h});
   },
   async open(file, key) {
     const pt = await crypto.subtle.decrypt({name: "AES-GCM", iv: unb64(file.iv)}, key || await this.importKey(), unb64(file.ct));
@@ -302,7 +395,7 @@ const Sync = {
     this.key = key; this.state = {token, salt, keyJwk: await crypto.subtle.exportKey("jwk", key)};
     const g = await this.api("/gists", {method: "POST", body: JSON.stringify({description: "Tracky – verschlüsselte Daten (nicht löschen)", public: false, files: {"tracky.json": {content: await this.seal(DB)}}})}, token);
     Object.assign(this.state, {gistId: g.id, lastRemote: g.updated_at, lastSyncAt: new Date().toISOString(), dirty: false}); this.remember(this.sealed);
-    this.persist(); this.showOk();
+    this.persist(); await this.setBase(this.sealedTxt); this.showOk();
   },
   /** Further device: connect to an existing gist. Returns the remote data so the caller can decide. */
   async connect(token, gistId, pass) {
@@ -314,16 +407,22 @@ const Sync = {
     return {data, file};
   },
   disconnect() { this.state = {}; this.key = null; store.set(this.KEY, null); this.status("", ""); },
-  changed() { if (!this.on()) return; this.state.dirty = true; this.state.localChangedAt = new Date().toISOString(); this.persist(); this.status("", "Änderungen werden synchronisiert …"); clearTimeout(this.timer); this.timer = setTimeout(() => this.push(), 2500); },
+  changed() { if (!this.on()) return; this.seq++; this.state.dirty = true; this.state.localChangedAt = new Date().toISOString(); this.persist(); this.status("", "Änderungen werden synchronisiert …"); clearTimeout(this.timer); this.timer = setTimeout(() => this.push(), 2500); },
   async push(force) {
-    if (!this.on() || this.busy) return; this.busy = true;
+    if (!this.on()) return;
+    if (this.busy) { clearTimeout(this.timer); this.timer = setTimeout(() => this.push(), 1500); return; }
+    this.busy = true;
     try {
       if (!force) {
         const g = await this.api("/gists/" + this.state.gistId);
         if (g.updated_at !== this.state.lastRemote) { this.busy = false; return this.pull(true); }
       }
+      const seq = this.seq;
       const g = await this.api("/gists/" + this.state.gistId, {method: "PATCH", body: JSON.stringify({files: {"tracky.json": {content: await this.seal(DB)}}})});
-      Object.assign(this.state, {lastRemote: g.updated_at, lastSyncAt: new Date().toISOString(), dirty: false}); this.remember(this.sealed); this.persist(); this.showOk(); setStoreStatus();
+      Object.assign(this.state, {lastRemote: g.updated_at, lastSyncAt: new Date().toISOString(), dirty: this.seq !== seq}); this.remember(this.sealed); this.persist(); await this.setBase(this.sealedTxt);
+      if (this.state.dirty) { clearTimeout(this.timer); this.timer = setTimeout(() => this.push(), 1500); }   // changed again while uploading
+      else this.showOk();
+      setStoreStatus();
     } catch (e) { this.status("warn", "Sync fehlgeschlagen: " + e.message); }
     this.busy = false;
   },
@@ -334,16 +433,23 @@ const Sync = {
       /* Same version – or an older one: right after an upload GitHub sometimes still serves the previous copy for a
          moment. That used to look like a change from "another device" and asked which state to keep, both with the same time. */
       const stale = last && Date.parse(updatedAt) < Date.parse(last);
-      if (updatedAt === last || stale) { this.busy = false; if (this.state.dirty) return this.push(stale); this.showOk(); return; }
+      if (updatedAt === last || stale) { this.busy = false; if (this.state.dirty) return this.push(stale); if (!this.state.baseId) await this.setBase(JSON.stringify(DB)); this.showOk(); return; }
       const data = await this.open(file), theirs = file.h || await this.hash(data);
-      const mine = this.state.dirty ? await this.hash(DB) : null;
+      const seq = this.seq, mine = this.state.dirty ? await this.hash(DB) : null, base = await this.getBase();
       if ((this.state.known || []).includes(theirs) || mine === theirs) {
         // nothing new over there: it is a state this device already has (its own upload, or the very same data)
         this.state.lastRemote = updatedAt; if (mine === theirs) this.state.dirty = false; this.persist(); this.busy = false;
         if (this.state.dirty) return this.push(true);
         this.state.lastSyncAt = new Date().toISOString(); this.persist(); this.showOk(); return;
       }
-      if (this.state.dirty && mine !== this.state.base) { this.busy = false; return this.conflict(data, file, updatedAt); }
+      if (editingNow() || this.seq !== seq) {   // not while something is being entered: try again shortly
+        this.busy = false; this.status("", `Neuer Stand von ${file.device || "anderem Gerät"} wartet …`);
+        clearTimeout(this.timer); this.timer = setTimeout(() => this.pull(), 4000); return;
+      }
+      if (this.state.dirty && mine !== this.state.base) {
+        this.busy = false;
+        return base ? this.merge(base, data, file, updatedAt, theirs) : this.conflict(data, file, updatedAt, theirs);
+      }
       // only the other device changed something (a save here without any real change does not count)
       this.apply(data, updatedAt, theirs);
       toast(`Neuer Stand von ${file.device || "einem anderen Gerät"} übernommen`);
@@ -357,22 +463,46 @@ const Sync = {
     applyingRemote = false;
     Object.assign(this.state, {lastRemote: updatedAt, lastSyncAt: new Date().toISOString(), dirty: false}); this.remember(theirs);
     this.hash(txt).then(h => { this.remember(h); this.persist(); });
+    this.setBase(txt);
     this.persist(); this.showOk();
     if (!dlg.open) go();
   },
-  conflict(data, file, updatedAt) {
-    const a = this.state.localChangedAt, b = file.savedAt, close = a && b && Math.abs(Date.parse(a) - Date.parse(b)) < 120000;
-    const when = d => d ? new Date(d).toLocaleString(LOCALE, {day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", ...(close ? {second: "2-digit"} : {})}) : "–";
-    const other = file.device ? (file.device === deviceName() ? `dem anderen ${file.device}` : file.device) : "dem anderen Gerät";
+  /** Which side was changed last? (Files from before v78 only know when they were uploaded.) */
+  newer(file) { return (Date.parse(this.state.localChangedAt) || 0) >= (Date.parse(file.changedAt || file.savedAt) || 0) ? "mine" : "theirs"; },
+  otherName(file) { return file.device ? (file.device === deviceName() ? "Anderes " + file.device : file.device) : "Anderes Gerät"; },
+  /** Both devices changed something: join it, without asking. The state before is kept as a restore point. */
+  merge(base, data, file, updatedAt, theirs) {
+    RP.save("Vor dem Zusammenführen");
+    const newer = this.newer(file), here = "dieses Gerät", there = this.otherName(file), own = DB;
+    DB = data; migrate(); data = DB; DB = own;           // bring an older file to the current shape first
+    const M = mergeStates(base || undefined, own, data, newer), same = eqv(M.data, data);
+    DB = M.data; migrate(); TOT_CACHE = new WeakMap(); try { localStorage.setItem(LS_KEY, JSON.stringify(DB)); } catch {}
+    Object.assign(this.state, {lastRemote: updatedAt, dirty: !same}); this.remember(theirs); this.persist();
+    go(true);
+    const n = M.conflicts.length, txt = `Mit ${there} zusammengeführt${M.doubles ? ` · ${M.doubles} doppelte${M.doubles === 1 ? "r Eintrag" : " Einträge"} nur einmal übernommen` : ""}`;
+    toast(n ? `${txt} · ${n}× galt die neuere Angabe` : txt, n ? {action: {label: "Ansehen", fn: () => openDlg(`<div class="dlg-h"><h2>Auf beiden Geräten geändert</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+      <div class="dlg-b"><p class="sub" style="margin:0">Hier zählt jetzt die Angabe vom zuletzt geänderten Gerät. Die ersetzte ist durchgestrichen. Alles andere wurde von beiden Geräten übernommen.</p>
+        <div class="struct sync-cf">${M.conflicts.slice(0, 40).map(c => mergeRow(c, newer, here, there)).join("")}</div>
+        <p class="hint" style="margin:0">Der Stand davor liegt unter „Daten & Einstellungen“ bei den Wiederherstellungspunkten.</p></div>`)}} : {});
+    // the other device's state is now the last common one; what came from here still has to be uploaded
+    return this.setBase(JSON.stringify(data)).then(() => { if (this.state.dirty) return this.push(); this.state.lastSyncAt = new Date().toISOString(); this.persist(); this.showOk(); });
+  },
+  /** Only when the last common state is missing: ask, with the newer side clearly marked. */
+  conflict(data, file, updatedAt, theirs) {
+    const newer = this.newer(file), a = this.state.localChangedAt, b = file.changedAt || file.savedAt, there = this.otherName(file);
+    const when = d => { if (!d) return "Zeitpunkt unbekannt"; const x = new Date(d), t = x.toLocaleTimeString(LOCALE, {hour: "2-digit", minute: "2-digit", second: "2-digit"}), day = x.toDateString();
+      return `${day === new Date().toDateString() ? "heute" : day === new Date(Date.now() - 864e5).toDateString() ? "gestern" : x.toLocaleDateString(LOCALE, {day: "2-digit", month: "2-digit", year: "numeric"})}, ${t}`; };
     const sum = d => { const S = d.snapshots || [], L = S[S.length - 1]; return [`${S.length} Bewertungen${L ? ` (letzte ${fmtDate(L.date)})` : ""}`, `${(d.income?.entries?.length || 0) + (d.income?.orders?.length || 0)} Einkommen`, d.sport?.sessions?.length ? `${d.sport.sessions.length} Sport` : "", d.giftcards?.length ? `${d.giftcards.length} Gutscheine` : ""].filter(Boolean).join(" · "); };
-    openDlg(`<div class="dlg-h"><h2>Zwei verschiedene Stände</h2></div>
-      <div class="dlg-b"><p class="sub" style="margin:0">Hier und auf ${esc(other)} wurde seit dem letzten Abgleich jeweils etwas geändert. Welcher Stand soll gelten? Der andere wird überschrieben.</p>
-        <div class="struct sync-cf"><div class="r"><span><b>Dieses Gerät</b> (${esc(deviceName())})<small>${esc(sum(DB))}</small></span><span class="num">zuletzt geändert<br>${when(a)}</span></div>
-        <div class="r"><span><b>${esc(file.device ? (file.device === deviceName() ? "Anderer " + file.device : file.device) : "Anderes Gerät")}</b><small>${esc(sum(data))}</small></span><span class="num">hochgeladen<br>${when(b)}</span></div></div>
-        <p class="hint" style="margin:0">Tipp: Lade vorher ein Backup herunter, wenn du ganz sicher gehen willst.</p></div>
-      <div class="dlg-f"><button class="btn" type="button" data-remote>Stand von ${esc(other)} nehmen</button><div class="r"><button class="btn primary" type="button" data-local>Diesen Stand behalten</button></div></div>`);
-    $("[data-remote]", dlg).onclick = () => { dlg.close(); this.apply(data, updatedAt, file.h); toast("Anderer Stand übernommen"); };
-    $("[data-local]", dlg).onclick = () => { dlg.close(); this.state.lastRemote = updatedAt; this.persist(); this.push(true); toast("Dieser Stand wird hochgeladen"); };
+    const card = (side, name, d, t) => `<div class="sync-st ${newer === side ? "new" : ""}"><div class="split"><b>${esc(name)}</b><span class="chip ${newer === side ? "pos" : ""}">${newer === side ? "✓ Neuer" : "Älter"}</span></div><span>Zuletzt geändert: <b>${when(t)}</b></span><small>${esc(sum(d))}</small></div>`;
+    openDlg(`<div class="dlg-h"><h2>Auf zwei Geräten geändert</h2></div>
+      <div class="dlg-b"><p class="sub" style="margin:0">Am besten führst du beide zusammen, dann geht kein Eintrag verloren. Hast du zuletzt etwas gelöscht, kann es dabei wieder auftauchen.</p>
+        ${card("mine", `Dieses Gerät (${deviceName()})`, DB, a)}${card("theirs", there, data, b)}
+        <button class="btn primary" type="button" data-merge>Beide zusammenführen</button>
+        <div class="sync-only"><button class="btn sm" type="button" data-local>Nur dieses Gerät${newer === "mine" ? " (neuer)" : ""}</button><button class="btn sm" type="button" data-remote>Nur ${esc(there)}${newer === "theirs" ? " (neuer)" : ""}</button></div>
+        <p class="hint" style="margin:0">Danach führt Tracky Änderungen von selbst zusammen. Dein jetziger Stand wird vorher gesichert.</p></div>`);
+    $("[data-merge]", dlg).onclick = () => { dlg.close(); this.merge(null, data, file, updatedAt, theirs); };
+    $("[data-remote]", dlg).onclick = () => { dlg.close(); this.apply(data, updatedAt, theirs); toast("Anderer Stand übernommen"); };
+    $("[data-local]", dlg).onclick = () => { dlg.close(); RP.save("Vor dem Abgleich"); this.state.lastRemote = updatedAt; this.persist(); this.push(true); toast("Dieser Stand wird hochgeladen"); };
   },
   pairCode() { return "TRACKY1:" + btoa(JSON.stringify({g: this.state.gistId, t: this.state.token})); },
   parseCode(code) {
@@ -7268,7 +7398,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v77";
+const APP_VERSION = "tracky-v78";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
