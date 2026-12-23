@@ -5,6 +5,11 @@ const {expect} = require("@playwright/test");
 const DEMO = path.join(__dirname, "fixtures", "demo-data.json");
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z/D/PwAHggJ/PchI7wAAAABJRU5ErkJggg==", "base64");
 
+/** The overview keeps its notices in one line; "+2" unfolds the rest. */
+const openNotes = async page => { const b = page.locator('.on-more[aria-expanded="false"]'); if (await b.count()) await b.click(); };
+/** Ziele & Planung has three tabs: ziele, freiheit, planung. */
+const planTab = (page, t) => page.click(`#plan-tabs [data-v="${t}"]`);
+
 /** Every request leaves only to localhost; known services get deterministic answers. */
 async function offline(context, {github} = {}) {
   await showAmounts(context);
@@ -75,4 +80,4 @@ async function openWithDemo(page, hash = "uebersicht") {
 
 const noOverflow = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
 
-module.exports = {offline, fakeGitHub, openWithDemo, noOverflow, DEMO};
+module.exports = {openNotes, planTab, offline, fakeGitHub, openWithDemo, noOverflow, DEMO};

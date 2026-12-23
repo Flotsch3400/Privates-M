@@ -1,5 +1,5 @@
 const {test, expect} = require("@playwright/test");
-const {openWithDemo, noOverflow} = require("./helpers");
+const {openWithDemo, noOverflow, planTab} = require("./helpers");
 
 test("Rechenkern: Ziel = Jahresausgaben ÷ Entnahmerate, Dauer mit Zinseszins", async ({page}) => {
   const errors = await openWithDemo(page, "planung");
@@ -22,6 +22,7 @@ test("Rechenkern: Ziel = Jahresausgaben ÷ Entnahmerate, Dauer mit Zinseszins", 
 
 test("Ziele & Planung: Freiheits-Rechner reagiert auf Eingaben und speichert sie", async ({page}) => {
   const errors = await openWithDemo(page, "planung");
+  await planTab(page, "freiheit");
   const card = page.locator("#fire");
   await expect(card).toBeVisible();
   await page.fill("#fi-exp", "2.500"); await page.press("#fi-exp", "Enter");

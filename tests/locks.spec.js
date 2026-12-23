@@ -1,6 +1,6 @@
 // Holding periods: deposit bonuses ("hold 5.000 € for 90 days") and locked tokens, with progress bars.
 const {test, expect} = require("@playwright/test");
-const {offline, openWithDemo, noOverflow} = require("./helpers");
+const {offline, openWithDemo, noOverflow, openNotes} = require("./helpers");
 test.beforeEach(async ({context}) => offline(context));
 
 test("Haltefristen: Bonus eintragen, Fortschritt, Warnung bei zu wenig Guthaben, abhaken bucht Einkommen", async ({page}) => {
@@ -32,6 +32,7 @@ test("Haltefristen: Bonus eintragen, Fortschritt, Warnung bei zu wenig Guthaben,
   // period over → tick off, the bonus goes into the income (undo takes it back)
   await page.evaluate(() => { const x = lockList()[0]; x.start = addDays(todayISO(), -91); x.end = addDays(todayISO(), -1); save(true); go(true); });
   await expect(page.locator("#ov-locks .lk-row")).toContainText("Frist vorbei");
+  await openNotes(page);
   await expect(page.locator("#hc-open")).toBeVisible();
   await page.click("#ov-locks [data-lkdone]");
   await expect(page.locator(".toast")).toContainText("€ 200 als Einkommen gebucht");

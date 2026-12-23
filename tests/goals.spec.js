@@ -1,7 +1,7 @@
 // Vermögensziele: "1 Million mit 40" – set a goal, see whether you are on track, play with the savings rate.
 // Synthetic demo data only.
 const {test, expect} = require("@playwright/test");
-const {offline, openWithDemo, noOverflow} = require("./helpers");
+const {offline, openWithDemo, noOverflow, planTab} = require("./helpers");
 
 test.beforeEach(async ({context}) => offline(context));
 
@@ -82,6 +82,7 @@ test("Was-wäre-wenn-Regler: Status und Erreichen ändern sich live, „Als Spar
   await expect(page.locator("#fi-save")).toHaveValue(/2\.500/);
   await expect(page.locator('[data-g="gt"] .goal-st')).toHaveText("Auf Kurs");
   // the FIRE savings rate drives the goals too
+  await planTab(page, "freiheit");
   await page.fill("#fi-save", "100"); await page.locator("#fi-save").dispatchEvent("change");
   await expect(page.locator('[data-g="gt"] .goal-st')).toHaveText("Hinter Plan");
   expect(errors).toEqual([]);

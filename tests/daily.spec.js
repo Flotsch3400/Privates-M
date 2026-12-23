@@ -6,6 +6,7 @@ test("Täglicher Live-Verlauf: einmal am Tag gemerkt, 30-Tage-Linie im Diagramm"
   await expect.poll(() => page.evaluate(() => Object.keys(DB.daily || {}))).toContain(await page.evaluate(() => todayISO()));
   // few points yet → friendly hint
   await page.evaluate(() => { DB.daily = {}; save(true); });
+  if (await page.locator('[data-fold=\"dev\"]:not(.open) .fold-b:visible').count()) await page.click('[data-fold=\"dev\"] .fold-b');
   await page.click('#seg-range [data-v="30d"]');
   await expect(page.locator("#ch-main")).toContainText("Die Tageslinie startet heute");
   // with history → a line with one point per day
@@ -39,6 +40,7 @@ test("Tägliche Historie rückwirkend aus Kursverläufen (Krypto) und Bewertunge
   expect(r.giro5).toBeCloseTo(r.giroSnap, 2);       // typed accounts: value of the last valuation
   // the chart shows one point per day now
   await page.evaluate(() => go(true));
+  if (await page.locator('[data-fold=\"dev\"]:not(.open) .fold-b:visible').count()) await page.click('[data-fold=\"dev\"] .fold-b');
   await page.click('#seg-range [data-v="12"]');
   expect(await page.evaluate(() => dailySeries(365).length)).toBeGreaterThan(30);
   expect(errors).toEqual([]);

@@ -1,5 +1,5 @@
 const {test, expect} = require("@playwright/test");
-const {openWithDemo} = require("./helpers");
+const {openWithDemo, openNotes} = require("./helpers");
 
 test("Gesundheitscheck findet Auffälliges und führt mit einem Knopf hin", async ({page}) => {
   const errors = await openWithDemo(page);
@@ -19,6 +19,7 @@ test("Gesundheitscheck findet Auffälliges und führt mit einem Knopf hin", asyn
   expect(titles.join(" | ")).toMatch(/Bankverbindung/);
   // overview shows a chip, the dialog leads to the right page
   await page.goto("./#uebersicht");
+  await openNotes(page);
   await page.click("#hc-open");
   await page.locator("dialog .hc").filter({hasText: "läuft bald ab"}).locator("[data-hc]").click();
   await expect(page).toHaveURL(/#gutscheine$/);

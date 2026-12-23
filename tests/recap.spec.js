@@ -1,11 +1,12 @@
 const {test, expect} = require("@playwright/test");
-const {openWithDemo} = require("./helpers");
+const {openWithDemo, openNotes} = require("./helpers");
 
 test("Monatsrückblick: Hinweis auf der Übersicht, durchtippen, schließen", async ({page}) => {
   const errors = await openWithDemo(page);
   const M = await page.evaluate(() => recapDefault());
   expect(M < (await page.evaluate(() => todayISO())).slice(0, 7)).toBe(true);
-  const banner = page.locator(".recap-banner");
+  const banner = page.locator("#ov-notes [data-recap]");
+  await openNotes(page);
   await expect(banner).toBeVisible();
   await banner.click();
   const story = page.locator("#story");
@@ -27,7 +28,7 @@ test("Monatsrückblick: Hinweis auf der Übersicht, durchtippen, schließen", as
   // seen → banner gone, button in the header stays
   await page.reload();
   await expect(page.locator(".hero-total")).toBeVisible();
-  await expect(page.locator(".recap-banner")).toHaveCount(0);
+  await expect(page.locator("#ov-notes [data-recap]")).toHaveCount(0);
   await page.click("#ov-recap");
   await expect(page.locator("#story")).toBeVisible();
   await page.keyboard.press("Escape");

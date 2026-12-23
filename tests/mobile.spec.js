@@ -1,13 +1,15 @@
 // Phone layout: tables fit the screen without sideways scrolling, long lists start short, touch targets are big enough.
 // Synthetic demo data only.
 const {test, expect} = require("@playwright/test");
-const {openWithDemo, noOverflow} = require("./helpers");
+const {openWithDemo, noOverflow, planTab} = require("./helpers");
 
 const fits = (page, sel) => page.locator(sel).evaluate(t => { const w = t.closest(".tbl-wrap"); return w.scrollWidth <= w.clientWidth + 1; });
 
 test("Handy: Tabellen passen ohne seitliches Scrollen, Details wandern in die Zeile", async ({page}, ti) => {
   test.skip(ti.project.name !== "iphone");
   const errors = await openWithDemo(page);
+  await expect(page.locator("#periods")).toBeHidden();              // detail cards start folded on the phone
+  await page.click('[data-fold="periods"] .fold-b');
   await expect(page.locator("#periods tbody tr").first()).toBeVisible();
   expect(await fits(page, "#periods")).toBe(true);
   // date and percentage are still there – under the label and under the change
@@ -16,11 +18,11 @@ test("Handy: Tabellen passen ohne seitliches Scrollen, Details wandern in die Ze
   await page.goto("./#aktien");
   await expect(page.locator("#cv-accs tr[data-acc]").first()).toBeVisible();
   expect(await fits(page, "#cv-accs")).toBe(true);
-  await page.goto("./#planung");
+  await page.goto("./#planung"); await planTab(page, "planung");
   await expect(page.locator("#tgt tbody tr").first()).toBeVisible();
   expect(await fits(page, "#tgt")).toBe(true);
   await expect(page.locator('#tgt input[data-t]').first()).toBeVisible();   // the target input stays usable
-  for (const r of ["uebersicht", "bewertung", "depot", "einkommen", "lieferando", "gutscheine", "gratis", "sport", "konten", "planung", "daten"]) {
+  for (const r of ["uebersicht", "bewertung", "depot", "einkommen", "lieferando", "gutscheine", "gratis", "sport", "zuletzt", "konten", "planung", "daten"]) {
     await page.goto("./#" + r); await page.waitForTimeout(150);
     expect(await noOverflow(page), r).toBe(true);
   }
