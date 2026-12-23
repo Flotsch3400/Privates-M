@@ -212,3 +212,38 @@ test("Lieferando-Story 2026-Extras: Bon, Typ, Sammelkarte, Quiz, Duo, Zeitmaschi
   await expect(page.locator("#story .lq-a")).toHaveText("Richtig! 🎯");
   expect(errors).toEqual([]);
 });
+
+test("Bezahlt: großer Knopf je Person mit Animation, Rückgängig und einzelne Bestellung", async ({page}) => {
+  const errors = await openWithDemo(page);
+  await page.evaluate(() => {
+    const d = todayISO(), z = (code, paid) => ({code, food: 10, paid});
+    DB.income.orders = [{id: "k1", date: d, restaurant: "Testpizza", own: 10, fee: 0, participants: [z("AA"), z("BB")]}, {id: "k2", date: d, restaurant: "Testsushi", own: 10, fee: 0, participants: [z("AA")]}];
+    save(true); location.hash = "#lieferando";
+  });
+  const aa = page.locator('[data-debt="AA"]'), bb = page.locator('[data-debt="BB"]');
+  await expect(bb.locator(".paybig")).toHaveText("BB hat bezahlt");
+  await expect(aa.locator(".paybig")).toHaveText("AA hat alles bezahlt");
+  // one single order of two
+  await aa.locator("[data-pay]").first().click();
+  await expect(aa.locator(".debt-item .pay-ok")).toContainText("AA hat bezahlt");
+  await expect(aa.locator(".debt-item")).toHaveCount(1);
+  await expect(aa.locator(".paybig")).toHaveText("AA hat bezahlt");
+  // person by person, right after each other: both animations run, saved at once
+  await aa.locator(".paybig").click(); await bb.locator(".paybig").click();
+  await expect(page.locator("#lf-open .pay-ok")).toHaveCount(2);
+  expect(await page.evaluate(() => openDebts().length)).toBe(0);
+  await expect(page.locator(".celebrate")).toContainText("Alle haben bezahlt");
+  await expect(page.locator("#lf-open")).toContainText("Alle haben bezahlt.");
+  // undo brings the last one back
+  await page.click(".toast-undo");
+  await expect(bb).toBeVisible(); await expect(aa).toHaveCount(0);
+  expect(await page.evaluate(() => DB.income.orders[0].participants[1].paidAt)).toBeUndefined();
+  // texts dialog: the same button as a switch
+  await page.evaluate(() => messagesDialog(DB.income.orders[0], () => {}));
+  await page.check('[data-paid="1"]');
+  await expect(page.locator("dialog .pay-ok")).toContainText("BB hat bezahlt");
+  await expect(page.locator("dialog .pay-ok")).toHaveCount(0);
+  await expect(page.locator("dialog .paytog .on").nth(1)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  expect(errors).toEqual([]);
+});

@@ -4001,6 +4001,19 @@ async function printOrderQR(o) {
   };
 }
 const debtPurpose = items => ("Lieferando " + items.map(x => `${x.o.restaurant || ""} ${parseD(x.o.date).toLocaleDateString(LOCALE, {day: "2-digit", month: "2-digit"})}`.trim()).join(", ")).slice(0, 140);
+const TICK = '<svg class="pay-tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.6 4.6L19 7.6"/></svg>';
+const TODO = '<span class="pay-todo" aria-hidden="true"></span>';   // not paid yet: an empty circle, never a tick
+/** Little show when someone has paid: green cover with a drawn tick, name, amount and a burst – every person has their own symbol. */
+const PAY_FX = ["💸", "🪙", "🎉", "🍕", "⭐", "💚", "🍔", "🚀"];
+function payFx(el, title, sub, code) {
+  haptic();
+  const e = PAY_FX[[...String(code)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % PAY_FX.length], c = document.createElement("div");
+  c.className = "pay-ok"; c.setAttribute("role", "status");
+  c.innerHTML = `<span class="pay-ring">${TICK}</span><span class="pay-t"><b>${esc(title)}</b>${sub ? `<small class="num">${esc(sub)}</small>` : ""}</span>${Array.from({length: 12}, (_, i) => { const a = i / 12 * 6.283, r = 60 + i % 3 * 26;
+    return `<i class="pay-p" aria-hidden="true" style="--x:${Math.round(Math.cos(a) * r * 1.5)}px;--y:${Math.round(Math.sin(a) * r * .8)}px;--d:${i % 4 * 40}ms">${i % 3 ? "" : e}</i>`; }).join("")}`;
+  el.classList.add("paying"); el.append(c);
+  return c;
+}
 function messagesDialog(o, done) {
   const c = orderCalc(o);
   const draw = () => {
@@ -4009,9 +4022,10 @@ function messagesDialog(o, done) {
     openDlg(`<div class="dlg-h"><h2 class="inl">${typeIc("lieferando")}Texte für Teams</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
       <div class="dlg-b"><p class="sub" style="margin:0">${esc(o.restaurant || "Lieferando")} · ${fmtDate(o.date)} · Gewinn <b class="pos">${sEur(c.profit)}</b> (nur für dich)</p>
         <div style="display:grid;gap:8px">${ps.map((x, i) => `<div class="msg-line ${x.paid ? "is-paid" : ""}">
-          <label class="check" title="Bezahlt"><input type="checkbox" data-paid="${i}" ${x.paid ? "checked" : ""}> <span class="code">${esc(x.code)}</span></label>
+          <span class="code">${esc(x.code)}</span>
           <span class="mono msg-text">${esc(payText(c.owes[i], o.restaurant))}</span>
-          <span class="inl" style="gap:6px"><button class="btn sm primary" type="button" data-copyqr="${i}" title="Text und QR-Code in einem kopieren">Text + QR</button><button class="btn sm" type="button" data-copy="${i}" title="Nur den Text kopieren">Text</button><button class="btn sm" type="button" data-qr="${i}" aria-label="QR-Code für ${esc(x.code)} anzeigen">QR</button></span></div>`).join("")}</div>
+          <span class="inl" style="gap:6px"><button class="btn sm" type="button" data-copyqr="${i}" title="Text und QR-Code in einem kopieren">Text + QR</button><button class="btn sm" type="button" data-copy="${i}" title="Nur den Text kopieren">Text</button><button class="btn sm" type="button" data-qr="${i}" aria-label="QR-Code für ${esc(x.code)} anzeigen">QR</button></span>
+          <label class="paytog"><input type="checkbox" data-paid="${i}" ${x.paid ? "checked" : ""} aria-label="${esc(x.code)} hat bezahlt"><span class="off">${TODO}Als bezahlt abhaken</span><span class="on">${TICK}Bezahlt</span></label></div>`).join("")}</div>
         ${ps.length > 1 ? `<div class="field"><span class="lbl">Alle in einer Nachricht</span><textarea class="input" readonly style="min-height:${40 + ps.length * 20}px">${esc(all)}</textarea></div>` : ""}</div>
       <div class="dlg-f"><span class="inl" style="gap:8px">${ps.length > 1 ? `<button class="btn" type="button" id="m-all">Alle kopieren</button>` : ""}<button class="btn" type="button" id="m-print">🖨 QR-Codes ausdrucken</button></span><div class="r"><button class="btn primary" type="button" data-x>Fertig</button></div></div>`, true);
     $$("[data-copy]", dlg).forEach(b => b.onclick = () => copyText(payText(c.owes[+b.dataset.copy], o.restaurant), b));
@@ -4019,7 +4033,10 @@ function messagesDialog(o, done) {
     $$("[data-copyqr]", dlg).forEach(b => b.onclick = () => { const i = +b.dataset.copyqr, x = o.participants[i]; copyTextQR(x.code, c.owes[i], `${x.code} ${debtPurpose([{o}])}`, payText(c.owes[i], o.restaurant), b); });
     $("#m-all", dlg)?.addEventListener("click", e => copyText(all, e.currentTarget));
     $("#m-print", dlg).onclick = () => printOrderQR(o);
-    $$("[data-paid]", dlg).forEach(cb => cb.onchange = () => { const x = o.participants[+cb.dataset.paid]; x.paid = cb.checked; if (cb.checked) x.paidAt = todayISO(); else delete x.paidAt; save(); cb.closest(".msg-line").classList.toggle("is-paid", cb.checked); done(); if (cb.checked && !openDebts().length) celebrate("Alle haben bezahlt!", "Keine offenen Beträge mehr", true, "coins"); });
+    $$("[data-paid]", dlg).forEach(cb => cb.onchange = () => { const x = o.participants[+cb.dataset.paid]; x.paid = cb.checked; if (cb.checked) x.paidAt = todayISO(); else delete x.paidAt; save(); cb.closest(".msg-line").classList.toggle("is-paid", cb.checked); done();
+      const line = cb.closest(".msg-line"); $(".pay-ok", line)?.remove(); line.classList.remove("paying");
+      if (cb.checked) { const fx = payFx(line, `${x.code} hat bezahlt`, eur(c.owes[+cb.dataset.paid]), x.code); setTimeout(() => { fx.remove(); line.classList.remove("paying"); }, 1500); }
+      if (cb.checked && !openDebts().length) celebrate("Alle haben bezahlt!", "Keine offenen Beträge mehr", true, "coins"); });
   };
   draw();
 }
@@ -5706,17 +5723,35 @@ VIEWS.lieferando = v => {
     // open debts (only in your own view)
     if (!team) {
     $("#lf-open-sum").textContent = openSum ? eur(openSum) : "";
-    $("#lf-open").innerHTML = debts.length ? debts.map(d => `<div class="debt"><div class="split"><span class="inl"><span class="code">${esc(d.code)}</span><b class="num">${eur(d.sum)}</b></span>
-        <span class="actions"><button class="btn sm primary" type="button" data-copyqrd="${esc(d.code)}" title="Text und QR-Code in einem kopieren">Text + QR</button><button class="btn sm" type="button" data-qrd="${esc(d.code)}">QR</button><button class="btn sm" type="button" data-remind="${esc(d.code)}">Text</button><button class="btn sm" type="button" data-allpaid="${esc(d.code)}">${d.items.length > 1 ? "Alles bezahlt" : "Bezahlt"}</button></span></div>
-        ${d.items.map(x => `<label class="debt-item"><input type="checkbox" data-pay="${x.o.id}:${x.i}" aria-label="Bezahlt"><span>${esc(x.o.restaurant || "Lieferando")} <span class="muted">· ${fmtDate(x.o.date)}</span></span><span class="num">${eur(x.amount)}</span></label>`).join("")}</div>`).join("")
+    $("#lf-open").innerHTML = debts.length ? debts.map(d => `<div class="debt" data-debt="${esc(d.code)}"><div class="split"><span class="inl"><span class="code">${esc(d.code)}</span><b class="num debt-sum">${eur(d.sum)}</b></span>
+        <span class="actions"><button class="btn sm" type="button" data-copyqrd="${esc(d.code)}" title="Text und QR-Code in einem kopieren">Text + QR</button><button class="btn sm" type="button" data-qrd="${esc(d.code)}">QR</button><button class="btn sm" type="button" data-remind="${esc(d.code)}">Text</button></span></div>
+        ${d.items.map(x => `<div class="debt-item"><span>${esc(x.o.restaurant || "Lieferando")} <span class="muted">· ${fmtDate(x.o.date)}</span></span><span class="num">${eur(x.amount)}</span>${d.items.length > 1 ? `<button class="btn sm debt-one" type="button" data-pay="${x.o.id}:${x.i}" aria-label="${esc(x.o.restaurant || "Lieferando")} vom ${fmtDate(x.o.date)} bezahlt">${TODO}Bezahlt</button>` : ""}</div>`).join("")}
+        <button class="btn paybig" type="button" data-allpaid="${esc(d.code)}">${TODO}<span>${esc(d.code)} hat ${d.items.length > 1 ? "alles " : ""}bezahlt</span></button></div>`).join("")
       : emptyAnim("thumbs", "Alle haben bezahlt.", 84, false);
     const remindText = d => d.items.length === 1 ? payText(d.items[0].amount, d.items[0].o.restaurant) : `Bitte ${eurPlain(d.sum)} überweisen (${d.items.map(x => `${x.o.restaurant || "Lieferando"} ${parseD(x.o.date).toLocaleDateString(LOCALE, {day: "2-digit", month: "2-digit"})}`).join(", ")})`;
     $$("[data-copyqrd]").forEach(b => b.onclick = () => { const d = debts.find(x => x.code === b.dataset.copyqrd); copyTextQR(d.code, d.sum, `${d.code} ${debtPurpose(d.items)}`, remindText(d), b); });
     $$("[data-qrd]").forEach(b => b.onclick = () => { const d = debts.find(x => x.code === b.dataset.qrd); payQRDialog(d.code, d.sum, `${d.code} ${debtPurpose(d.items)}`, render); });
     $$("[data-remind]").forEach(b => b.onclick = () => copyText(remindText(debts.find(d => d.code === b.dataset.remind)), b));
-    const markPaid = (o, i, val) => { const x = o.participants[i]; x.paid = val; if (val) x.paidAt = todayISO(); else delete x.paidAt; };
-    $$("[data-pay]").forEach(cb => cb.onchange = () => { const [id, i] = cb.dataset.pay.split(":"); markPaid(orders.find(o => o.id === id), +i, cb.checked); save(); setTimeout(render, 250); if (cb.checked && !openDebts().length) celebrate("Alle haben bezahlt!", "Keine offenen Beträge mehr", true, "coins"); });
-    $$("[data-allpaid]").forEach(b => b.onclick = () => { debts.find(d => d.code === b.dataset.allpaid).items.forEach(x => markPaid(x.o, x.i, true)); save(); toast(`${b.dataset.allpaid} als bezahlt markiert`); render(); });
+    /** Marks as paid, plays the animation on the card (or the single order), then closes it. Redraws once the last one is through. */
+    const pay = (items, el, code, title) => {
+      if (el.classList.contains("paying")) return;
+      const X = items.map(x => x.o.participants[x.i]); X.forEach(x => { x.paid = true; x.paidAt = todayISO(); }); save();
+      const all = !openDebts().length;
+      payFx(el, title, eur(items.reduce((t, x) => t + x.amount, 0)), code);
+      toast(title, {undo: () => { X.forEach(x => { x.paid = false; delete x.paidAt; }); save(); render(); }});
+      setTimeout(() => {
+        if (!el.isConnected) return;
+        el.style.height = el.offsetHeight + "px"; el.offsetHeight; el.classList.add("pay-out");
+        setTimeout(() => {
+          el.classList.add("pay-gone"); if (!el.isConnected || $("#lf-open .paying:not(.pay-gone)")) return;
+          render(); if (all && !openDebts().length) celebrate("Alle haben bezahlt!", "Keine offenen Beträge mehr", true, "coins");
+        }, 320);
+      }, 1350);
+    };
+    $$("[data-pay]").forEach(b => b.onclick = () => { const [id, i] = b.dataset.pay.split(":"), d = debts.find(d => d.items.some(x => x.o.id === id && x.i === +i));
+      pay(d.items.filter(x => x.o.id === id && x.i === +i), b.closest(".debt-item"), d.code, `${d.code} hat bezahlt`); });
+    $$("[data-allpaid]").forEach(b => b.onclick = () => { const d = debts.find(d => d.code === b.dataset.allpaid), left = d.items.filter(x => !x.o.participants[x.i].paid);
+      if (left.length) pay(left, b.closest(".debt"), d.code, `${d.code} hat ${d.items.length > 1 ? "alles " : ""}bezahlt`); });
     }
     if (!team) drawVouchers($("#lf-vouchers"), render);
     // recent orders
@@ -7398,7 +7433,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v78";
+const APP_VERSION = "tracky-v79";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
