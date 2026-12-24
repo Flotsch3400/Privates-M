@@ -90,7 +90,7 @@ test("Ziele & Planung: drei Reiter, Verweise öffnen den passenden", async ({pag
   await page.goto("./#krypto");
   await page.click('a[data-ptab="planung"]');
   await expect(page.locator("#tgt")).toBeVisible();
-  await page.goto("./#uebersicht"); await page.goto("./#planung");
+  await page.goto("./#uebersicht"); await expect(page.locator(".hero-ov")).toBeVisible(); await page.goto("./#planung");
   await expect(page.locator("#goals")).toBeVisible();
   expect(errors).toEqual([]);
 });
