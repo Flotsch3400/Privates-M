@@ -26,3 +26,25 @@ test("Schlichter Look: keine Großbuchstaben, keine Zierverläufe, keine Kästen
   expect(new Set(gaps)).toEqual(new Set([0]));
   expect(errors).toEqual([]);
 });
+
+test("Drei Rundungen, ganz rund nur für Tippbares, Status und Balken", async ({page, context}) => {
+  test.setTimeout(90000);
+  await offline(context);
+  const errors = await openWithDemo(page, "uebersicht");
+  for (const p of ["uebersicht", "konten", "aktien", "einkommen", "lieferando", "gutscheine", "gratis", "planung", "sport", "zuletzt", "verlauf", "daten"]) {
+    await page.goto("./#" + p);
+    await expect(page.locator("#view h1, #view .hero, #view .card").first()).toBeVisible();
+    const odd = await page.evaluate(() => [...document.querySelectorAll("#view *, nav *")].filter(e => e.checkVisibility()).flatMap(e => {
+      const r = getComputedStyle(e).borderRadius.split(" ");
+      return r.every(x => ["0px", "6px", "10px", "18px", "999px", "50%"].includes(x)) || e.closest(".sp-heat,.icmp-over,.rc") ? [] : [`${e.className?.baseVal ?? e.className}: ${r.join(" ")}`];
+    }));
+    expect([...new Set(odd)], p).toEqual([]);
+  }
+  // amounts in the head are coloured text, controls stay round
+  await page.goto("./#uebersicht");
+  await expect(page.locator("#hero-dl")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(page.locator("#hero-dl")).toHaveCSS("padding-left", "0px");
+  await page.goto("./#sport");
+  await expect(page.locator("#sp-goals")).toHaveCSS("border-radius", "999px");
+  expect(errors).toEqual([]);
+});
