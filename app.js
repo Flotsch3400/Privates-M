@@ -554,9 +554,9 @@ const Lock = {
   disable() { this.cfg = null; },
   show(auto = false) {
     if (!this.on()) return;
-    if (dlg.open) dlg.close();
+    dlg.closeNow();   // no farewell animation: the lock covers everything at once
     const c = this.cfg, el = $("#lock"); this.gen = (this.gen || 0) + 1;
-    el.hidden = false; document.body.classList.add("locked");
+    plusMenu(false); el.hidden = false; document.body.classList.add("locked");
     $("#lock-bio").hidden = !c.credId; $("#lock-bio").innerHTML = `${I.lockIc} ${/Mac|iPhone|iPad/.test(navigator.userAgent) ? (/iPhone|iPad/.test(navigator.userAgent) ? "Mit Face ID entsperren" : "Mit Touch ID entsperren") : "Entsperren"}`;
     $("#lock-pinf").hidden = !!c.credId; $("#lock-usepin").hidden = !c.credId; $("#lock-msg").textContent = "";
     $("#lock-pin").value = ""; this.dots(); $("#lock-pinf").classList.toggle("auto", !!c.pinLen);
@@ -1075,6 +1075,7 @@ async function refreshQuotes(silent) {
       if (!silent) toast(!Object.keys(j.quotes).length ? "Keine Kurse erreichbar. Besteht eine Internetverbindung?" : Object.keys(QERR).length ? `Kurse aktualisiert, ${Object.keys(QERR).length} ohne Kurs` : "Kurse aktualisiert");
     } finally {
       quoteBusy = null; setLiveStatus(); $$("[data-refresh]").forEach(b => b.classList.remove("spin")); onQuotes();
+      if (!silent && quotesAt && Date.now() - quotesAt < 5000) $$("[data-refresh]").forEach(b => { const ic = $(".ic", b); if (!ic) return; const h = ic.outerHTML; ic.outerHTML = CK; setTimeout(() => { const c = $(".ck", b); if (c) c.outerHTML = h; }, 1400); });
     }
   })();
   return quoteBusy;
@@ -1371,17 +1372,25 @@ async function celebrate(title, sub, big, fx = "confetti", main = "success") {
 
 /* ================= Router ================= */
 let route = "uebersicht", editId = null, resizeFns = [], animateCharts = false;
+/** The glass lens glides from the old tab to the new one. */
+function tabLens(from) {
+  const bar = $("#tabbar"), cur = $('[aria-current="page"]', bar); if (!cur || !cur.offsetWidth) return;
+  const l = document.createElement("i"); l.className = "tb-lens"; l.setAttribute("aria-hidden", "true"); l._x = cur.offsetLeft; l.style.cssText = `left:${cur.offsetLeft}px;width:${cur.offsetWidth}px`; bar.prepend(l);
+  if (from != null && from !== l._x && !reduced()) { const d = from - l._x; l.animate([{transform: `translateX(${d}px)`}, {transform: `translateX(${d * .45}px) scale(1.18,.9)`, offset: .45}, {transform: "none"}], {duration: 380, easing: "cubic-bezier(.3,.9,.3,1)"}); }
+}
 function renderNav() {
   let grp = "";
   const NAVV = NAV.filter(n => !n[6]);
   $("#nav").innerHTML = NAVV.map(([k, label, icon, , g]) => (g !== grp ? `<div class="nav-group">${grp = g}</div>` : "") + `<a href="#${k}" ${route === k ? 'aria-current="page"' : ""}>${icon}<span>${label}</span></a>`).join("");
   const inBar = ["uebersicht", ...barKeys()].map(k => NAV.find(n => n[0] === k));
+  const lens0 = $("#tabbar .tb-lens")?._x;
   $("#tabbar").innerHTML = inBar.map(([k, , icon, short]) => `<a href="#${k}" ${route === k ? 'aria-current="page"' : ""}>${icon}<span>${short}</span></a>`).join("") +
     `<a href="#" id="tab-more" ${inBar.some(n => n[0] === route) ? "" : 'aria-current="page"'}>${I.menu}<span>Mehr</span></a>`;
   $("#tab-more").onclick = e => {
     e.preventDefault();
     menuDialog();
   };
+  tabLens(lens0);
   $$('#tabbar a[href^="#"]:not(#tab-more), #nav a[href^="#"]').forEach(a => a.addEventListener("click", e => {
     if (a.getAttribute("href") === "#" + route) { e.preventDefault(); if (scrollY > 0) window.scrollTo({top: 0, behavior: reduced() ? "auto" : "smooth"}); haptic(); return; }
     navTap = true; haptic();
@@ -1530,8 +1539,7 @@ function usedAt() {
 /** Sorts [key, …] rows by last use; never used ones keep their order at the end. */
 const byUsed = (rows, key = r => r[0]) => { const at = usedAt(); return [...rows].sort((a, b) => (at[key(b)] || "").localeCompare(at[key(a)] || "")); };
 /** Quick actions behind the floating + button (phone). */
-function quickDialog() {
-  const acts = [
+const quickActs = () => [
     ["bewertung", I.plusCircle, "Neue Bewertung", "Monatsabschluss", () => { dlg.close(); location.hash = "#bewertung"; }],
     ["gehalt", I.briefcase, "Gehalt", DB.income.settings.employer || "Einkommen", () => entryDialog("gehalt", null, () => go(true))],
     ["zinsen", I.landmark, "Zinsen", "Einkommen", () => entryDialog("zinsen", null, () => go(true))],
@@ -1550,6 +1558,24 @@ function quickDialog() {
     ["rueckblick", "<b style='font-size:15px'>▶</b>", "Monatsrückblick", "Zum Durchtippen", () => { dlg.close(); setTimeout(() => openRecap(), 60); }],
     ["umbuchung", "<b style='font-size:18px'>⇄</b>", "Umbuchung", "Geld zwischen Konten", () => transferDialog({}, () => go(true))],
   ];
+/** The plus unfolds into what you used last; everything else is one tap further. */
+function plusMenu(open) {
+  const fab = $("#fab"), old = $("#pmenu"), was = fab.getAttribute("aria-expanded") === "true";
+  if (open === false || (open == null && was)) { fab.setAttribute("aria-expanded", "false"); document.body.classList.remove("pm-on"); if (old) { old.id = ""; old.classList.add("out"); setTimeout(() => old.remove(), reduced() ? 0 : 160); } return; }
+  if (was) return;
+  const all = quickActs(), at = usedAt(), l = [...byUsed(all.filter(a => at[a[0]])), ...all.filter(a => !at[a[0]])].slice(0, 4), due = incDue().length;
+  const m = document.createElement("div"); m.id = "pmenu"; m.className = "pmenu";
+  m.innerHTML = `<div class="pm-l" role="group" aria-label="Schnell erfassen">${l.map(([k, ic, t], i) => `<button type="button" data-pm="${k}" style="--i:${i}"><b>${esc(t)}</b><span class="pm-i">${ic}</span></button>`).join("")}
+    <button type="button" data-pm-all style="--i:${l.length}"><b>Alles anzeigen${due ? ` <em>${due} offen</em>` : ""}</b><span class="pm-i">${I.menu || "<i class='pm-d'></i>"}</span></button></div>`;
+  fab.before(m); fab.setAttribute("aria-expanded", "true"); document.body.classList.add("pm-on"); haptic();
+  m.onclick = e => { if (e.target === m || e.target.classList.contains("pm-l")) return plusMenu(false);
+    const b = e.target.closest("button"); if (!b) return; plusMenu(false);
+    if (b.dataset.pm) { markUsed(b.dataset.pm); l.find(a => a[0] === b.dataset.pm)[4](); } else quickDialog(); };
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("pm-on")) { plusMenu(false); $("#fab").focus(); } });
+window.addEventListener("hashchange", () => plusMenu(false));
+function quickDialog() {
+  const acts = quickActs();
   // four most recent on top; the rest keeps its fixed order, so nothing jumps around
   const at = usedAt(), top = byUsed(acts.filter(a => at[a[0]])).slice(0, 4);
   const grid = l => `<div class="qa-grid">${l.map(([k, ic, l, sub]) => `<button type="button" data-qa="${k}"><span class="qi">${ic}</span><b>${esc(l)}</b><small>${esc(sub)}</small></button>`).join("")}</div>`;
@@ -3387,7 +3413,81 @@ async function copyText(text, btn) {
     ta.remove();
   }
   toast(ok ? "Text kopiert, jetzt in Teams einfügen" : "Kopieren nicht möglich. Bitte Text markieren und kopieren.");
-  if (ok && btn) { const t = btn.innerHTML; btn.innerHTML = "Kopiert ✓"; setTimeout(() => btn.innerHTML = t, 1500); }
+  if (ok) copied(btn);
+  return ok;
+}
+/* ================= Buttons that answer =================
+   Each one shows what happened or what is missing – nothing moves just for show. */
+const CK = `<svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.6 4.6L19 7.5" pathLength="1"/></svg>`;
+/** Copy buttons: the icon turns into a tick, buttons with text say "Kopiert". The width stays, so nothing jumps. */
+function copied(b) {
+  if (!b) return;
+  if (b._cp) clearTimeout(b._cp); else { b._cpH = b.innerHTML; b.style.minWidth = b.offsetWidth + "px"; }
+  b.innerHTML = b.textContent.trim() ? `${CK} Kopiert` : CK; b.classList.add("ok"); haptic();
+  b._cp = setTimeout(() => { b._cp = null; b.innerHTML = b._cpH; b.style.minWidth = ""; b.classList.remove("ok"); }, 1600);
+}
+/** Deleting for good: press and hold until the button is full. Letting go early changes nothing. Keyboard and screen readers just activate it. */
+function holdButton(b, fn, ms = 900) {
+  let t = null, back = null; const lab = $("small", b) || b.appendChild(document.createElement("small")); lab.textContent = "halten"; b.classList.add("hold"); b.style.setProperty("--hold", ms + "ms");
+  const stop = () => { clearTimeout(t); t = null; b.classList.remove("on"); };
+  b.onpointerdown = e => { if (e.button) return; clearTimeout(back); lab.textContent = "halten"; b.setPointerCapture?.(e.pointerId); b.classList.add("on"); haptic(); t = setTimeout(() => { stop(); haptic(); fn(); }, ms); };
+  b.onpointerup = () => { if (!t) return; stop(); lab.textContent = "länger halten"; shake(b); back = setTimeout(() => lab.textContent = "halten", 1800); };
+  b.onpointercancel = stop; b.oncontextmenu = e => e.preventDefault();
+  b.onclick = e => { if (e.detail === 0) fn(); };
+}
+/** Slide to finish: can't happen by accident with the phone in your hand. Keyboard: Enter on the knob. */
+const slideHTML = (label, aria, attr) => `<div class="slide"><span class="slide-l">${esc(label)}</span><button type="button" class="slide-k" ${attr} aria-label="${esc(aria)}">${I.chevRight}</button></div>`;
+function slideButton(k, fn) {
+  const el = k?.parentElement; if (!el) return;
+  let x0 = null, x = 0, moved = false, over = false;
+  const max = () => el.clientWidth - k.offsetWidth - 8, put = v => { x = v; el.style.setProperty("--x", v + "px"); el.style.setProperty("--p", (v / Math.max(1, max())).toFixed(3)); };
+  const fire = () => { if (over) return; over = true; el.classList.add("done"); k.innerHTML = CK; put(max()); haptic(); setTimeout(fn, reduced() ? 0 : 260); };
+  /* grabbed at the left end, not only on the knob itself – it may still be springing back */
+  el.onpointerdown = e => { if (over || e.button || e.clientX - el.getBoundingClientRect().left > 110) return; x0 = e.clientX; moved = false; el.setPointerCapture(e.pointerId); el.classList.remove("nudge"); el.classList.add("drag"); };
+  el.onpointermove = e => { if (x0 == null) return; const d = Math.max(0, Math.min(max(), e.clientX - x0)); if (d > 4) moved = true; put(d); };
+  const end = ok => { if (x0 == null) return; x0 = null; el.classList.remove("drag"); if (ok && x > max() * .85) fire(); else put(0); };
+  el.onpointerup = () => end(true); el.onpointercancel = () => end(false);
+  el.onclick = e => { if (e.detail === 0) return fire(); if (!moved && !over) { el.classList.remove("nudge"); void el.offsetWidth; el.classList.add("nudge"); } };
+}
+function shake(el) { if (!el) return; el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake"); setTimeout(() => el.classList.remove("shake"), 450); }
+/** Something is missing: the field shakes and the button itself says what – "Betrag fehlt" instead of silence. */
+function sayWhy(b, text) {
+  if (!b) return;
+  if (b._why) clearTimeout(b._why); else { b._whyH = b.innerHTML; b.style.minWidth = b.offsetWidth + "px"; }
+  b.textContent = text; b.classList.add("why"); $("#sr-say").textContent = text;
+  b._why = setTimeout(() => { b._why = null; b.innerHTML = b._whyH; b.style.minWidth = ""; b.classList.remove("why"); $("#sr-say").textContent = ""; }, 2200);
+}
+const fieldName = f => { const l = f.labels?.[0], t = ((l && [...l.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(" ")) || f.getAttribute("aria-label") || "").replace(/\(.*?\)/g, "").trim(); return t && t.length <= 22 && !/[?!]/.test(t) ? t : "Angabe"; };
+let lastTry = 0, lastPrimary = null, whyBusy = false;
+document.addEventListener("click", e => {
+  const b = e.target.closest?.("button"); if (!b) return;
+  if (b.matches(".btn.primary,[type=submit],.dlg-f .btn")) lastTry = performance.now();
+  lastPrimary = b.closest("#dlg") && b.matches(".btn.primary:not([data-x])") ? {b, t: performance.now()} : null;
+}, true);
+new MutationObserver(list => {
+  if (performance.now() - lastTry > 500 || whyBusy) return;
+  const bad = [...new Set(list.map(m => m.target))].filter(f => f.isConnected && f.getAttribute("aria-invalid") === "true"); if (!bad.length) return;
+  lastTry = 0; lastPrimary = null; whyBusy = true; setTimeout(() => whyBusy = false, 0);
+  bad.forEach(f => { f._why = true; shake(f); }); haptic();
+  const f = bad[0], b = dlg.contains(f) ? $(".dlg-f .btn.primary", dlg) : f.closest("form,.card")?.querySelector(".btn.primary");
+  sayWhy(b, `${fieldName(f)} ${(f.value || "").trim() ? "prüfen" : "fehlt"}`);
+}).observe(document.documentElement, {subtree: true, attributes: true, attributeFilter: ["aria-invalid"]});
+/* the browser's own grey bubble is replaced by the same answer */
+document.addEventListener("invalid", e => { const f = e.target; if (!dlg.contains(f) || !$(".dlg-f .btn.primary", dlg)) return; e.preventDefault(); if (f.form && f === [...f.form.elements].find(x => x.willValidate && !x.validity.valid)) f.focus(); f.setAttribute("aria-invalid", "true"); }, true);
+document.addEventListener("input", e => { if (e.target._why) { e.target._why = false; e.target.removeAttribute("aria-invalid"); } }, true);
+/** Heart: pops once when you add a favourite, goes back quietly when you remove it. */
+const HEART = `<svg class="ht" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.7l-1.3-1.2C5.6 14.9 2.6 12.1 2.6 8.6c0-2.8 2.2-5 5-5 1.7 0 3.3.8 4.4 2.1 1.1-1.3 2.7-2.1 4.4-2.1 2.8 0 5 2.2 5 5 0 3.5-3 6.3-8.1 10.9z"/></svg>`;
+const heartBtn = (on, attr, name) => `<button type="button" class="heart" ${attr} aria-pressed="${!!on}" aria-label="${esc(name)} als Favorit">${HEART}</button>`;
+function popHeart(b, on) { b.setAttribute("aria-pressed", on); b.classList.toggle("pop", on); haptic(); }
+/** Where the finger went down last – dialogs grow out of that spot, so you see what opened them. */
+let press = null;
+document.addEventListener("pointerdown", e => { const b = e.target.closest?.("button,a,[role=button],tr.click,.btn"); press = b && !b.closest("#dlg") ? {r: b.getBoundingClientRect(), bg: getComputedStyle(b).backgroundColor, t: performance.now()} : null; }, true);
+function growFrom(p) {
+  const r = dlg.getBoundingClientRect(); if (!r.width || !r.height) return;
+  const solid = /^rgb\(/.test(p.bg), to = getComputedStyle(dlg).backgroundColor;
+  dlg.animate([{transformOrigin: "0 0", transform: `translate(${p.r.left - r.left}px,${p.r.top - r.top}px) scale(${p.r.width / r.width},${p.r.height / r.height})`, backgroundColor: solid ? p.bg : to, opacity: solid ? 1 : .4},
+    {transformOrigin: "0 0", transform: "none", backgroundColor: to, opacity: 1}], {duration: 340, easing: "cubic-bezier(.22,1.12,.36,1)"});
+  [...dlg.children].forEach(c => c.animate([{opacity: 0}, {opacity: 0, offset: .35}, {opacity: 1}], {duration: 340}));
 }
 const dealProfit = x => (+x.sellPrice || 0) - (+x.buyPrice || 0) - (+x.fees || 0);
 /** All income items as one list: {type, date, amount, source, ref}. */
@@ -3864,7 +3964,7 @@ function restDialog(done = () => go(true)) {
   openDlg(`<div class="dlg-h"><h2>Restaurants & Logos</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
     <div class="dlg-b" style="display:grid;gap:10px"><p class="sub" style="margin:0">Bekannte Ketten (Burger King, KFC, FatMonk, McDonald's …) haben ihr Logo automatisch. Für alle anderen: <b>Bild</b> wählen – am besten vorher in Fotos aufs Logo zuschneiden, z. B. aus einem Screenshot der Lieferando-App – oder die <b>Webseite</b> des Restaurants eintragen.</p>
       <div>${list.length ? list.map(r => { const k = restKey(r.name), own = set[k]; return `<div class="plat-row" style="cursor:default" data-rk="${esc(k)}"><span class="nm with-logo">${restLogo(r.name, "lg")}<span><b>${esc(r.name)}</b><small>${r.n}× bestellt${own?.img ? " · eigenes Bild" : own?.domain ? " · " + esc(own.domain) : ""}</small></span></span>
-        <span class="actions" style="flex:none;gap:6px"><button class="btn sm" type="button" data-rimg="${esc(k)}">Bild</button><button class="btn sm" type="button" data-rweb="${esc(k)}">Webseite</button>${own ? `<button class="btn ghost sm icon" type="button" data-rdel="${esc(k)}" aria-label="Logo von ${esc(r.name)} entfernen">${I.x}</button>` : ""}</span></div>`; }).join("") : '<p class="hint">Noch keine Bestellungen.</p>'}</div>
+        <span class="actions" style="flex:none;gap:6px">${heartBtn(DB.income.settings.favRest?.[k], `data-fav="${esc(k)}"`, r.name)}<button class="btn sm" type="button" data-rimg="${esc(k)}">Bild</button><button class="btn sm" type="button" data-rweb="${esc(k)}">Webseite</button>${own ? `<button class="btn ghost sm icon" type="button" data-rdel="${esc(k)}" aria-label="Logo von ${esc(r.name)} entfernen">${I.x}</button>` : ""}</span></div>`; }).join("") : '<p class="hint">Noch keine Bestellungen.</p>'}</div>
       <input type="file" id="r-file" accept="image/*" hidden></div>
     <div class="dlg-f"><span></span><div class="r"><button class="btn primary" type="button" data-x>Fertig</button></div></div>`);
   const redraw = () => { save(true); done(); restDialog(done); };
@@ -3877,6 +3977,7 @@ function restDialog(done = () => go(true)) {
     const f = row.nextElementSibling, inp = $("input", f); inp.focus();
     f.onsubmit = e => { e.preventDefault(); const d = cleanDomain(inp.value); if (d) set[k] = {domain: d}; else delete set[k]; redraw(); };
   });
+  $$("[data-fav]", dlg).forEach(b => b.onclick = () => { const F = DB.income.settings.favRest ||= {}, k = b.dataset.fav; if (F[k]) delete F[k]; else F[k] = true; save(true); popHeart(b, !!F[k]); });
   $$("[data-rdel]", dlg).forEach(b => b.onclick = () => { delete set[b.dataset.rdel]; redraw(); });
 }
 /** Restaurants you ordered from before: most frequent first, with count and last date. */
@@ -3915,7 +4016,8 @@ function comboBox(inp, list, items, onPick, noun = "Eintrag", openOnFocus = true
     else if (e.key === "Escape" && !list.hidden) { e.preventDefault(); e.stopPropagation(); close(); }
   });
 }
-const restaurantCombo = (inp, list, onPick) => comboBox(inp, list, () => knownRestaurants().sort((a, b) => (b.last || "").localeCompare(a.last || "")).map(r => ({name: r.name, sub: `${r.n}× · zuletzt ${fmtDate(r.last)}`, logo: restLogo(r.name)})), onPick, "neues Restaurant");
+const favRest = r => DB.income.settings.favRest?.[restKey(r.name)] ? 1 : 0;
+const restaurantCombo = (inp, list, onPick) => comboBox(inp, list, () => knownRestaurants().sort((a, b) => favRest(b) - favRest(a) || (b.last || "").localeCompare(a.last || "")).map(r => ({name: r.name, sub: `${favRest(r) ? "♥ " : ""}${r.n}× · zuletzt ${fmtDate(r.last)}`, logo: restLogo(r.name)})), onPick, "neues Restaurant");
 /** Saved and previously used sources for one income type, most used first. */
 function knownSources(type) {
   const m = {};
@@ -4046,15 +4148,14 @@ async function qrCardPng(code, amount, purpose) {
 /** One tap: payment text and QR picture into the clipboard together (paste once in Teams). Falls back to the text where pictures can't be copied. */
 function copyTextQR(code, amount, purpose, text, btn) {
   if (!myBank()) { bankDialog(); return; }
-  const flash = t => { if (!btn) return; const o = btn.innerHTML; btn.innerHTML = t; setTimeout(() => btn.innerHTML = o, 1600); };
   const png = qrCardPng(code, amount, purpose);   // started now: Safari wants the clipboard call inside the tap
   const html = png.then(bl => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(new Blob([`<p>${esc(text)}</p><p><img src="${fr.result}" alt="QR-Code ${esc(code)}" width="300"></p>`], {type: "text/html"})); fr.readAsDataURL(bl); }));
   try {
     if (!window.ClipboardItem || !navigator.clipboard?.write) throw 0;
     navigator.clipboard.write([new ClipboardItem({"text/plain": new Blob([text], {type: "text/plain"}), "text/html": html, "image/png": png})])
-      .then(() => { flash("Kopiert ✓"); toast(`Text + QR für ${code} kopiert – in Teams einfügen`); })
-      .catch(() => copyText(text, btn).then(() => toast("Nur der Text wurde kopiert – Bilder kann dieser Browser nicht kopieren.")));
-  } catch { copyText(text, btn).then(() => toast("Nur der Text wurde kopiert – Bilder kann dieser Browser nicht kopieren.")); }
+      .then(() => { copied(btn); toast(`Text + QR für ${code} kopiert – in Teams einfügen`); })
+      .catch(() => copyText(text, btn).then(ok => ok && toast("Nur der Text wurde kopiert – Bilder kann dieser Browser nicht kopieren.")));
+  } catch { copyText(text, btn).then(ok => ok && toast("Nur der Text wurde kopiert – Bilder kann dieser Browser nicht kopieren.")); }
 }
 /** Setup link "#bank=…" (base64url JSON {n, i, b}): stores the bank details once – the part after # never reaches a server. */
 function applyBankLink() {
@@ -4144,7 +4245,7 @@ const vName = v => `Gutschein ${eurPlain(v.start)}`;   // never shows the code
 const vCopyBtn = (v, big) => v.label ? `<button type="button" class="v-copy ${big ? "big" : ""}" data-vcopy="${esc(v.id)}" title="Code kopieren" aria-label="Code ${esc(v.label)} kopieren">${I.copy || "⧉"}${big ? " Code kopieren" : ""}</button>` : "";
 function bindVCopy(root) {
   $$("[data-vcopy]", root).forEach(b => b.onclick = e => { e.stopPropagation(); e.preventDefault(); const v = vouchers().find(x => x.id === b.dataset.vcopy); if (!v) return;
-    copyText(v.label, null).then(() => { b.classList.add("ok"); setTimeout(() => b.classList.remove("ok"), 1400); toast("Code kopiert – bei Lieferando einfügen"); }); });
+    copyText(v.label, null).then(ok => { if (!ok) return; copied(b); toast("Code kopiert – bei Lieferando einfügen"); }); });
   $$("[data-vcopy]", root).forEach(b => b.addEventListener("keydown", e => e.stopPropagation()));
 }
 /** Ranks the vouchers for an order total: exact fit first; rather a smaller one that covers nearly everything than cutting into a big one; avoid crumbs. */
@@ -4349,7 +4450,7 @@ function bindSecrets(root) {
     el.textContent = on ? secretOf(b.dataset.reveal) || "–" : "••••••••"; b.innerHTML = on ? I.eyeOff : I.eye; b.setAttribute("aria-label", on ? "Ausblenden" : "Einblenden");
     clearTimeout(el._t); if (on) el._t = setTimeout(() => { if (el.isConnected && el.classList.contains("shown")) b.click(); }, 30000); });
   $$("[data-cp]", root).forEach(b => b.onclick = e => { e.stopPropagation(); const v = secretOf(b.dataset.cp); if (!v) return;
-    copyText(v, null).then(() => { b.classList.add("ok"); setTimeout(() => b.classList.remove("ok"), 1400); toast("Kopiert – ohne dass er angezeigt wurde"); }); });
+    copyText(v, null).then(ok => { if (!ok) return; copied(b); toast("Kopiert – ohne dass er angezeigt wurde"); }); });
 }
 function giftDialog(g, done) {
   const isNew = !g, x = g ? {...g} : {kind: "digital"};
@@ -4363,7 +4464,7 @@ function giftDialog(g, done) {
       <div class="row2"><div class="field"><label for="g-c">Gutscheincode</label><div class="inl" style="gap:6px"><input class="input mono" id="g-c" type="${isNew ? "text" : "password"}" value="${esc(x.code || "")}" autocomplete="off" spellcheck="false" placeholder="optional" style="flex:1"><button type="button" class="gc-b" data-eye="g-c" aria-label="Code einblenden">${I.eye}</button></div></div>
         <div class="field"><label for="g-p">PIN (optional)</label><div class="inl" style="gap:6px"><input class="input mono" id="g-p" type="${isNew ? "text" : "password"}" value="${esc(x.pin || "")}" autocomplete="off" spellcheck="false" inputmode="numeric" style="flex:1"><button type="button" class="gc-b" data-eye="g-p" aria-label="PIN einblenden">${I.eye}</button></div></div></div>
       <div class="field"><label for="g-n">Notiz</label><input class="input" id="g-n" value="${esc(x.note || "")}" placeholder="z. B. Geburtstag von Oma, liegt in der Schublade"></div>
-      ${!isNew ? `<label class="check"><input type="checkbox" id="g-r" ${x.redeemed ? "checked" : ""}> Komplett eingelöst</label>` : ""}
+      ${!isNew ? `<label class="check"><input type="checkbox" role="switch" class="sw" id="g-r" ${x.redeemed ? "checked" : ""}> Komplett eingelöst</label>` : ""}
       <div class="hint" id="g-msg" aria-live="polite"></div></div>
     <div class="dlg-f">${!isNew ? '<button class="btn danger" type="button" data-del>Entfernen</button>' : ""}<div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
   let kind = x.kind || "digital";
@@ -4953,9 +5054,9 @@ function sportDialog(type, s, done = () => go(true), preset = {}) {
         <div id="sp-ex"></div><div class="sp-chips" id="sp-exq"></div>
         <datalist id="sp-exl">${[...new Set([...lifts.map(l => l.n), ...Object.values(SP_EX).flat()])].map(n => `<option value="${esc(n)}">`).join("")}</datalist></div>
       <div data-for="other" class="field"><label for="sp-a">Aktivität</label><input class="input" id="sp-a" value="${esc(x.act || "")}" list="sp-al" placeholder="z. B. Yoga, Boxen, Bouldern" autocomplete="off"><datalist id="sp-al">${[...new Set([...spSessions().map(z => z.act).filter(Boolean), ...OTHER_ACTS])].map(a => `<option value="${esc(a)}">`).join("")}</datalist></div>
-      <div data-for="gym swim sauna other" class="sp-via-box"><label class="sp-myc"><input type="checkbox" id="sp-my" ${x.via === "myclubs" ? "checked" : ""}>${myclubsLogo()}<span><b>Über Myclubs</b><small>Besuch mit deiner Myclubs-Mitgliedschaft</small></span></label>
+      <div data-for="gym swim sauna other" class="sp-via-box"><label class="sp-myc"><input type="checkbox" role="switch" class="sw" id="sp-my" ${x.via === "myclubs" ? "checked" : ""}>${myclubsLogo()}<span><b>Über Myclubs</b><small>Besuch mit deiner Myclubs-Mitgliedschaft</small></span></label>
         <div class="field"><label for="sp-pl">Studio / Ort <span class="muted">(optional)</span></label><input class="input" id="sp-pl" value="${esc(x.place || "")}" list="sp-pll" placeholder="z. B. Studio, Bad, Therme" autocomplete="off"><datalist id="sp-pll">${[...new Set(spSessions().map(z => z.place).filter(Boolean))].map(a => `<option value="${esc(a)}">`).join("")}</datalist></div></div>
-      ${isNew ? `<div data-for="run gym swim other" class="sp-after"><label class="sp-myc"><input type="checkbox" id="sp-af"><span class="sp-ic sm" style="--c:${SPORT.sauna.c};--c2:${SPORT.sauna.c2}">${SPI.sauna}</span><span><b>Danach noch Sauna</b><small>wird als Erholung am selben Tag gespeichert</small></span></label>
+      ${isNew ? `<div data-for="run gym swim other" class="sp-after"><label class="sp-myc"><input type="checkbox" role="switch" class="sw" id="sp-af"><span class="sp-ic sm" style="--c:${SPORT.sauna.c};--c2:${SPORT.sauna.c2}">${SPI.sauna}</span><span><b>Danach noch Sauna</b><small>wird als Erholung am selben Tag gespeichert</small></span></label>
         <div class="sp-after-b" hidden><div class="sp-chips" id="sp-afr">${[1, 2, 3, 4].map(n => `<button type="button" data-afr="${n}">${n} ${n === 1 ? "Gang" : "Gänge"}</button>`).join("")}</div><div class="field" style="max-width:200px"><label for="sp-afm">Dauer Sauna</label><input class="input n" id="sp-afm" inputmode="decimal" value="45" placeholder="Minuten"></div></div></div>` : ""}
       <div class="field"><span class="lbl">Wie war's?</span><div class="sp-feel" id="sp-fe">${FEEL.map((f, i) => `<button type="button" data-fe="${i + 1}" aria-label="Gefühl ${i + 1} von 5">${f}</button>`).join("")}</div></div>
       <div class="field"><label for="sp-n">Notiz</label><input class="input" id="sp-n" value="${esc(x.note || "")}" placeholder="z. B. Intervalle 6×400 m, neues Bankdrück-Maximum"></div>
@@ -5104,10 +5205,10 @@ let spTickT = 0;
 function spStartTicking() { clearInterval(spTickT); const go_ = () => { const els = $$("[data-tick]"); if (!els.length || !spTimer()) { clearInterval(spTickT); return; } els.forEach(spTick); }; go_(); spTickT = setInterval(go_, 1000); }
 const spLiveHTML = () => { const t = spTimer(); if (!t) return ""; const long = Date.now() - t.start > 5 * 3600e3;
   return `<div class="sp-live" style="--c:${SPORT[t.type].c};--c2:${SPORT[t.type].c2}"><span class="sp-live-dot" aria-hidden="true"></span>${SPI[t.type]}<span class="t"><small>${esc(SP_SHORT[t.type])} läuft${long ? " – vergessen zu stoppen?" : ""}</small><b class="num" data-tick>0:00:00</b></span>
-    <button type="button" class="sp-live-stop" data-tstop>Fertig</button><button type="button" class="sp-live-x" data-tcancel aria-label="Stoppuhr verwerfen">${I.x}</button></div>`; };
+    <button type="button" class="sp-live-x" data-tcancel aria-label="Stoppuhr verwerfen">${I.x}</button>${slideHTML("Schieben zum Beenden", "Training beenden", "data-tstop")}</div>`; };
 function bindLive(root, done = () => go(true)) {
-  $("[data-tstop]", root)?.addEventListener("click", () => spTimerStop(done));
-  $("[data-tcancel]", root)?.addEventListener("click", () => { const t = spTimer(); store.set("sp-timer", null); done(); toast("Stoppuhr verworfen", {undo: () => { store.set("sp-timer", t); done(); }}); });
+  { const k = $("[data-tstop]", root); slideButton(k, () => { spTimerStop(done); setTimeout(() => { if (k.isConnected && spTimer()) { const s = k.parentElement; s.outerHTML = slideHTML("Schieben zum Beenden", "Training beenden", "data-tstop"); bindLive(root, done); } }, 600); }); }
+  const x = $("[data-tcancel]", root); if (x) x.onclick = (() => { const t = spTimer(); store.set("sp-timer", null); done(); toast("Stoppuhr verworfen", {undo: () => { store.set("sp-timer", t); done(); }}); });
   spStartTicking();
 }
 
@@ -5175,8 +5276,8 @@ function shoeDialog(z, done = () => go(true)) {
         <div class="field"><label for="sh-d">Gekauft am</label><input class="input" type="date" id="sh-d" value="${esc(d.since || "")}"></div></div>
       <div class="row2"><div class="field"><label for="sh-l">Lebensdauer (km)</label><input class="input n" id="sh-l" inputmode="numeric" value="${d.limit || 700}"><small class="hint">Meist 600–800 km.</small></div>
         <div class="field"><label for="sh-k">Schon gelaufen (km)</label><input class="input n" id="sh-k" inputmode="decimal" value="${d.km0 || ""}" placeholder="0"><small class="hint">Kilometer vor Tracky.</small></div></div>
-      ${isNew ? "" : `<label class="sp-myc"><input type="checkbox" id="sh-r" ${d.retired ? "checked" : ""}><span>👟</span><span><b>Ausgemustert</b><small>wird beim Erfassen nicht mehr angeboten</small></span></label>`}
-      ${isNew && sport().sessions.some(s => s.type === "run" && !s.shoe) ? `<label class="sp-myc"><input type="checkbox" id="sh-a"><span>🏃</span><span><b>Bisherige Läufe ohne Schuh zuordnen</b><small>${sport().sessions.filter(s => s.type === "run" && !s.shoe && s.date >= (d.since || "")).length} Läufe ab dem Kaufdatum</small></span></label>` : ""}</div>
+      ${isNew ? "" : `<label class="sp-myc"><input type="checkbox" role="switch" class="sw" id="sh-r" ${d.retired ? "checked" : ""}><span>👟</span><span><b>Ausgemustert</b><small>wird beim Erfassen nicht mehr angeboten</small></span></label>`}
+      ${isNew && sport().sessions.some(s => s.type === "run" && !s.shoe) ? `<label class="sp-myc"><input type="checkbox" role="switch" class="sw" id="sh-a"><span>🏃</span><span><b>Bisherige Läufe ohne Schuh zuordnen</b><small>${sport().sessions.filter(s => s.type === "run" && !s.shoe && s.date >= (d.since || "")).length} Läufe ab dem Kaufdatum</small></span></label>` : ""}</div>
     <div class="dlg-f">${isNew ? "<span></span>" : '<button class="btn danger" type="button" data-del>Entfernen</button>'}<div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
   $("#sh-d", dlg).onchange = () => { const a = $("#sh-a", dlg); if (a) a.closest("label").querySelector("small").textContent = `${sport().sessions.filter(s => s.type === "run" && !s.shoe && s.date >= ($("#sh-d", dlg).value || "")).length} Läufe ab dem Kaufdatum`; };
   $("[data-del]", dlg)?.addEventListener("click", () => { dlg.close(); removeWithUndo(spArr("shoes"), z, `${z.name} entfernt`, done); done(); });
@@ -5821,7 +5922,7 @@ async function healthImport(file) {
   dlg.querySelector(".dlg-b").insertAdjacentHTML("afterend", `<div class="dlg-f"><span class="muted" id="hk-n"></span><div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="button" id="hk-go">Importieren</button></div></div>`);
   $$("[data-x]", dlg).forEach(b => b.onclick = () => dlg.close());
   const sel = () => { const from = $("#hk-from", dlg).value || first; return G.filter((g, i) => $(`[data-hg="${i}"]`, dlg).checked).flatMap(g => g.list).filter(w => w.date >= from); };
-  const count = () => { const n = sel().length; $("#hk-n", dlg).textContent = `${n} werden übernommen`; $("#hk-go", dlg).disabled = !n; };
+  const count = () => { const n = sel().length; $("#hk-n", dlg).textContent = `${n} werden übernommen`; const b = $("#hk-go", dlg); b.dataset.t ||= b.textContent; b.disabled = !n; b.textContent = n ? b.dataset.t : "Nichts ausgewählt"; };
   $$("[data-hg], #hk-from", dlg).forEach(c => c.onchange = count); count();
   $("#hk-go", dlg).onclick = () => {
     const at = new Date().toISOString(), add = sel().map(({raw, ...w}) => ({id: "sp" + uid(), added: at, ...w}));
@@ -6946,8 +7047,8 @@ $("#file-in").onchange = async e => {
     openDlg(`<div class="dlg-h"><h2>Datei importieren</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
       <div class="dlg-b"><p class="sub" style="margin:0">Die Datei enthält ${obj.accounts.length} Konten und ${obj.snapshots.length} Bewertungen. Wie soll sie übernommen werden?</p>
         <div class="msg info"><b>Nur Logos und Zuordnungen</b> übernimmt Webseiten, Coin-Zuordnungen und Kategorien der Konten sowie Arbeitgeber und Einkommensquellen. Deine Bewertungen, Positionen, Einträge und Ziele bleiben unverändert.</div></div>
-      <div class="dlg-f"><button class="btn danger" type="button" data-all>Alles ersetzen</button><div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="button" data-meta>Nur Logos und Zuordnungen</button></div></div>`);
-    $("[data-all]", dlg).onclick = () => { dlg.close(); doIt(); };
+      <div class="dlg-f"><button class="btn danger" type="button" data-all><span>Alles ersetzen</span></button><div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="button" data-meta>Nur Logos und Zuordnungen</button></div></div>`);
+    holdButton($("[data-all]", dlg), () => { dlg.close(); doIt(); });
     $("[data-meta]", dlg).onclick = () => {
       let n = 0;
       obj.accounts.forEach(src => {
@@ -6968,7 +7069,7 @@ $("#file-in").onchange = async e => {
     };
   } catch { toast("Die Datei ist kein gültiges Backup"); }
 };
-const privSwitch = () => `<label class="check" style="margin-top:4px"><input type="checkbox" id="priv-open" ${store.get("priv-on-open", true) ? "checked" : ""}> Am Handy beim Öffnen und Entsperren Beträge ausblenden</label>`;
+const privSwitch = () => `<label class="check" style="margin-top:4px"><input type="checkbox" role="switch" class="sw" id="priv-open" ${store.get("priv-on-open", true) ? "checked" : ""}> Am Handy beim Öffnen und Entsperren Beträge ausblenden</label>`;
 function bindPrivSwitch() { const c = $("#priv-open"); if (c) c.onchange = () => { store.set("priv-on-open", c.checked); toast(c.checked ? "Am Handy starten die Beträge ab jetzt ausgeblendet" : "Beträge starten wie zuletzt eingestellt"); }; }
 async function drawLockCard() {
   const el = $("#lock-card"); if (!el) return;
@@ -7209,14 +7310,23 @@ let dlgCloseT = null;
 dlg.close = function (...a) {
   if (!dlg.open || dlgCloseT) return;
   if (reduced()) return dlgCloseNow.apply(dlg, a);
-  dlg.classList.add("closing");
-  dlgCloseT = setTimeout(() => { dlgCloseT = null; dlg.classList.remove("closing"); dlg.style.transform = ""; dlgCloseNow.apply(dlg, a); }, 190);
+  const end = () => { dlg.classList.add("closing"); dlgCloseT = setTimeout(() => { dlgCloseT = null; dlg.classList.remove("closing", "saved", "grow"); dlg.style.transform = ""; dlgCloseNow.apply(dlg, a); }, 190); };
+  // saved: the button you pressed closes into a circle with a tick, then the dialog leaves
+  const p = lastPrimary; lastPrimary = null;
+  if (!p || performance.now() - p.t > 700 || !p.b.isConnected || p.b._why) return end();
+  const b = p.b, h = b.offsetHeight, w = b.offsetWidth; dlg.classList.add("saved");
+  b.innerHTML = CK; b.classList.add("circle"); b.animate([{width: w + "px"}, {width: h + "px"}], {duration: 170, easing: "cubic-bezier(.3,0,.2,1)"}); b.style.width = h + "px";
+  dlgCloseT = setTimeout(end, 320);
 };
-dlg.addEventListener("cancel", e => { e.preventDefault(); dlg.close(); });
+dlg.closeNow = () => { clearTimeout(dlgCloseT); dlgCloseT = null; dlg.classList.remove("closing", "saved", "grow"); dlg.style.transform = ""; if (dlg.open) dlgCloseNow.call(dlg); };
+/* on its way out: a second tap or Enter must not save twice */
+["click", "submit", "keydown"].forEach(t => dlg.addEventListener(t, e => { if (dlg.classList.contains("saved") && (t !== "keydown" || e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.stopPropagation(); } }, true));
+dlg.addEventListener("cancel", e => { e.preventDefault(); lastPrimary = null; dlg.close(); });
 function openDlg(html, wide) {
   if (dlgCloseT) { clearTimeout(dlgCloseT); dlgCloseT = null; }
-  dlg.className = wide ? "wide" : ""; dlg.innerHTML = html; dlg.style.transform = "";
-  if (!dlg.open) { dlg.showModal(); if (document.activeElement?.matches?.("[data-x]")) dlg.focus({preventScroll: true}); }
+  const p = !dlg.open && !reduced() && press && performance.now() - press.t < 900 && press.r.width ? press : null, grow = p || (dlg.open && dlg.classList.contains("grow")); press = null; lastPrimary = null;
+  dlg.className = [wide && "wide", grow && "grow"].filter(Boolean).join(" "); dlg.innerHTML = html; dlg.style.transform = "";
+  if (!dlg.open) { dlg.showModal(); if (p) growFrom(p); if (document.activeElement?.matches?.("[data-x]")) dlg.focus({preventScroll: true}); }
   $$("[data-x]", dlg).forEach(b => b.onclick = () => dlg.close());
   const head = $(".dlg-h", dlg);
   if (head && window.matchMedia("(max-width: 760px)").matches) {
@@ -7238,8 +7348,9 @@ function removeArea(a, after, onUndo = () => go(true)) {
 }
 function confirmDialog(title, text, cta, onOk, danger = true) {
   openDlg(`<div class="dlg-h"><h2>${esc(title)}</h2></div><div class="dlg-b"><p style="margin:0" class="sub">${esc(text)}</p></div>
-    <div class="dlg-f"><div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn ${danger ? "danger" : "primary"}" type="button" data-ok>${esc(cta)}</button></div></div>`);
-  $("[data-ok]", dlg).onclick = () => { dlg.close(); onOk(); };
+    <div class="dlg-f"><div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn ${danger ? "danger" : "primary"}" type="button" data-ok><span>${esc(cta)}</span></button></div></div>`);
+  const ok = $("[data-ok]", dlg), run = () => { dlg.close(); onOk(); };
+  if (danger) holdButton(ok, run); else ok.onclick = run;
 }
 const cleanDomain = v => String(v || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
 const catOptions = sel => DB.categories.map(c => `<option value="${c.key}" ${c.key === sel ? "selected" : ""}>${esc(c.label)}</option>`).join("");
@@ -7256,7 +7367,7 @@ function accountDialog(acc, done) {
       <div class="row2"><div class="field"><label for="a-cat">Kategorie</label><select class="input" id="a-cat">${catOptions(a.cat)}</select></div>
       <div class="field"><label for="a-dom">Webseite (für das Logo)</label><div class="with-logo"><span id="a-logo">${accLogo(a)}</span><input class="input" id="a-dom" value="${esc(a.domain || "")}" placeholder="${esc(guessDomain(a.provider || a.name) || "z. B. flatex.at")}" spellcheck="false" autocomplete="off"></div></div></div>
       ${!isNew ? `<div class="msg info">${isLive(acc) ? `Dieses Konto wird aus ${acc.holdings.length} Position${acc.holdings.length > 1 ? "en" : ""} live bewertet. Positionen änderst du unter <a class="link" href="#konten">Vermögen</a>.` : `Dieses Konto bewertest du von Hand. <button class="btn sm" type="button" id="a-live" style="margin-left:6px">${I.refresh} Live bewerten</button>`}</div>
-        <label class="check"><input type="checkbox" id="a-arch" ${a.archived ? "checked" : ""}> Archiviert (Konto existiert nicht mehr, bleibt im Verlauf erhalten)</label>` : ""}
+        <label class="check"><input type="checkbox" role="switch" class="sw" id="a-arch" ${a.archived ? "checked" : ""}> Archiviert (Konto existiert nicht mehr, bleibt im Verlauf erhalten)</label>` : ""}
     </div>
     <div class="dlg-f">${!isNew && !used ? '<button class="btn danger" type="button" data-del>Löschen</button>' : ""}<div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
   $$("a[href='#konten']", dlg).forEach(l => l.onclick = () => dlg.close());
@@ -7587,7 +7698,7 @@ function importDepotDialog(done, preAcc) {
     $$("[data-q]", dlg).forEach(inp => inp.onchange = () => { const n = parseNum(inp.value); rows[+inp.dataset.q].qty = okNum(n) ? n : null; okBtn(); });
     okBtn();
   };
-  const okBtn = () => { $("#dp-ok", dlg).disabled = !rows.some(r => r.symbol && r.qty > 0); };
+  const okBtn = () => { const b = $("#dp-ok", dlg), no = !rows.some(r => r.symbol && r.qty > 0); b.dataset.t ||= b.textContent; b.disabled = no; b.textContent = !no ? b.dataset.t : !rows.length ? "Liste fehlt noch" : !rows.some(r => r.symbol) ? "Keine Position erkannt" : "Stückzahl fehlt"; };
   const resolve = debounce(async () => {
     rows = parseDepotText($("#dp-txt", dlg).value).map(r => ({...r, target: depotTarget(r.acct), state: "busy"})); drawPrev();
     const mine = rows, queue = [...rows];
@@ -7685,7 +7796,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v81";
+const APP_VERSION = "tracky-v82";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
@@ -7734,7 +7845,7 @@ dlg.addEventListener("close", () => { dirtyDlg = false; });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") Updater.check(true); });
 window.addEventListener("pageshow", e => { if (e.persisted) Updater.check(true); });
 if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) { const k = $("#kbd-hint"); if (k) k.textContent = "⌘ K"; }
-$("#fab").onclick = quickDialog;
+$("#fab").onclick = () => plusMenu();
 (async function boot() {
   PRIV = !!store.get("privacy", false) || privOnOpen();
   Lock.init();

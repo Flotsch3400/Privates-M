@@ -40,7 +40,7 @@ test("Handy: Abzeichen starten kurz und klappen auf; Monat erfassen stapelt das 
   expect(await vis()).toBe(all);
   await expect(page.locator("#sp-bmore")).toHaveText("Weniger zeigen");
   await page.goto("./#einkommen");
-  await page.click("#inc-month");
+  await page.click("#inc-month"); await page.waitForTimeout(500);                       // the dialog has grown to its full size
   const box = await page.locator("#m-d").boundingBox(), dlgBox = await page.locator("dialog[open]").boundingBox();
   expect(box.width).toBeGreaterThan(dlgBox.width * .7);   // full width, not squeezed next to the text
   expect(errors).toEqual([]);

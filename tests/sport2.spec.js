@@ -2,6 +2,7 @@
 // Synthetic data only.
 const zlib = require("zlib");
 const {test, expect} = require("@playwright/test");
+const slide = async (page, sel) => { await page.waitForTimeout(600); const b = await page.locator(sel).boundingBox(); await page.mouse.move(b.x + 30, b.y + 26); await page.mouse.down(); await page.mouse.move(b.x + b.width / 2, b.y + 26, {steps: 4}); await page.mouse.move(b.x + b.width - 6, b.y + 26, {steps: 4}); await page.mouse.up(); };
 const {openWithDemo, noOverflow} = require("./helpers");
 
 test("Zählregel: Sauna nie, unter 30 min nie, Schwimmen nur ohne anderes Training – Schwelle einstellbar", async ({page}) => {
@@ -94,7 +95,9 @@ test("Stoppuhr: starten, läuft weiter nach Neuladen, Fertig trägt die Dauer ei
   await page.goto("./#uebersicht");
   await expect(page.locator("#ov-sport .sp-live")).toBeVisible();
   await page.goto("./#sport");
-  await page.click(".sp-hero [data-tstop]");
+  await page.click(".sp-hero [data-tstop]");                                                  // a tap alone does nothing, it has to be slid
+  expect(await page.evaluate(() => dlg.open)).toBe(false);
+  await slide(page, ".sp-hero .slide");
   await expect(page.locator('.sp-types [data-t="gym"]')).toHaveAttribute("aria-checked", "true");
   await expect(page.locator("#sp-m")).toHaveValue("47");
   await page.click('#spf button[type="submit"]');
