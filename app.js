@@ -1459,13 +1459,13 @@ function swipeRow(el, onRemove) {
     const t = e.touches[0], ddx = t.clientX - x0, ddy = t.clientY - y0;
     if (!axis && (Math.abs(ddx) > 8 || Math.abs(ddy) > 8)) axis = Math.abs(ddx) > Math.abs(ddy) * 1.2 ? "x" : "y";
     if (axis !== "x") return;
-    moved = true; dx = Math.min(0, ddx); el.style.transform = `translateX(${dx}px)`;
+    moved = true; el.classList.add("swiping"); dx = Math.min(0, ddx); el.style.transform = `translateX(${dx}px)`;
     if ((dx < -90) !== el.classList.contains("swipe-armed")) { el.classList.toggle("swipe-armed", dx < -90); haptic(); }
   }, {passive: true});
   el.addEventListener("touchend", () => {
     if (x0 == null) return; x0 = null; el.style.transition = "transform .22s cubic-bezier(.2,.8,.2,1)";
     if (axis === "x" && dx < -90) { el.style.transform = "translateX(-110%)"; setTimeout(onRemove, 180); }
-    else { el.style.transform = ""; el.classList.remove("swipe-armed"); }
+    else { el.style.transform = ""; el.classList.remove("swipe-armed"); setTimeout(() => { if (x0 == null) el.classList.remove("swiping"); }, 240); }
   });
   el.addEventListener("click", e => { if (moved) { e.preventDefault(); e.stopImmediatePropagation(); moved = false; } }, true);
 }
@@ -1828,14 +1828,12 @@ async function recapShareImage(R, amounts) {
   try { await Promise.all(["600 30px Inter", "800 30px Inter"].map(f => document.fonts.load(f))); } catch {}
   const F = (w, sz) => `${w} ${sz}px Inter, system-ui, -apple-system, sans-serif`;
   const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
-  const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, "#4c1d95"); bg.addColorStop(.55, "#1e1b4b"); bg.addColorStop(1, "#9d174d"); g.fillStyle = bg; g.fillRect(0, 0, W, H);
-  const glow = (x, y, r, c) => { const rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, c); rg.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = rg; g.fillRect(0, 0, W, H); };
-  glow(180, 260, 700, "rgba(167,139,250,.55)"); glow(980, 1750, 800, "rgba(244,114,182,.45)");
+  g.fillStyle = "#0C3B2E"; g.fillRect(0, 0, W, H);
   rr(80, 110, 72, 72, 18); g.fillStyle = "rgba(255,255,255,.14)"; g.fill();
   g.strokeStyle = "#34D399"; g.lineWidth = 7; g.lineCap = "round"; g.lineJoin = "round"; g.beginPath();
   [[17, 49], [30, 34], [39, 42], [55, 24]].forEach(([x, y], i) => i ? g.lineTo(80 + x, 110 + y) : g.moveTo(80 + x, 110 + y)); g.stroke();
   g.fillStyle = "#fff"; g.font = F(800, 44); g.fillText("Tracky", 172, 162);
-  g.fillStyle = "rgba(255,255,255,.8)"; g.font = F(700, 34); g.fillText(R.Y ? "MEIN JAHRESRÜCKBLICK" : "MEIN RÜCKBLICK", 80, 360);
+  g.fillStyle = "rgba(255,255,255,.8)"; g.font = F(700, 34); g.fillText(R.Y ? "Mein Jahresrückblick" : "Mein Rückblick", 80, 360);
   g.fillStyle = "#fff"; g.font = F(800, R.Y ? 210 : 170); g.fillText(periodName(R.P), 72, R.Y ? 560 : 540);
   if (!R.Y) { g.fillStyle = "rgba(255,255,255,.7)"; g.font = F(600, 64); g.fillText(R.P.slice(0, 4), 80, 630); }
   const hl = recapHighlights(R, amounts).slice(0, 7);
@@ -2396,7 +2394,7 @@ function lineChart(el, {dates, series, area = false, zoom = false, tipTitle, tip
     const valid = pts.filter(Boolean);
     if (area && valid.length) {
       const gid = "g" + uid(), base = Y(Math.max(0, y0));
-      s += `<defs><linearGradient id="${gid}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${se.color}" stop-opacity=".28"/><stop offset="1" stop-color="${se.color}" stop-opacity="0"/></linearGradient></defs>`;
+      s += `<defs><linearGradient id="${gid}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${se.color}" stop-opacity=".11"/><stop offset="1" stop-color="${se.color}" stop-opacity=".11"/></linearGradient></defs>`;
       s += `<path d="${d}L${valid.at(-1)[0]},${base}L${valid[0][0]},${base}Z" fill="url(#${gid})" stroke="none"/>`;
     }
     s += `<path d="${d}" fill="none" stroke="${se.color}" stroke-width="${se.w || 2}" stroke-linejoin="round" stroke-linecap="round"${se.dash ? ` stroke-dasharray="${se.dash === true ? "5 4" : se.dash}"` : animateCharts ? ' pathLength="1" class="draw"' : ""}/>`;
@@ -2470,7 +2468,7 @@ function heroChart(tot) {
     const up = vs.at(-1) >= vs[0], c = up ? "#34D399" : "#F87171", c2 = up ? "#D1FAE5" : "#FEE2E2", gid = "hc" + uid();
     const line = pts.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1)).join("");
     const last = pts.at(-1), base = Y(vs[0]);
-    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".3"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>
+    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".11"/><stop offset="1" stop-color="${c}" stop-opacity=".11"/></linearGradient></defs>
       <line class="hc-base" x1="0" x2="${W}" y1="${base}" y2="${base}"/>
       <path class="hc-area" d="${line}L${X(last[0])} ${H}L${X(pts[0][0])} ${H}Z" fill="url(#${gid})"/>
       <path class="hc-line" d="${line}" fill="none" stroke="${c}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" pathLength="1"/>
@@ -2514,7 +2512,7 @@ function kxSpark(vals, bars) {
   }
   const lo = Math.min(...V), hi = Math.max(...V), r = hi - lo || 1, X = i => i / (V.length - 1) * 100, Y = v => 27 - (v - lo) / r * 23;
   const line = V.map((v, i) => `${i ? "L" : "M"}${X(i).toFixed(2)} ${Y(v).toFixed(2)}`).join(" "), id = "kx" + Math.random().toString(36).slice(2, 7);
-  return `<svg class="kx-sp" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--kc)" stop-opacity=".32"/><stop offset="1" stop-color="var(--kc)" stop-opacity="0"/></linearGradient></defs>
+  return `<svg class="kx-sp" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--kc)" stop-opacity=".11"/><stop offset="1" stop-color="var(--kc)" stop-opacity=".11"/></linearGradient></defs>
     <path d="${line} L100 30 L0 30 Z" fill="url(#${id})"/><path d="${line}" fill="none" stroke="var(--kc)" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
 }
 /** Last valuation older than 30 days: say so loudly – the numbers are out of date. "Später" hides it for three days. */
@@ -2573,7 +2571,7 @@ VIEWS.uebersicht = v => {
   v.innerHTML = `
     <section class="hero hero-ov">
       <div class="hero-top">
-        <div class="eyebrow" id="hero-eb">Nettovermögen · Stichtag ${fmtDateL(L.date)}${staleDays > 30 && staleSnoozed(L) ? ` <a class="hero-stale" href="#bewertung" title="Letzte Bewertung ist ${staleDays} Tage alt">⚠ ${staleDays} Tage alt</a>` : ""}</div>
+        <div class="eyebrow" id="hero-eb">Nettovermögen am ${fmtDateL(L.date)}${staleDays > 30 && staleSnoozed(L) ? ` <a class="hero-stale" href="#bewertung" title="Letzte Bewertung ist ${staleDays} Tage alt">⚠ ${staleDays} Tage alt</a>` : ""}</div>
         <div class="hero-row"><div class="hero-total num" id="hero-total">${heroHTML(tot)}</div>${privBtn()}</div>
         <div class="hero-meta">
           <span class="chip" id="hero-dl"></span><span id="hero-dt"></span>
@@ -3240,7 +3238,7 @@ function catView(v, key) {
     <section class="hero cat-hero" style="--cc:${color}">
       <div class="cat-art" data-lottie="${art[0]}" aria-hidden="true"><span class="lt-fb">${art[1]}</span></div>
       <div>
-        <div class="eyebrow inl" style="gap:8px">${catChip(key, "sm")}${esc(label)} · Stichtag ${fmtDateL(L.date)}</div>
+        <div class="eyebrow inl" style="gap:8px">${catChip(key, "sm")}${esc(label)} am ${fmtDateL(L.date)}</div>
         <div class="hero-row"><div class="hero-total num">${heroHTML(val)}</div>${privBtn()}</div>
         <div class="hero-meta">
           ${P ? `<span class="chip ${cls(val - pv)}">${sEur(val - pv)}${pv ? " · " + pct(val / pv - 1) : ""}</span><span>seit ${fmtDate(P.date)}</span>` : ""}
@@ -3596,7 +3594,7 @@ function incCompare(el, inM, inP, M, prevM) {
 VIEWS.einkommen = v => {
   const items = incomeItems();
   incMonth ||= store.get("inc-month", null) || todayISO().slice(0, 7);
-  v.innerHTML = `<div class="head cat-head" style="--cc:#10B981"><div class="cat-art" data-lottie="hdincome" aria-hidden="true"><span class="lt-fb">💶</span></div><div><span class="eyebrow">Was reinkommt</span><h1>Einkommen</h1><p>Was du im Monat verdient hast und woher: Gehalt, Lieferando-Bestellungen, Cashback, Willhaben-Deals, Zinsen, Geschenke und Sonstiges.</p></div>
+  v.innerHTML = `<div class="head cat-head" style="--cc:#10B981"><div class="cat-art" data-lottie="hdincome" aria-hidden="true"><span class="lt-fb">💶</span></div><div><h1>Einkommen</h1><p>Was du im Monat verdient hast und woher: Gehalt, Lieferando-Bestellungen, Cashback, Willhaben-Deals, Zinsen, Geschenke und Sonstiges.</p></div>
       <div class="quick">
         ${byUsed([["order", "lieferando", lfIcon(), "Lieferando"], ["monat", "", I.calendarDays, "Monat erfassen"], ["gehalt", "gehalt", I.briefcase, "Gehalt"], ["cashback", "cashback", I.percent, "Cashback"], ["zinsen", "zinsen", I.landmark, "Zinsen"], ["deal", "deal", I.tag, "Deal"], ["geschenk", "geschenk", I.gift, "Geschenk"], ["sonstiges", "sonstiges", I.plus, "Sonstiges"]])
           .map(([u, k, ic, l], i) => `<button class="btn${i ? "" : " primary"}" type="button" data-use="${u}" ${k ? `data-new="${k}"` : 'id="inc-month"'}>${ic} ${l}</button>`).join("")}
@@ -4650,7 +4648,7 @@ VIEWS.zuletzt = v => {
 };
 
 VIEWS.gratis = v => {
-  v.innerHTML = `<div class="head"><div><span class="eyebrow">Geschenkt bekommen</span><h1>Gratis</h1><p>Gratis-Kaffee, Essen über die App, Proben, Prämien: alles, was du bekommen hast, ohne zu zahlen. Zählt <b>nicht</b> zum Vermögen und nicht zum Einkommen – nur damit du siehst, was so zusammenkommt.</p></div>
+  v.innerHTML = `<div class="head"><div><h1>Gratis</h1><p>Gratis-Kaffee, Essen über die App, Proben, Prämien: alles, was du bekommen hast, ohne zu zahlen. Zählt <b>nicht</b> zum Vermögen und nicht zum Einkommen – nur damit du siehst, was so zusammenkommt.</p></div>
       <div class="actions"><button class="btn primary" type="button" id="fr-add">${I.plus} Gratis-Sache</button></div></div>
     <section class="card fr-quick" id="fr-quick" hidden></section>
     <section class="kpis" id="fr-kpis"></section>
@@ -5333,7 +5331,7 @@ function challengeDialog(c, done = () => go(true)) {
 function spRings(vals, size = 140) {   // [{v, goal, c, c2}] outer → inner
   const R = [56, 42, 28];
   return `<svg class="sp-rings" viewBox="0 0 140 140" role="img" aria-label="Wochenziele">
-    <defs>${vals.map((x, i) => `<linearGradient id="spr${i}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${x.c2}"/><stop offset="1" stop-color="${x.c}"/></linearGradient>`).join("")}</defs>
+    <defs>${vals.map((x, i) => `<linearGradient id="spr${i}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${x.c}"/><stop offset="1" stop-color="${x.c}"/></linearGradient>`).join("")}</defs>
     ${vals.map((x, i) => { const r = R[i], C = 2 * Math.PI * r, k = x.goal > 0 ? x.v / x.goal : 0, k1 = Math.min(1, k);
       return `<circle cx="70" cy="70" r="${r}" fill="none" stroke="${x.c}" stroke-opacity=".18" stroke-width="11"/>
       <circle class="sp-ring" cx="70" cy="70" r="${r}" fill="none" stroke="url(#spr${i})" stroke-width="11" stroke-linecap="round" transform="rotate(-90 70 70)" style="--C:${C.toFixed(1)};--o:${(C * (1 - k1)).toFixed(1)};--i:${i}" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - k1)).toFixed(1)}"/>
@@ -5341,7 +5339,7 @@ function spRings(vals, size = 140) {   // [{v, goal, c, c2}] outer → inner
 }
 /** Single progress ring (challenges, overview card). */
 const spRing1 = (k, c, c2, label = "", cls = "") => { const r = 42, C = 2 * Math.PI * r, k1 = Math.max(0, Math.min(1, k)), id = "sr" + uid();
-  return `<svg class="sp-ring1 ${cls}" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c2}"/><stop offset="1" stop-color="${c}"/></linearGradient></defs>
+  return `<svg class="sp-ring1 ${cls}" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c}"/><stop offset="1" stop-color="${c}"/></linearGradient></defs>
     <circle cx="50" cy="50" r="${r}" fill="none" stroke="${c}" stroke-opacity=".16" stroke-width="10"/><circle class="sp-ring" cx="50" cy="50" r="${r}" fill="none" stroke="url(#${id})" stroke-width="10" stroke-linecap="round" transform="rotate(-90 50 50)" style="--C:${C.toFixed(1)};--o:${(C * (1 - k1)).toFixed(1)};--i:0" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - k1)).toFixed(1)}"/>
     ${label ? `<text x="50" y="55" text-anchor="middle" class="sp-ring1-t">${label}</text>` : ""}</svg>`; };
 
@@ -5406,7 +5404,7 @@ function spLine(pts, {color = "#FF4D6D", fmt = v => v, lowerIsBetter = false, la
   const d = P.map((q, i) => { if (!i) return `M${q[0]} ${q[1]}`; const p = P[i - 1], cx = (p[0] + q[0]) / 2; return `C${cx} ${p[1]} ${cx} ${q[1]} ${q[0]} ${q[1]}`; }).join("");
   const best = lowerIsBetter ? V.indexOf(lo) : V.indexOf(hi), avg = V.reduce((a, b) => a + b, 0) / V.length;
   return `<svg class="sp-pacech" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">
-    <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".28"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".11"/><stop offset="1" stop-color="${color}" stop-opacity=".11"/></linearGradient></defs>
     ${[lo, avg, hi].filter((t, i) => i !== 1 || Math.min(Math.abs(Y(t) - Y(lo)), Math.abs(Y(t) - Y(hi))) > 30).map(t => `<line x1="44" x2="${W - 14}" y1="${Y(t)}" y2="${Y(t)}" class="gl"/><text x="0" y="${Y(t) + 4}" class="tl">${esc(fmt(t))}</text>`).join("")}
     <path d="${d}L${P.at(-1)[0]} ${H - 26}L${P[0][0]} ${H - 26}Z" fill="url(#${id})"/>
     <path class="sp-pline" d="${d}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round" pathLength="1"/>
@@ -6411,7 +6409,7 @@ function goalCalc(g, nw = nwLive(), pace = planPace()) {
 }
 function goalRing(R, st) {
   const r = 46, c = 2 * Math.PI * r, a = Math.min(1, R.prog), p = Math.min(1, Math.max(a, R.projProg)), col = GOAL_C[GOAL_ST[st][0]], gid = "gr" + uid();
-  return `<svg viewBox="0 0 112 112" width="112" height="112" role="img" aria-label="${pctGoal(R.prog)} erreicht, Prognose ${pctGoal(R.projProg)}"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".75"/><stop offset="1" stop-color="${col}"/></linearGradient></defs>
+  return `<svg viewBox="0 0 112 112" width="112" height="112" role="img" aria-label="${pctGoal(R.prog)} erreicht, Prognose ${pctGoal(R.projProg)}"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${col}" stop-opacity="1"/><stop offset="1" stop-color="${col}"/></linearGradient></defs>
     <circle cx="56" cy="56" r="${r}" fill="none" stroke="var(--surface-2)" stroke-width="10"/>
     ${p > a ? `<circle class="gr-proj" cx="56" cy="56" r="${r}" fill="none" stroke="${col}" stroke-opacity=".22" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(c * p).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 56 56)"/>` : ""}
     <circle class="gr-now" cx="56" cy="56" r="${r}" fill="none" stroke="url(#${gid})" stroke-width="10" stroke-linecap="round" stroke-dasharray="${Math.max(.01, c * a).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 56 56)"/>
@@ -7796,7 +7794,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v82";
+const APP_VERSION = "tracky-v83";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
