@@ -69,3 +69,21 @@ test("Zuletzt: Einträge von PC und iPhone werden zusammengeführt", async ({pag
   });
   expect(r).toEqual([["Friseur", "Zahnarzt"], 3, 0]);
 });
+
+test("Alle drei Tage: Handtücher mit eigenem Symbol", async ({page}) => {
+  const errors = await openWithDemo(page);
+  await page.evaluate(() => { location.hash = "#zuletzt"; });
+  await page.locator('[data-las="Duschhandtuch wechseln"]').click();
+  await expect(page.locator("#la-e")).toHaveValue("3"); await expect(page.locator("#la-u")).toHaveValue("d");
+  await expect(page.locator('[data-emo="duschtuch"][aria-pressed="true"] svg')).toBeVisible();
+  await page.fill("#la-d", await page.evaluate(() => addDays(todayISO(), -4))); await page.click('#la-f [type="submit"]');
+  const c = page.locator(".la", {hasText: "Duschhandtuch"});
+  await expect(c).toContainText("seit 1 Tag fällig · alle 3 Tage"); await expect(c.locator(".la-ic svg")).toBeVisible();
+  await c.locator("[data-ladone]").click(); await expect(c).toHaveClass(/ ok/); await expect(c).toContainText("wieder am");
+  // any other number of days by hand
+  await page.click("#la-new"); await page.fill("#la-n", "Blumen gießen"); await page.fill("#la-e", "10"); await page.selectOption("#la-u", "d"); await page.click('[data-emo="handtuch"]'); await page.click('#la-f [type="submit"]');
+  await expect(page.locator(".la", {hasText: "Blumen"})).toContainText("alle 10 Tage");
+  expect(await page.evaluate(() => [everyTxt({n: 1, u: "d"}), lastInfo({log: [{date: addDays(todayISO(), -1)}], every: {n: 1, u: "d"}}).left])).toEqual(["jeden Tag", 0]);
+  if (process.env.SHOT) { await page.waitForTimeout(3500); await page.screenshot({path: `${process.env.SHOT}/z-${test.info().project.name}.png`, fullPage: true}); await page.locator(".la-main").first().click(); await page.waitForTimeout(500); await page.screenshot({path: `${process.env.SHOT}/z2-${test.info().project.name}.png`}); }
+  expect(errors).toEqual([]);
+});

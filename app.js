@@ -2398,7 +2398,7 @@ function searchItems() {
   add("Aktionen", "Deal anlegen", "Willhaben & Co.", I.tag, after(() => dealDialog(null, () => go())), "willhaben verkauf");
   add("Aktionen", "Monat erfassen", "Gehalt, Zinsen und Cashback auf einmal", I.calendarDays, after(() => monthDialog(() => go())));
   add("Aktionen", "Haltefrist oder Bonus eintragen", "Geld oder Token eine Zeit lang halten", I.lockIc, after(() => lockDialog(null, () => { openPlan("ziele"); })), "haltefrist bonus sperrfrist vesting lock robinhood token halten");
-  lasts().forEach(x => add("Zuletzt", x.name, x.log.length ? `Zuletzt ${agoTxt(lastInfo(x).days)}` : "Noch kein Datum", `<span>${esc(x.icon)}</span>`, after(() => lastDialog(x, () => go(true))), "wie lang her termin"));
+  lasts().forEach(x => add("Zuletzt", x.name, x.log.length ? `Zuletzt ${agoTxt(lastInfo(x).days)}` : "Noch kein Datum", `<span>${lastIc(x.icon)}</span>`, after(() => lastDialog(x, () => go(true))), "wie lang her termin"));
   add("Aktionen", "Fürs Sparziel eintragen", "Betrag, den du zurückgelegt hast", SAVE_IC, after(() => saveAddDialog(() => go(true))), "sparen gespart monatsziel sparziel");
   add("Aktionen", "Untere Leiste anpassen", "Welche Seiten am Handy unten stehen", I.menu, after(() => barDialog()), "navigation tabs menü");
   [["Finanzielle Freiheit", "freiheit", "fire rente entnahme"], ["Prognose & Budget", "planung", "vorschau"], ["Soll-Aufteilung", "planung", "allokation ziel prozent"], ["Einzahlungen & echte Rendite", "planung", "xirr"], ["Meilensteine", "ziele", ""]].forEach(([l, t, k]) => add("Seiten", l, "Ziele & Planung", I.target, after(() => openPlan(t)), k));
@@ -4693,12 +4693,17 @@ function freeDialog(f, done, pre = {}) {
 }
 let freeYear = null;
 /* ================= "Zuletzt": how long ago was the hairdresser, the dentist …? =================
-   DB.lasts = [{id, name, icon, every: {n, u: "w"|"m"|"y"} | null, log: [{id, date, note}]}] */
+   DB.lasts = [{id, name, icon, every: {n, u: "d"|"w"|"m"|"y"} | null, log: [{id, date, note}]}] */
 const lasts = () => DB.lasts || (DB.lasts = []);
-const LAST_SUG = [["💇", "Friseur", 6, "w"], ["🦷", "Zahnarzt", 6, "m"], ["🩺", "Vorsorgeuntersuchung", 1, "y"], ["👁️", "Augenarzt", 2, "y"], ["🧴", "Hautarzt", 1, "y"], ["🪥", "Neue Zahnbürste", 3, "m"], ["🛏️", "Bettwäsche gewechselt", 2, "w"], ["🚗", "Auto-Service", 1, "y"], ["💉", "Impfung", null], ["🩸", "Blut spenden", 3, "m"]];
-const LAST_EMO = ["💇", "🦷", "🩺", "👁️", "🧴", "💉", "🩸", "💆", "🪥", "🛏️", "🧹", "🪟", "🚗", "🛞", "🚲", "🔧", "🐶", "🪴", "👟", "👵", "✈️", "🎬", "💻", "📌"];
-const LAST_U = {w: ["Woche", "Wochen"], m: ["Monat", "Monate"], y: ["Jahr", "Jahre"]};
-const everyTxt = e => !e ? "" : e.n === 1 ? (e.u === "y" ? "jedes Jahr" : e.u === "m" ? "jeden Monat" : "jede Woche") : `alle ${e.n} ${LAST_U[e.u][1]}`;
+const LAST_SUG = [["💇", "Friseur", 6, "w"], ["🦷", "Zahnarzt", 6, "m"], ["🩺", "Vorsorgeuntersuchung", 1, "y"], ["👁️", "Augenarzt", 2, "y"], ["🧴", "Hautarzt", 1, "y"], ["🪥", "Neue Zahnbürste", 3, "m"], ["🛏️", "Bettwäsche gewechselt", 2, "w"], ["duschtuch", "Duschhandtuch wechseln", 3, "d"], ["handtuch", "Handtuch wechseln", 3, "d"], ["🚗", "Auto-Service", 1, "y"], ["💉", "Impfung", null], ["🩸", "Blut spenden", 3, "m"]];
+const LAST_EMO = ["💇", "🦷", "🩺", "👁️", "🧴", "💉", "🩸", "💆", "🪥", "🛏️", "duschtuch", "handtuch", "🧺", "🧹", "🪟", "🚗", "🛞", "🚲", "🔧", "🐶", "🪴", "👟", "👵", "✈️", "🎬", "💻", "📌", "🚿", "🗑️", "🍽️", "☕", "🎁"];
+/** There is no emoji for towels, so these two are drawn: a big bath towel over the rail, a small one through the ring. */
+const LAST_PIC = {
+  duschtuch: ["Duschhandtuch", `<path d="M3 7h26" stroke="#94A3B8" stroke-width="2.6" stroke-linecap="round"/><path d="M7 5.6h12.5a2 2 0 0 1 2 2V28a1.4 1.4 0 0 1-1.4 1.4H7A1.4 1.4 0 0 1 5.6 28V7A1.4 1.4 0 0 1 7 5.6z" fill="#38A3DC"/><path d="M5.600 21.500h15.900v3H5.600z" fill="#E0F2FE"/><path d="M5.600 10.500h15.900" stroke="#1F7FB3" stroke-width="1.300"/><path d="M26.500 13c1.400 1.900 2.100 3.100 2.100 4.200a2.100 2.100 0 0 1-4.200 0c0-1.100.7-2.300 2.100-4.200zM26.500 22c1.100 1.500 1.700 2.500 1.700 3.400a1.700 1.700 0 0 1-3.400 0c0-.9.6-1.900 1.700-3.400z" fill="#38BDF8"/>`],
+  handtuch: ["Handtuch", `<circle cx="16" cy="7.8" r="5" fill="none" stroke="#94A3B8" stroke-width="2.200"/><path d="M12 11.200c2.600 1.200 5.400 1.200 8 0 .8 2.600 5.500 3.200 5.500 6.300V28a1.400 1.400 0 0 1-1.400 1.400H7.900A1.400 1.400 0 0 1 6.500 28V17.500c0-3.100 4.700-3.700 5.500-6.300z" fill="#F0785A"/><path d="M6.500 22.500h19v3h-19z" fill="#FFE4DB"/><path d="M13.500 14.500c-.3 2-1.700 3-1.900 5M18.500 14.500c.3 2 1.700 3 1.900 5" fill="none" stroke="#C9543A" stroke-width="1.200" stroke-linecap="round"/>`]};
+const lastIc = e => LAST_PIC[e] ? `<svg class="la-pic" viewBox="0 0 32 32" aria-hidden="true">${LAST_PIC[e][1]}</svg>` : esc(e);
+const LAST_U = {d: ["Tag", "Tage"], w: ["Woche", "Wochen"], m: ["Monat", "Monate"], y: ["Jahr", "Jahre"]};
+const everyTxt = e => !e ? "" : e.n === 1 ? (e.u === "d" ? "jeden Tag" : e.u === "y" ? "jedes Jahr" : e.u === "m" ? "jeden Monat" : "jede Woche") : `alle ${e.n} ${LAST_U[e.u][1]}`;
 /** "vor 6 Wochen": days up to two weeks, then weeks, from two months on months, from two years on years. */
 function agoTxt(d) {
   const f = (n, one, many) => `vor ${n.toLocaleString("de-DE")} ${n === 1 ? one : many}`;
@@ -4706,10 +4711,10 @@ function agoTxt(d) {
 }
 function lastInfo(x) {
   const log = [...x.log].sort((a, b) => b.date.localeCompare(a.date)), date = log[0]?.date || null, days = date ? -daysUntil(date) : null;
-  const next = date && x.every ? (x.every.u === "w" ? addDays(date, x.every.n * 7) : addMonths(date, x.every.n * (x.every.u === "y" ? 12 : 1))) : null;
+  const next = date && x.every ? (x.every.u === "d" ? addDays(date, x.every.n) : x.every.u === "w" ? addDays(date, x.every.n * 7) : addMonths(date, x.every.n * (x.every.u === "y" ? 12 : 1))) : null;
   const left = next ? daysUntil(next) : null, span = next ? days + left : 0;
   const avg = log.length > 2 ? Math.round((parseD(log[0].date) - parseD(log.at(-1).date)) / 864e5 / (log.length - 1)) : null;
-  return {log, date, days, next, left, avg, p: next ? Math.min(1, days / span) : 0, st: !date ? "none" : left == null ? "free" : left < 0 ? "over" : left <= Math.max(3, span * .15) ? "soon" : "ok"};
+  return {log, date, days, next, left, avg, p: next ? Math.min(1, days / span) : 0, st: !date ? "none" : left == null ? "free" : left < 0 ? "over" : left <= Math.max(Math.min(3, Math.ceil(span / 4)), span * .15) ? "soon" : "ok"};
 }
 const lastSort = l => l.map(x => ({x, R: lastInfo(x)})).sort((a, b) => (a.R.next ? 0 : a.R.date ? 1 : 2) - (b.R.next ? 0 : b.R.date ? 1 : 2) || (a.R.next ? a.R.left - b.R.left : (b.R.days || 0) - (a.R.days || 0)) || a.x.name.localeCompare(b.x.name));
 /** One entry per day; a second tap on the same day changes nothing. */
@@ -4726,7 +4731,7 @@ function lastDialog(x, done, pre = {}) {
       <div class="field"><label for="la-n">Was?</label><input class="input" id="la-n" value="${esc(d.name)}" placeholder="z. B. Friseur" maxlength="40" autocomplete="off"></div>
       <div class="field"><label for="la-d">${isNew ? 'Wann zuletzt? <span class="muted">(leer lassen, wenn du es nicht weißt)</span>' : "Weiteren Termin eintragen"}</label><input class="input" type="date" id="la-d" max="${todayISO()}"></div>
       <div class="field"><label for="la-e">Erinnern, wenn es wieder fällig ist <span class="muted">(optional)</span></label><div class="la-ev"><input class="input n" id="la-e" inputmode="numeric" placeholder="alle …" value="${d.every?.n || ""}"><select class="input" id="la-u" aria-label="Einheit">${Object.entries(LAST_U).map(([k, l]) => `<option value="${k}" ${k === (d.every?.u || "m") ? "selected" : ""}>${l[1]}</option>`).join("")}</select></div></div>
-      <div class="field"><span class="lbl">Symbol</span><div class="la-emo">${[...new Set([d.icon, ...LAST_EMO])].slice(0, 24).map(e => `<button type="button" data-emo="${e}" aria-pressed="${e === icon}" aria-label="Symbol ${e}">${e}</button>`).join("")}</div></div>
+      <div class="field"><span class="lbl">Symbol</span><div class="la-emo">${[...new Set([d.icon, ...LAST_EMO])].slice(0, 32).map(e => `<button type="button" data-emo="${e}" aria-pressed="${e === icon}" aria-label="Symbol ${LAST_PIC[e]?.[0] || e}">${lastIc(e)}</button>`).join("")}</div></div>
       ${R.log.length ? `<div class="la-hist"><div class="split"><b>Verlauf</b><span class="muted">${R.avg ? `im Schnitt alle ${R.avg} Tage` : ""}</span></div>${R.log.map((l, i) => { const p = R.log[i + 1]; return `<div class="split"><span class="num">${fmtDate(l.date)}</span><span class="inl"><small class="muted">${p ? `${Math.round((parseD(l.date) - parseD(p.date)) / 864e5)} Tage danach` : "erster Eintrag"}</small><button class="btn ghost sm icon" type="button" data-larm="${esc(l.id)}" aria-label="${fmtDate(l.date)} löschen">${I.trash}</button></span></div>`; }).join("")}</div>` : ""}
     </div>
     <div class="dlg-f">${isNew ? "" : `<button class="btn ghost danger" type="button" id="la-x">Löschen</button>`}<div class="r"><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
@@ -4738,7 +4743,7 @@ function lastDialog(x, done, pre = {}) {
     const name = $("#la-n", dlg).value.trim(), date = $("#la-d", dlg).value, et = $("#la-e", dlg).value.trim(), n = et ? parseNum(et) : null;
     if (!name) { $("#la-n", dlg).setAttribute("aria-invalid", "true"); $("#la-n", dlg).focus(); return; }
     if (date > todayISO()) { $("#la-d", dlg).setAttribute("aria-invalid", "true"); return; }
-    if (et && (!okNum(n) || n < 1 || n > 99 || n % 1)) { $("#la-e", dlg).setAttribute("aria-invalid", "true"); $("#la-e", dlg).focus(); return; }
+    if (et && (!okNum(n) || n < 1 || n > ($("#la-u", dlg).value === "d" ? 999 : 99) || n % 1)) { $("#la-e", dlg).setAttribute("aria-invalid", "true"); $("#la-e", dlg).focus(); return; }
     const rec = {name, icon, every: n ? {n, u: $("#la-u", dlg).value} : null}, t = x || {id: "la" + uid(), log: []};
     Object.assign(t, rec); if (isNew) lasts().push(t);
     if (date && !t.log.some(l => l.date === date)) t.log = [...t.log, {id: "l" + uid(), date, note: ""}];
@@ -4750,11 +4755,11 @@ VIEWS.zuletzt = v => {
     const L = lastSort(lasts()), t = todayISO(), over = L.filter(o => o.R.st === "over").length, have = new Set(lasts().map(x => x.name.toLowerCase())), sug = LAST_SUG.filter(s => !have.has(s[1].toLowerCase()));
     v.innerHTML = `<div class="head"><div><h1>Zuletzt</h1><p>${L.length ? (over ? `${over} ${over === 1 ? "Sache ist" : "Sachen sind"} wieder fällig` : "Wie lang ist es her?") : "Wann warst du zuletzt beim Friseur?"}</p></div><div class="actions"><button class="btn primary" type="button" id="la-new">${I.plus} Neu</button></div></div>
       ${L.length ? `<div class="la-list">${L.map(({x, R}) => `<div class="card la ${R.st}${hit === x.id ? " hit" : ""}" data-la="${esc(x.id)}">
-        <button class="la-main" type="button" data-laopen><span class="la-ic" aria-hidden="true">${esc(x.icon)}</span><span class="la-t"><span>${esc(x.name)}</span><b>${R.date ? agoTxt(R.days) : "noch kein Datum"}</b><small class="num">${R.date ? fmtDate(R.date) + (R.days >= 14 ? ` · ${R.days.toLocaleString("de-DE")} Tage` : "") : "Tippen und Datum eintragen"}</small></span>${I.chev}</button>
+        <button class="la-main" type="button" data-laopen><span class="la-ic" aria-hidden="true">${lastIc(x.icon)}</span><span class="la-t"><span>${esc(x.name)}</span><b>${R.date ? agoTxt(R.days) : "noch kein Datum"}</b><small class="num">${R.date ? fmtDate(R.date) + (R.days >= 14 ? ` · ${R.days.toLocaleString("de-DE")} Tage` : "") : "Tippen und Datum eintragen"}</small></span>${I.chev}</button>
         ${R.next ? `<div class="la-bar" aria-hidden="true"><i style="width:${(R.p * 100).toFixed(1)}%"></i></div>` : ""}
         <div class="la-f"><span>${R.next ? (R.left < 0 ? `<b class="neg">seit ${-R.left} Tag${R.left === -1 ? "" : "en"} fällig</b>` : R.left === 0 ? "<b>heute fällig</b>" : `wieder am ${fmtDate(R.next)}`) + ` · ${everyTxt(x.every)}` : R.avg ? `im Schnitt alle ${R.avg} Tage` : x.every ? everyTxt(x.every) : "ohne Erinnerung"}</span>
           ${R.date === t ? `<span class="chip pos">✓ Heute gemacht</span>` : `<button class="btn sm" type="button" data-ladone>${I.check || "✓"} Heute gemacht</button>`}</div></div>`).join("")}</div>` : `<div class="card empty"><b>Nie mehr überlegen, wie lang es her ist</b><p class="sub" style="margin:6px 0 0">Leg an, was du dir merken willst. Tracky zeigt dir, wie lang es her ist, und auf Wunsch, wann es wieder fällig ist.</p></div>`}
-      ${sug.length ? `<section class="card"><div class="card-h"><h2>Vorschläge</h2></div><div class="card-b la-sug">${sug.map(s => `<button class="btn sm" type="button" data-las="${esc(s[1])}">${s[0]} ${esc(s[1])}</button>`).join("")}</div></section>` : ""}`;
+      ${sug.length ? `<section class="card"><div class="card-h"><h2>Vorschläge</h2></div><div class="card-b la-sug">${sug.map(s => `<button class="btn sm" type="button" data-las="${esc(s[1])}">${lastIc(s[0])} ${esc(s[1])}</button>`).join("")}</div></section>` : ""}`;
     collapseIntro(v);
     $("#la-new", v).onclick = () => lastDialog(null, render);
     $$("[data-las]", v).forEach(b => b.onclick = () => { const s = LAST_SUG.find(z => z[1] === b.dataset.las); lastDialog(null, render, {icon: s[0], name: s[1], every: s[2] ? {n: s[2], u: s[3]} : null}); });
@@ -7918,7 +7923,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v85";
+const APP_VERSION = "tracky-v86";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));

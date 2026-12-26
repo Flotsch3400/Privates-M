@@ -2227,3 +2227,4 @@ input.sw.sw[type=checkbox]:focus-visible{outline:2px solid var(--brand);outline-
 @keyframes navGrow{from{clip-path:inset(calc(100% - var(--bh,58px)) 64px 0 0 round 999px)}to{clip-path:inset(0 0 0 0 round 18px)}}
 @keyframes navShrink{to{clip-path:inset(calc(100% - var(--bh,58px)) 64px 0 0 round 999px);opacity:.6}}
 @media (prefers-reduced-motion:reduce){.ic-go svg,.ic-go svg>*,.hm-l,dialog.navmenu[open],dialog.navmenu>*{animation:none!important}.side,main,.tabbar,.tb-search{transition:none!important}}
+.la-pic{width:1.25em;height:1.25em;flex:none;display:block}
