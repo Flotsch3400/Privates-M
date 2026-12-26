@@ -4,8 +4,8 @@
    A new version arrives as a new sw.js: it downloads the new files in the background, checks that they really are
    the new version, and takes over; the page notices (version.json / controllerchange) and reloads from the cache.
    Fonts are cached too; all other sites (prices, logos) are not touched. */
-const CACHE = "tracky-v84";
-const SHELL = ["manifest.webmanifest", "branding/favicon.svg", "branding/icon-192.png", "branding/icon-512.png", "branding/apple-touch-icon.png"];
+const CACHE = "tracky-v85";
+const SHELL = ["manifest.webmanifest", "branding/favicon.svg", "branding/icon-192.png", "branding/icon-192.png?v=85", "branding/icon-512.png", "branding/apple-touch-icon.png"];
 const FONTS = "tracky-fonts-1";
 
 self.addEventListener("install", e => {

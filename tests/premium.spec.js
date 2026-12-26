@@ -37,6 +37,7 @@ test("Hero: Zeitraum wählen, mit Finger/Maus über das Diagramm ziehen zeigt de
 test("Tabs: neuer Tab startet oben, Zurück-Tab merkt sich die Stelle, aktiven Tab antippen scrollt nach oben; Kopfzeile zeigt Titel", async ({page}, ti) => {
   test.skip(ti.project.name !== "iphone");
   const errors = await openWithDemo(page);
+  await expect(page.locator("#live-chip")).toContainText("Heute live");             // prices arriving later would move the page (the browser keeps the content in place)
   await page.evaluate(() => scrollTo({top: 900, behavior: "instant"}));
   await expect(page.locator("body")).toHaveClass(/mt-show/);
   await expect(page.locator("#mt-title")).toContainText("€");                       // overview: net worth in the bar

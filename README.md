@@ -24,7 +24,7 @@ Alle Logos liegen als SVG in [`branding/`](branding/):
 | `tracky-logo-light.svg` | Logo mit Schriftzug für helle Hintergründe |
 | `tracky-logo-dark.svg` | Logo mit Schriftzug für dunkle Hintergründe |
 | `tracky-logo-mono.svg` | einfarbig, übernimmt die Textfarbe (`currentColor`) |
-| `tracky-icon.svg` | App-Icon (dunkel) |
+| `tracky-icon.svg` | App-Icon (Goldmünze) |
 | `tracky-icon-light.svg`, `tracky-icon-emerald.svg`, `tracky-icon-mono.svg` | Icon-Varianten |
 | `favicon.svg`, `apple-touch-icon.png` | Browser- und Homescreen-Icon |
 

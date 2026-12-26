@@ -32,7 +32,12 @@ const compact = v => {
 };
 const parseD = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
 const isoD = d => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
-const fmtDate = s => parseD(s).toLocaleDateString(LOCALE, {day: "2-digit", month: "2-digit", year: "numeric"});
+/** Dates the way people write them: "28. Okt", with the year only when it is not this one. */
+const MON = ["Jän", "Feb", "März", "Apr", "Mai", "Juni", "Juli", "Aug", "Sep", "Okt", "Nov", "Dez"];
+const fmtDS = s => { const [, m, d] = s.split("-"); return `${+d}. ${MON[m - 1]}`; };
+const fmtDate = s => fmtDS(s) + (+s.slice(0, 4) === new Date().getFullYear() ? "" : " " + s.slice(0, 4));
+/** For lists: "heute", "gestern", else the short date. */
+const fmtDay = s => { const n = Math.round((parseD(todayISO()) - parseD(s)) / 864e5); return n === 0 ? "heute" : n === 1 ? "gestern" : fmtDate(s); };
 const fmtDateL = s => parseD(s).toLocaleDateString(LOCALE, {day: "numeric", month: "long", year: "numeric"});
 const todayISO = () => isoD(new Date());
 const addMonths = (iso, m) => { const d = parseD(iso); d.setMonth(d.getMonth() + m); return isoD(d); };
@@ -137,6 +142,23 @@ I.chevLeft = svg('<path d="m15 18-6-6 6-6"/>');
 I.chevRight = svg('<path d="m9 18 6-6-6-6"/>');
 I.sparkles = svg('<path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0L14.06 8.5a2 2 0 0 0 1.44 1.44l6.14 1.58a.5.5 0 0 1 0 .96L15.5 14.06a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/>');
 I.menu = svg('<line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/>');
+I.flame = svg('<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>');
+I.alert = svg('<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>');
+I.printer = svg('<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/>');
+I.users = svg('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>');
+I.user = svg('<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>');
+I.hourglass = svg('<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/>');
+I.bell = svg('<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>');
+I.okCircle = svg('<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>');
+I.unlock = svg('<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>');
+I.compass = svg('<circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"/>');
+I.droplet = svg('<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>');
+I.book = svg('<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/>');
+I.pin = svg('<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>');
+I.globe = svg('<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>');
+I.trendingDown = svg('<polyline points="22 17 13.5 8.5 8.5 13.5 2 7"/><polyline points="16 17 22 17 22 11"/>');
+I.play = svg('<polygon points="6 3 20 12 6 21 6 3" fill="currentColor"/>');
+I.swap = svg('<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>');
 I.clock = svg('<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>');
 // [route, label, icon, short label, group, shown in the phone tab bar]
 const NAV = [
@@ -237,7 +259,7 @@ function setStoreStatus(err) {
   if (MODE === "server") { dot.className = "dot ok"; t.textContent = "Gespeichert in data.json"; return; }
   const b = store.get("last-backup", null);
   dot.className = backupDue() ? "dot warn" : "dot ok";
-  t.textContent = "Gespeichert in diesem Browser" + (b ? ` · Backup ${new Date(b).toLocaleDateString(LOCALE)}` : " · noch kein Backup");
+  t.textContent = "Gespeichert in diesem Browser" + (b ? ` · Backup ${fmtDay(isoD(new Date(b)))}` : " · noch kein Backup");
 }
 
 /* ================= Sync between devices =================
@@ -318,7 +340,7 @@ const MERGE_FIELD = {goal: "Sparziel", auto: "Dauerauftrag", bar: "Untere Leiste
 function mergeRow(c, newer, here, there) {
   const val = x => x === undefined || x === "" ? "leer" : typeof x === "number" ? (PRIV ? "•••" : x.toLocaleString(LOCALE, {maximumFractionDigits: 8})) : typeof x === "boolean" ? (x ? "ja" : "nein") : typeof x === "string" ? (/^\d{4}-\d{2}-\d{2}$/.test(x) ? fmtDate(x) : x) : "geändert";
   const last = c.path.at(-1), acc = c.path.includes("values") ? DB.accounts.find(a => a.id === last) : null, r = c.rec;
-  const what = r ? [r.shop || r.source || r.name || r.label || r.restaurant || r.symbol || (INC_TYPES[r.type]?.label ?? ""), r.date ? fmtDate(r.date) : ""].filter(Boolean).join(" · ") : "";
+  const what = r ? [r.shop || r.source || r.name || r.label || r.restaurant || r.symbol || (INC_TYPES[r.type]?.label ?? ""), r.date ? fmtDay(r.date) : ""].filter(Boolean).join(" · ") : "";
   const [win, lose, wn, ln] = newer === "mine" ? [c.mine, c.theirs, here, there] : [c.theirs, c.mine, there, here];
   return `<div class="r"><span><b>${esc([MERGE_AREA[c.path[0]] || "Einstellungen", what].filter(Boolean).join(": "))}</b><small>${esc(acc ? acc.name : MERGE_FIELD[last] || (r ? "Angabe" : last))}</small></span><span class="num"><b>${esc(val(win))}</b> (${esc(wn)})<br><s>${esc(val(lose))}</s> (${esc(ln)})</span></div>`;
 }
@@ -499,7 +521,7 @@ const Sync = {
   conflict(data, file, updatedAt, theirs) {
     const newer = this.newer(file), a = this.state.localChangedAt, b = file.changedAt || file.savedAt, there = this.otherName(file);
     const when = d => { if (!d) return "Zeitpunkt unbekannt"; const x = new Date(d), t = x.toLocaleTimeString(LOCALE, {hour: "2-digit", minute: "2-digit", second: "2-digit"}), day = x.toDateString();
-      return `${day === new Date().toDateString() ? "heute" : day === new Date(Date.now() - 864e5).toDateString() ? "gestern" : x.toLocaleDateString(LOCALE, {day: "2-digit", month: "2-digit", year: "numeric"})}, ${t}`; };
+      return `${day === new Date().toDateString() ? "heute" : day === new Date(Date.now() - 864e5).toDateString() ? "gestern" : fmtDate(isoD(x))}, ${t}`; };
     const sum = d => { const S = d.snapshots || [], L = S[S.length - 1]; return [`${S.length} Bewertungen${L ? ` (letzte ${fmtDate(L.date)})` : ""}`, `${(d.income?.entries?.length || 0) + (d.income?.orders?.length || 0)} Einkommen`, d.sport?.sessions?.length ? `${d.sport.sessions.length} Sport` : "", d.giftcards?.length ? `${d.giftcards.length} Gutscheine` : ""].filter(Boolean).join(" · "); };
     const card = (side, name, d, t) => `<div class="sync-st ${newer === side ? "new" : ""}"><div class="split"><b>${esc(name)}</b><span class="chip ${newer === side ? "pos" : ""}">${newer === side ? "✓ Neuer" : "Älter"}</span></div><span>Zuletzt geändert: <b>${when(t)}</b></span><small>${esc(sum(d))}</small></div>`;
     openDlg(`<div class="dlg-h"><h2>Auf zwei Geräten geändert</h2></div>
@@ -1269,7 +1291,7 @@ function issuesBar() {
 }
 function issuesDialog() {
   const list = priceIssues();
-  const when = r => r.x.at ? `letzter Kurs ${new Date(r.x.at).toLocaleDateString(LOCALE)}` : r.x.price != null ? "nur Startwert bekannt" : "noch nie ein Kurs";
+  const when = r => r.x.at ? `letzter Kurs ${fmtDay(isoD(new Date(r.x.at)))}` : r.x.price != null ? "nur Startwert bekannt" : "noch nie ein Kurs";
   openDlg(`<div class="dlg-h"><h2>Fehlende Kurse</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
     <div class="dlg-b" style="display:grid;gap:10px">${list.length ? `<p class="sub" style="margin:0">Für diese Positionen hat Tracky gerade keinen aktuellen Kurs gefunden. Öffne eine Position und such sie neu (bei Aktien und ETFs am besten per ISIN oder WKN) – dann klappt es in der Regel.</p>
       <div>${list.map(r => `<div class="plat-row" data-ih="${r.h.id}" data-ia="${r.a.id}" role="button" tabindex="0"><span class="nm with-logo">${holdingLogo(r.h)}<span><b>${esc(r.h.name || r.h.symbol)}</b><small>${esc(r.a.name)} · ${esc(r.err)} · ${when(r)}</small></span></span><span class="btn sm">Beheben</span></div>`).join("")}</div>`
@@ -1326,7 +1348,7 @@ const LOTTIE = {
   sprout: "https://assets-v2.lottiefiles.com/a/416c70ce-117b-11ee-b0fd-af4dc6633723/mBXUwH1ZEm.json",
 };
 /** Empty state with a looping animation (falls back to text only). */
-const emptyAnim = (name, text, size = 130, loop = true) => `<div class="empty empty-anim" style="display:grid;justify-items:center;gap:6px;padding:16px 0"><div data-lottie="${name}" data-loop="${loop}" style="width:${size}px;height:${size}px"></div><span>${text}</span></div>`;
+const emptyAnim = (name, text, size = 130, loop = true) => `<div class="empty empty-anim" style="display:grid;justify-items:start;gap:6px;padding:16px 0"><div data-lottie="${name}" data-loop="${loop}" style="width:${size}px;height:${size}px"></div><span>${text}</span></div>`;
 const playEmpties = root => root && $$("[data-lottie]", root).forEach(el => { if (!el.dataset.played) { el.dataset.played = 1; playLottie(el, el.dataset.lottie, el.dataset.loop !== "false"); } });
 let lottieLib = null;
 function loadLottie() {
@@ -1375,7 +1397,8 @@ let route = "uebersicht", editId = null, resizeFns = [], animateCharts = false;
 /** The glass lens glides from the old tab to the new one. */
 function tabLens(from) {
   const bar = $("#tabbar"), cur = $('[aria-current="page"]', bar); if (!cur || !cur.offsetWidth) return;
-  const l = document.createElement("i"); l.className = "tb-lens"; l.setAttribute("aria-hidden", "true"); l._x = cur.offsetLeft; l.style.cssText = `left:${cur.offsetLeft}px;width:${cur.offsetWidth}px`; bar.prepend(l);
+  const l = document.createElement("i"); l.className = "tb-lens"; l.setAttribute("aria-hidden", "true"); l._x = cur.offsetLeft; l.style.cssText = `left:${cur.offsetLeft / bar.clientWidth * 100}%;width:${cur.offsetWidth / bar.clientWidth * 100}%`; bar.prepend(l);
+  if (from != null && from !== l._x && !reduced()) { $$("svg > *", cur).forEach(p => p.setAttribute("pathLength", "1")); cur.classList.add("ic-go"); }
   if (from != null && from !== l._x && !reduced()) { const d = from - l._x; l.animate([{transform: `translateX(${d}px)`}, {transform: `translateX(${d * .45}px) scale(1.18,.9)`, offset: .45}, {transform: "none"}], {duration: 380, easing: "cubic-bezier(.3,.9,.3,1)"}); }
 }
 function renderNav() {
@@ -1386,10 +1409,8 @@ function renderNav() {
   const lens0 = $("#tabbar .tb-lens")?._x;
   $("#tabbar").innerHTML = inBar.map(([k, , icon, short]) => `<a href="#${k}" ${route === k ? 'aria-current="page"' : ""}>${icon}<span>${short}</span></a>`).join("") +
     `<a href="#" id="tab-more" ${inBar.some(n => n[0] === route) ? "" : 'aria-current="page"'}>${I.menu}<span>Mehr</span></a>`;
-  $("#tab-more").onclick = e => {
-    e.preventDefault();
-    menuDialog();
-  };
+  $("#tab-more").onclick = e => { e.preventDefault(); menuDialog(); };
+  $$("#tabbar a").forEach(holdTab);
   tabLens(lens0);
   $$('#tabbar a[href^="#"]:not(#tab-more), #nav a[href^="#"]').forEach(a => a.addEventListener("click", e => {
     if (a.getAttribute("href") === "#" + route) { e.preventDefault(); if (scrollY > 0) window.scrollTo({top: 0, behavior: reduced() ? "auto" : "smooth"}); haptic(); return; }
@@ -1398,12 +1419,15 @@ function renderNav() {
 }
 const tileGrid = (tile, skip = []) => TILE_GROUPS.map(([g, ks]) => `<div class="eyebrow mnu-g">${g}</div><div class="mnu-grid">${ks.filter(k => !skip.includes(k)).map(k => tile(NAV.find(n => n[0] === k))).join("")}</div>`).join("");
 const tileIn = ([k, label, icon]) => `<span class="mnu-ic" style="--tc:${TILE_C[k]}">${icon}</span><span>${label.replace(" & Einstellungen", "")}</span>`;
+/** On the phone the bar itself grows into the menu (and shrinks back into the bar). */
 function menuDialog() {
+  const bar = $("#tabbar").getBoundingClientRect(), phone = narrow(); if (phone && !dlg.open) press = null;
   openDlg(`<div class="dlg-h"><h2>Menü</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
     <div class="dlg-b mnu-menu">${tileGrid(n => `<a class="mnu-tile" href="#${n[0]}" ${route === n[0] ? 'aria-current="page"' : ""}>${tileIn(n)}</a>`)}
-    <button class="btn ghost sm mnu-edit" type="button" id="bar-edit">${I.pencil} Untere Leiste anpassen</button></div>`);
+    <button class="btn ghost sm mnu-edit" type="button" id="bar-edit">${I.pencil} Leiste anpassen</button></div>`);
   $$(".mnu-tile", dlg).forEach(a => a.onclick = () => { navTap = true; dlg.close(); });
   $("#bar-edit", dlg).onclick = () => barDialog();
+  if (phone) { dlg.classList.add("navmenu"); dlg.style.setProperty("--bh", bar.height + "px"); }
 }
 /** Choose the three pages next to the overview: pick a place in the preview, then tap a page. */
 function barDialog(slot = 0) {
@@ -1422,6 +1446,100 @@ function barDialog(slot = 0) {
   });
   $("#bar-std", dlg).onclick = () => put(BAR_DEF, 0);
 }
+const narrow = () => matchMedia("(max-width: 760px)").matches;
+/* ---------- hold a tab for its shortcuts ---------- */
+const HOLD = {uebersicht: ["bewertung", "rueckblick", "umbuchung"], konten: ["plattform", "position", "umbuchung", "import"], aktien: ["position", "import"], krypto: ["position"], edelmetalle: ["position"], einkommen: ["gehalt", "zinsen", "cashback", "geschenk"],
+  lieferando: ["order"], gutscheine: ["gutschein"], gratis: ["gratis"], planung: ["sparen"], sport: ["sport", "stoppuhr"], zuletzt: ["zuletzt"], verlauf: ["bewertung", "rueckblick"], daten: ["suche", "leiste"], bewertung: ["bewertung"], mehr: ["suche", "leiste", "privat"]};
+function holdMenu(a) {
+  const k = a.id === "tab-more" ? "mehr" : a.getAttribute("href").slice(1);
+  const all = [...quickActs(), ["gutschein", I.gift, "Gutschein", "", () => giftDialog(null, () => go(true))], ["suche", I.search, "Suchen", "", openSearch], ["leiste", I.pencil, "Leiste anpassen", "", () => barDialog()], ["privat", PRIV ? I.eye : I.eyeOff, PRIV ? "Beträge zeigen" : "Beträge ausblenden", "", () => $(".mobile-top [data-priv]").click()]];
+  const l = (HOLD[k] || []).map(x => all.find(q => q[0] === x)).filter(Boolean); if (!l.length) return;
+  plusMenu(false); $("#holdm")?.remove(); haptic();
+  const b = a.getBoundingClientRect(), m = document.createElement("div"), left = b.left + b.width / 2 < innerWidth / 2;
+  m.id = "holdm"; m.className = "holdm";
+  m.innerHTML = `<div class="hm-l" role="menu" aria-label="Kurzbefehle" style="bottom:${innerHeight - b.top + 14}px;${left ? `left:${Math.max(12, b.left)}px` : `right:${Math.max(12, innerWidth - b.right)}px`};transform-origin:${left ? "24px" : "calc(100% - 24px)"} 100%">${l.map(x => `<button type="button" role="menuitem" data-hm="${x[0]}">${x[1]}<span>${esc(x[2])}</span></button>`).join("")}</div>`;
+  const close = () => { m.remove(); document.removeEventListener("keydown", key); }, key = e => { if (e.key === "Escape") { close(); a.focus(); } };
+  m.onclick = e => { const q = e.target.closest("[data-hm]"); if (!q && performance.now() - t0 < 350) return; close(); if (q) { markUsed(q.dataset.hm); l.find(x => x[0] === q.dataset.hm)[4](); } };
+  const t0 = performance.now(); document.addEventListener("keydown", key); document.body.append(m); $("button", m).focus({preventScroll: true});
+}
+function holdTab(a) {
+  let t = 0, held = false, x = 0, y = 0;
+  const open = () => { t = 0; if (held) return; held = true; holdMenu(a); setTimeout(() => held = false, 900); };
+  a.draggable = false;
+  a.addEventListener("pointerdown", e => { if (e.button) return; held = false; x = e.clientX; y = e.clientY; clearTimeout(t); t = setTimeout(open, 420); });
+  a.addEventListener("pointermove", e => { if (t && Math.hypot(e.clientX - x, e.clientY - y) > 10) { clearTimeout(t); t = 0; } });
+  ["pointerup", "pointercancel", "pointerleave"].forEach(n => a.addEventListener(n, () => { clearTimeout(t); t = 0; }));
+  a.addEventListener("contextmenu", e => { e.preventDefault(); clearTimeout(t); open(); });
+  a.addEventListener("click", e => { if (held) { e.preventDefault(); e.stopImmediatePropagation(); held = false; } }, true);
+}
+window.addEventListener("hashchange", () => { $("#holdm")?.remove(); drawer(false); });
+/* ---------- drawer: tap the logo, or swipe right on the first tab; the page is pushed aside ---------- */
+function drawer(on) {
+  const b = document.body; if (b.classList.contains("drawer") === on) return;
+  if (on && !narrow()) return;
+  b.classList.toggle("drawer", on); $("main").inert = on; $("#scrim").hidden = !on;
+  if (on) { haptic(); $(".side .nav a[aria-current], .side .nav a")?.focus({preventScroll: true}); }
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("drawer")) { drawer(false); $(".mobile-top .brand").focus(); } });
+document.addEventListener("DOMContentLoaded", navShell); if (document.readyState !== "loading") navShell();
+function navShell() {
+  if (navShell.done || !$("#scrim")) return; navShell.done = true;
+  $("#scrim").onclick = () => drawer(false);
+  $(".mobile-top .brand").addEventListener("click", e => { if (narrow()) { e.preventDefault(); drawer(true); } });
+  $(".side .search-btn").addEventListener("click", () => drawer(false)); $(".side .brand").addEventListener("click", () => drawer(false));
+  matchMedia("(max-width: 760px)").addEventListener("change", () => drawer(false));
+}
+/* ---------- swipe the page: next or previous tab; on every other page a swipe to the right goes back ---------- */
+let swipeIn = 0;
+const trail = [];
+function swipeTarget(dx) {
+  const bar = ["uebersicht", ...barKeys()], i = bar.indexOf(route);
+  if (i < 0) return dx > 0 ? {to: trail.at(-1) || "uebersicht", back: true} : null;
+  if (dx > 0) return i ? {to: bar[i - 1]} : {drawer: true};
+  return bar[i + 1] ? {to: bar[i + 1]} : null;
+}
+(function pageSwipe() {
+  if (!("ontouchstart" in window)) return;
+  let g = null;
+  // things that need the sideways finger themselves
+  const taken = el => { for (; el && el !== document.body; el = el.parentElement) {
+    if (el.matches("input, textarea, select, .swipe, .slide, .chart, .hero-chart, .cv-chart, [data-noswipe]")) return true;
+    if (el.scrollWidth > el.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true; } return false; };
+  document.addEventListener("touchstart", e => {
+    const t = e.touches[0], open = document.body.classList.contains("drawer");
+    // the outermost edge belongs to the system's own back gesture
+    g = e.touches.length === 1 && narrow() && !dlg.open && !$("#holdm, #pmenu, .story") && !document.body.classList.contains("locked") && (open || (t.clientX > 20 && e.target.closest("main") && !taken(e.target))) ? {x: t.clientX, y: t.clientY, t: performance.now(), open, ax: null, dx: 0} : null;
+  }, {passive: true});
+  document.addEventListener("touchmove", e => {
+    if (!g) return; if (e.touches.length > 1) { reset(); g = null; return; }
+    const t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y;
+    if (!g.ax) { if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return; g.ax = Math.abs(dx) > Math.abs(dy) * 1.6 ? "x" : "y"; }
+    if (g.ax !== "x") { g = null; return; }
+    g.dx = dx; if (g.open) return;
+    const to = swipeTarget(dx), v = $("#view"); v.style.transition = "none"; v.style.transform = `translateX(${to ? (to.drawer ? dx * .35 : dx * .8) : dx * .18}px)`; v.style.opacity = to && !to.drawer ? Math.max(.35, 1 - Math.abs(dx) / 420) : 1;
+  }, {passive: true});
+  const reset = () => { const v = $("#view"); if (!v.style.transform) return; v.style.transition = "transform .22s cubic-bezier(.2,.8,.2,1),opacity .22s"; v.style.transform = "none"; v.style.opacity = ""; setTimeout(() => { v.style.transition = v.style.transform = ""; }, 230); };
+  document.addEventListener("touchend", () => {
+    if (!g || g.ax !== "x") { g = null; return; }
+    const {dx, t, open} = g, fast = Math.abs(dx) / (performance.now() - t) > .5 && Math.abs(dx) > 40; g = null;
+    if (open) { if (dx < -40) drawer(false); return; }
+    const to = swipeTarget(dx);
+    if (!to || !(Math.abs(dx) > 90 || fast)) return reset();
+    if (to.drawer) { reset(); return drawer(true); }
+    const v = $("#view"); v.style.transition = v.style.transform = v.style.opacity = "";
+    haptic(); navTap = true; swipeIn = dx < 0 ? 1 : -1; location.hash = "#" + to.to;
+  });
+  document.addEventListener("touchcancel", () => { if (g) reset(); g = null; });
+})();
+/* ---------- keyboard: sheets sit on top of it, and the field you type in stays visible ---------- */
+function kbFit() {
+  const vv = window.visualViewport; if (!vv) return;
+  const kb = Math.round(innerHeight - vv.height * vv.scale - (vv.scale > 1.01 ? 0 : vv.offsetTop)), on = narrow() && vv.scale < 1.01 && kb > 120 && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
+  document.body.classList.toggle("kb", on); document.documentElement.style.setProperty("--kb", (on ? kb : 0) + "px");
+  if (on && dlg.contains(document.activeElement)) requestAnimationFrame(() => document.activeElement?.scrollIntoView?.({block: "nearest"}));
+}
+window.visualViewport?.addEventListener("resize", kbFit); window.visualViewport?.addEventListener("scroll", kbFit);
+document.addEventListener("focusout", () => setTimeout(kbFit, 60));
 /* Native-app navigation: every tab keeps its scroll position (like Trade Republic), the top bar turns into frosted glass
    with the page title (on the overview: your net worth) once the big heading has scrolled away. */
 let navTap = false;
@@ -1555,8 +1673,8 @@ const quickActs = () => [
     ["position", I.trendingUp, "Position", "Aktie, Krypto, Gold …", () => holdingDialog(null, null, () => go(true))],
     ["plattform", I.wallet, "Plattform", "Neue Plattform anlegen", () => accountDialog(null, a => { go(true); if (a) platformDialog(platKey(a), () => go(true), a.id); })],
     ["import", I.paste, "Depot einfügen", "Bestandsliste", () => importDepotDialog(() => go(true))],
-    ["rueckblick", "<b style='font-size:15px'>▶</b>", "Monatsrückblick", "Zum Durchtippen", () => { dlg.close(); setTimeout(() => openRecap(), 60); }],
-    ["umbuchung", "<b style='font-size:18px'>⇄</b>", "Umbuchung", "Geld zwischen Konten", () => transferDialog({}, () => go(true))],
+    ["rueckblick", I.play, "Monatsrückblick", "Zum Durchtippen", () => { dlg.close(); setTimeout(() => openRecap(), 60); }],
+    ["umbuchung", I.swap, "Umbuchung", "Geld zwischen Konten", () => transferDialog({}, () => go(true))],
   ];
 /** The plus unfolds into what you used last; everything else is one tap further. */
 function plusMenu(open) {
@@ -2177,7 +2295,7 @@ function applyOvLayout(v) {
   if (secs.length !== OV_BLOCKS.length) return;
   secs.forEach((el, i) => el.dataset.ov = OV_BLOCKS[i][0]);
   let tail = $(".ov-custom", v);
-  if (!tail) { v.insertAdjacentHTML("beforeend", `<div class="ov-custom"><button class="btn ghost sm" type="button" id="ov-custom">${I.pencil} Übersicht anpassen</button></div>`); tail = $(".ov-custom", v); $("#ov-custom", v).onclick = () => ovDialog(v); }
+  if (!tail) { v.insertAdjacentHTML("beforeend", `<div class="ov-custom"><button class="btn ghost sm" type="button" id="ov-custom">${I.pencil} Anpassen</button></div>`); tail = $(".ov-custom", v); $("#ov-custom", v).onclick = () => ovDialog(v); }
   ovLayout().forEach(x => { const el = $(`:scope > section[data-ov="${x.k}"]`, v); if (el) { v.insertBefore(el, tail); el.hidden = !x.on; } });
   resizeFns.forEach(f => f());
 }
@@ -2229,7 +2347,7 @@ function go(keep) {
   if (DB && applyBankLink()) keep = false;
   const h = location.hash.replace("#", ""), prev = route;
   route = NAV.some(n => n[0] === h) ? h : "uebersicht";
-  if (prev !== route) scrollMem[prev] = scrollY;
+  if (prev !== route) { scrollMem[prev] = scrollY; if (trail.at(-1) === route) trail.pop(); else if (NAV.some(n => n[0] === prev)) trail.push(prev); if (trail.length > 30) trail.shift(); }
   if (planNext || prev !== route) planTab = planNext || "ziele"; planNext = null;
   if (route !== "bewertung") editId = null;
   if (typeof dirtyView !== "undefined") dirtyView = false;
@@ -2245,11 +2363,11 @@ function go(keep) {
   overflowMenu(v);
   if (route === "uebersicht") applyOvLayout(v);
   issuesBar(); lottieSweep();
-  if (!keep && !reduced()) v.animate?.([{opacity: 0, transform: "translateY(6px)"}, {opacity: 1, transform: "none"}], {duration: 240, easing: "cubic-bezier(.2,.7,.2,1)"});   // no forced layout, unlike re-adding a CSS class
+  if (!keep && !reduced()) v.animate?.([{opacity: 0, transform: swipeIn ? `translateX(${swipeIn * 70}px)` : "translateY(6px)"}, {opacity: 1, transform: "none"}], {duration: 240, easing: "cubic-bezier(.2,.7,.2,1)"});   // no forced layout, unlike re-adding a CSS class
   paintPriv();
   $$("[data-search]").forEach(b => b.onclick = openSearch);
   if (!keep) window.scrollTo({top: navTap ? scrollMem[route] || 0 : 0, behavior: "instant"});
-  navTap = false;
+  navTap = false; swipeIn = 0;
   topBar(); fabScroll(true);
 }
 window.addEventListener("hashchange", () => go());
@@ -2311,7 +2429,7 @@ function searchItems() {
 }
 function openSearch() {
   const items = searchItems();
-  openDlg(`<div class="dlg-b" style="padding:14px 14px 6px"><div class="search-field">${I.search}<input class="input" id="q-in" placeholder="Suchen: Konto, Position, Restaurant, Kürzel, Aktion …" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Suchen" role="combobox" aria-controls="q-res" aria-expanded="true"><kbd>Esc</kbd></div></div>
+  openDlg(`<div class="dlg-b" style="padding:14px 14px 6px"><div class="search-field">${I.search}<input class="input" id="q-in" placeholder="Suchen" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Suchen" role="combobox" aria-controls="q-res" aria-expanded="true"><kbd>Esc</kbd></div></div>
     <div id="q-res" class="q-res" role="listbox"></div>`, true);
   dlg.classList.add("palette");
   let sel = 0, shown = [];
@@ -2521,13 +2639,13 @@ const staleSnoozed = L => { const s = store.get("stale-snooze", null); return !!
 function ovNotes(el, L, days, open = false) {
   if (!el) return;
   const N = [], add = (ic, title, sub, attrs, tone = "", extra = "") => N.push({ic, title, sub, attrs, tone, extra});
-  if (backupDue()) add("💾", "Kein aktuelles Backup", "Daten liegen nur auf diesem Gerät", 'href="#daten"', "warn");
-  if (days > 30 && !staleSnoozed(L)) add("📅", `Letzte Bewertung ist ${days} Tage alt`, "Jetzt bewerten", 'href="#bewertung" id="ov-stale"', days > 60 ? "hot" : "warn", `<button class="btn ghost sm icon" type="button" id="stale-later" aria-label="In drei Tagen wieder erinnern" title="Später">${I.x}</button>`);
-  const hc = healthIssues().filter(x => x.sev === "warn" && !["📅", "💾"].includes(x.icon));   // those two have their own line
+  if (backupDue()) add(I.database, "Kein aktuelles Backup", "Daten liegen nur auf diesem Gerät", 'href="#daten"', "warn");
+  if (days > 30 && !staleSnoozed(L)) add(I.calendar, `Letzte Bewertung ist ${days} Tage alt`, "Jetzt bewerten", 'href="#bewertung" id="ov-stale"', days > 60 ? "hot" : "warn", `<button class="btn ghost sm icon" type="button" id="stale-later" aria-label="In drei Tagen wieder erinnern" title="Später">${I.x}</button>`);
+  const hc = healthIssues().filter(x => x.sev === "warn" && ![I.calendar, I.database].includes(x.icon));   // those two have their own line
   if (hc.length) add(hc[0].icon, hc.length > 1 ? `${hc.length} Hinweise` : hc[0].title, hc.length > 1 ? hc.map(x => x.title).join(" · ") : hc[0].detail, 'data-hcopen id="hc-open"', "warn");
   const du = lasts().filter(x => lastInfo(x).st === "over");
-  if (du.length) add(du.length > 1 ? "⏰" : du[0].icon, du.length > 1 ? `${du.length} Dinge sind wieder fällig` : `${du[0].name} ist wieder fällig`, du.length > 1 ? du.map(x => x.name).join(" · ") : `Zuletzt ${agoTxt(lastInfo(du[0]).days)}`, 'href="#zuletzt"', "warn");
-  const rc = recapNew(); if (rc) add("▶", rc.title, "Zum Durchtippen", `data-recap="${rc.p}"`, "recap");
+  if (du.length) add(du.length > 1 ? I.bell : I.clock, du.length > 1 ? `${du.length} Dinge sind wieder fällig` : `${du[0].name} ist wieder fällig`, du.length > 1 ? du.map(x => x.name).join(" · ") : `Zuletzt ${agoTxt(lastInfo(du[0]).days)}`, 'href="#zuletzt"', "warn");
+  const rc = recapNew(); if (rc) add(I.play, rc.title, "Zum Durchtippen", `data-recap="${rc.p}"`, "recap");
   el.innerHTML = N.map((n, i) => { const tag = n.attrs.startsWith("href") ? "a" : "button"; return `<div class="on-row ${n.tone}" ${i && !open ? "hidden" : ""}><${tag} class="on-main" ${tag === "button" ? 'type="button"' : ""} ${n.attrs}><span class="on-ic" aria-hidden="true">${n.ic}</span><span class="on-t"><b>${esc(n.title)}</b><small>${esc(n.sub)}</small></span></${tag}>${n.extra}${!i && N.length > 1 ? `<button class="on-more" type="button" aria-expanded="${open}" aria-label="${open ? "Weitere Hinweise einklappen" : `${N.length - 1} weitere Hinweise anzeigen`}">${open ? "" : "+" + (N.length - 1)}${I.chev}</button>` : ""}</div>`; }).join("");
   const again = o => ovNotes(el, L, days, o);
   const mo = $(".on-more", el); if (mo) mo.onclick = () => { again(!open); $(".on-more", el)?.focus({preventScroll: true}); };
@@ -2571,7 +2689,7 @@ VIEWS.uebersicht = v => {
   v.innerHTML = `
     <section class="hero hero-ov">
       <div class="hero-top">
-        <div class="eyebrow" id="hero-eb">Nettovermögen am ${fmtDateL(L.date)}${staleDays > 30 && staleSnoozed(L) ? ` <a class="hero-stale" href="#bewertung" title="Letzte Bewertung ist ${staleDays} Tage alt">⚠ ${staleDays} Tage alt</a>` : ""}</div>
+        <div class="eyebrow" id="hero-eb">Nettovermögen am ${fmtDateL(L.date)}${staleDays > 30 && staleSnoozed(L) ? ` <a class="hero-stale" href="#bewertung" title="Letzte Bewertung ist ${staleDays} Tage alt">${staleDays} Tage alt</a>` : ""}</div>
         <div class="hero-row"><div class="hero-total num" id="hero-total">${heroHTML(tot)}</div>${privBtn()}</div>
         <div class="hero-meta">
           <span class="chip" id="hero-dl"></span><span id="hero-dt"></span>
@@ -2583,7 +2701,7 @@ VIEWS.uebersicht = v => {
       <div class="seg hero-rng" id="hero-rng" role="group" aria-label="Zeitraum">${HERO_RANGES.map(([k, l]) => `<button type="button" data-v="${k}">${l}</button>`).join("")}</div>
       <div class="actions hero-act">
         ${hasLive ? `<button class="btn icon" id="btn-q" type="button" data-refresh aria-label="Kurse aktualisieren" title="Kurse aktualisieren">${I.refresh}</button>` : ""}
-        ${recapDefault() ? `<button class="btn" type="button" id="ov-recap" title="Monatsrückblick">▶ Rückblick</button>` : ""}
+        ${recapDefault() ? `<button class="btn" type="button" id="ov-recap" title="Monatsrückblick">${I.play} Rückblick</button>` : ""}
         <a class="btn primary" href="#bewertung">${I.plusCircle} Neue Bewertung</a>
       </div>
     </section>
@@ -2801,7 +2919,7 @@ VIEWS.bewertung = v => {
       <p>${editing ? `Stichtag ${fmtDateL(editing.date)}.` : base ? `Alle Werte sind mit dem Stand vom ${fmtDate(base.date)} vorausgefüllt. Konten mit Depot-Positionen werden mit aktuellen Kursen berechnet. Ändere nur, was sich bewegt hat.` : "Trage für jedes Konto den aktuellen Wert ein."}</p></div>
       <div class="actions">
         ${allHoldings().length ? `<button class="btn" type="button" id="v-q" data-refresh>${I.refresh} Kurse laden</button>` : ""}
-        <button class="btn" type="button" id="v-add">${I.plus} Plattform hinzufügen</button>
+        <button class="btn" type="button" id="v-add">${I.plus} Plattform</button>
       </div>
     </div>
     <div class="card"><div class="card-b val-head">
@@ -2860,7 +2978,7 @@ VIEWS.bewertung = v => {
         <div class="fold ${o ? "open" : ""}"><div class="gb">
           <div class="vrow vrow-h"><span>${g.plat ? "Bereich" : "Konto"}</span><span style="text-align:right">${base ? fmtDate(base.date) : "Vorher"}</span><span style="text-align:right">Neuer Wert</span><span style="text-align:right">Veränderung</span></div>
           ${g.list.map(a => vrow(a, !!g.plat)).join("")}
-          ${g.plat && missing.length ? `<div class="v-addcat"><button class="btn ghost sm" type="button" data-addcat="${esc(g.plat.key)}" aria-expanded="false">${I.plus} Kategorie hinzufügen</button>
+          ${g.plat && missing.length ? `<div class="v-addcat"><button class="btn ghost sm" type="button" data-addcat="${esc(g.plat.key)}" aria-expanded="false">${I.plus} Kategorie</button>
             <div class="fold"><div><div class="v-catpick">${missing.map(c => `<button class="plat-cat" type="button" data-newcat="${c.key}" data-plat="${esc(g.plat.key)}">${catChip(c.key, "sm")}<span>${esc(c.label)}</span></button>`).join("")}</div></div></div></div>` : ""}
         </div></div></div>`;
   };
@@ -2898,7 +3016,7 @@ VIEWS.bewertung = v => {
     $("#v-all").hidden = vmode === "guided"; document.body.classList.toggle("v-guided", vmode === "guided");
     if (vmode === "guided") { renderGuided(); bindRows(); return; }
     gs = groupList();
-    groups.innerHTML = gs.map(groupCard).join("") || '<div class="card empty">Noch nichts erfasst. Lege mit „Plattform hinzufügen“ die erste an.</div>';
+    groups.innerHTML = gs.map(groupCard).join("") || '<div class="card empty">Noch nichts erfasst. Lege mit „Plattform“ die erste an.</div>';
     const allOpen = gs.every(g => !closed.has(g.key));
     $("#v-all").textContent = allOpen ? "Alle zuklappen" : "Alle aufklappen";
     $$(".gh", groups).forEach(h => {
@@ -3018,14 +3136,14 @@ VIEWS.bewertung = v => {
     else celebrate(editing ? "Änderungen gespeichert" : "Bewertung gespeichert", `Nettovermögen ${eur0(t)}`);
     editId = null; location.hash = "#uebersicht";
     const rm = monthOf(draft.date);
-    if (!editing && recapData(rm)) setTimeout(() => toast(`Dein ${periodName(rm)}-Rückblick ist fertig`, {action: {label: "▶ Ansehen", fn: () => openRecap(rm)}}), 1800);
+    if (!editing && recapData(rm)) setTimeout(() => toast(`Dein ${periodName(rm)}-Rückblick ist fertig`, {action: {label: "Ansehen", fn: () => openRecap(rm)}}), 1800);
   };
 };
 
 /* ================= View: Depot & Live ================= */
 VIEWS.depot = v => {
   v.innerHTML = `<div class="head"><div><h1>Depot & Kurse</h1><p>Hier liegen alle Positionen, die automatisch bewertet werden: Aktien, ETFs und Fonds, Kryptowährungen, Edelmetalle und Wallets. Such einfach nach Name, Ticker oder ISIN und gib die Stückzahl ein. Der Kurs aktualisiert sich dann von selbst.</p></div>
-    <div class="actions"><button class="btn" type="button" id="d-q" data-refresh>${I.refresh} Aktualisieren</button><button class="btn" type="button" id="d-imp">${I.paste} Depot einfügen</button><button class="btn primary" type="button" id="d-add">${I.plus} Position hinzufügen</button></div></div>
+    <div class="actions"><button class="btn" type="button" id="d-q" data-refresh>${I.refresh} Aktualisieren</button><button class="btn" type="button" id="d-imp">${I.paste} Depot einfügen</button><button class="btn primary" type="button" id="d-add">${I.plus} Position</button></div></div>
     <section class="kpis" id="d-kpis"></section>
     <div id="d-plats"></div>
     <div id="d-sugg"></div>
@@ -3248,7 +3366,7 @@ function catView(v, key) {
       </div>
       <div class="actions">
         <button class="btn icon" type="button" id="cv-q" data-refresh aria-label="Kurse aktualisieren" title="Kurse aktualisieren">${I.refresh}</button>
-        <button class="btn primary" type="button" id="cv-add">${I.plus} Position hinzufügen</button>
+        <button class="btn primary" type="button" id="cv-add">${I.plus} Position</button>
       </div>
     </section>
     <section class="kpis">
@@ -3330,7 +3448,7 @@ function catView(v, key) {
           <span class="nm with-logo">${holdingLogo(r.h, "lg")}<span><b>${esc(r.h.name || r.h.symbol)}</b><small>${esc(r.a.name)}${r.h.symbol && r.h.type !== "wallet" ? " · " + esc(isAddr(r.h.symbol) ? r.h.symbol.slice(0, 6) + "…" : r.h.symbol) : ""}</small></span></span>
           <span class="hide-sm num">${qtyTxt(r.qty)}</span><span class="hide-sm num">${r.price != null ? fmtPx(r.price) + " €" : "–"}</span>
           <span class="hide-sm num ${cls(r.change || 0)}">${r.change != null ? pct(r.change) : '<span class="muted">–</span>'}</span><span class="num">${r.value != null ? eur(r.value) : "–"}${plLine(r)}</span></div>`).join("") + "</div>"
-        : `<div class="card-b"><p class="sub" style="margin:0">${key === "krypto" ? "Noch keine Coins mit Live-Kurs." : key === "edelmetalle" ? "Noch keine Münzen oder Barren mit Live-Kurs. Füge sie mit „Position hinzufügen“ hinzu – Menge in Unzen oder Gramm." : "Noch keine Aktien oder ETFs mit Live-Kurs. Füge deine Depot-Positionen hinzu oder kopiere die Bestandsliste aus dem Onlinebanking."}</p></div>`) +
+        : `<div class="card-b"><p class="sub" style="margin:0">${key === "krypto" ? "Noch keine Coins mit Live-Kurs." : key === "edelmetalle" ? "Noch keine Münzen oder Barren mit Live-Kurs. Füge sie mit „Position“ hinzu – Menge in Unzen oder Gramm." : "Noch keine Aktien oder ETFs mit Live-Kurs. Füge deine Depot-Positionen hinzu oder kopiere die Bestandsliste aus dem Onlinebanking."}</p></div>`) +
       (sug ? `<div class="card-b" style="padding-top:12px"><div class="msg info msg-row"><span>${sug} ${sug > 1 ? "Krypto-Konten können" : "Krypto-Konto kann"} live bewertet werden.</span><a class="btn sm" href="#depot">${I.refresh} Live bewerten</a></div></div>` : "") +
       (key === "wertpapiere" ? `<div class="card-b" style="padding-top:12px"><button class="btn sm" type="button" id="cv-imp">${I.paste} Depot einfügen</button></div>` : "");
     $$("#cv-pos-card .h-row[data-h]").forEach(r => { const f = () => { const a = accById(r.dataset.a); holdingDialog(a, a.holdings.find(h => h.id === r.dataset.h), drawLive); }; r.onclick = f; r.onkeydown = e => { if (e.key === "Enter") f(); }; });
@@ -3879,9 +3997,9 @@ function orderDialog(o, done) {
     const cur = R.find(x => x.v.id === selV), sel = selV && !cur ? vouchers().find(v => v.id === selV) : null;
     if (cur && !manualV) { $("#o-v", dlg).value = fmtN.format(cur.covered); $("#o-p", dlg).value = ((cur.v.discount || 0) * 100).toLocaleString("de-DE", {maximumFractionDigits: 2}); }
     const opt = x => `<button type="button" class="v-opt ${x.v.id === selV ? "on" : ""}" data-vsel="${x.v.id}"><b class="num">${eur(x.bal)}</b><small>${x.v.label ? "Code ••••" : "ohne Code"}${x === R[0] ? " · Empfehlung" : ""}</small></button>`;
-    el.innerHTML = !(B > 0) ? `<div class="v-head">💳 Gutschein</div><p class="hint" style="margin:0">Trag die Beträge ein – dann schlägt Tracky den passendsten Gutschein vor.</p>`
-      : !R.length && !sel ? `<div class="v-head">💳 Gutschein</div><p class="hint" style="margin:0">Kein Gutschein mit Guthaben mehr – neue legst du auf der Lieferando-Seite unter „Gutscheine“ an.</p>`
-      : `<div class="v-head">💳 ${cur ? `<b>${esc(vName(cur.v))}</b> <span class="muted">(noch ${eur(cur.bal)})</span> ${vCopyBtn(cur.v, true)}` : sel ? `<b>${esc(vName(sel))}</b> <span class="neg">kein Guthaben mehr</span>` : "Kein Gutschein aus der Liste"}</div>
+    el.innerHTML = !(B > 0) ? `<div class="v-head">${I.tag} Gutschein</div><p class="hint" style="margin:0">Trag die Beträge ein – dann schlägt Tracky den passendsten Gutschein vor.</p>`
+      : !R.length && !sel ? `<div class="v-head">${I.tag} Gutschein</div><p class="hint" style="margin:0">Kein Gutschein mit Guthaben mehr – neue legst du auf der Lieferando-Seite unter „Gutscheine“ an.</p>`
+      : `<div class="v-head">${I.tag} ${cur ? `<b>${esc(vName(cur.v))}</b> <span class="muted">(noch ${eur(cur.bal)})</span> ${vCopyBtn(cur.v, true)}` : sel ? `<b>${esc(vName(sel))}</b> <span class="neg">kein Guthaben mehr</span>` : "Kein Gutschein aus der Liste"}</div>
         ${cur ? `<p class="v-why">${cur === R[0] ? "Empfehlung: " : ""}${voucherWhy(cur, R)}${cur.remaining > .004 ? "" : ""}</p>` : ""}
         <div class="v-opts">${R.slice(0, 5).map(opt).join("")}<button type="button" class="v-opt ${selV ? "" : "on"}" data-vsel=""><b>—</b><small>ohne</small></button></div>`;
     bindVCopy(el);
@@ -4111,7 +4229,7 @@ async function payQRDialog(code, amount, purpose, done) {
     <div class="dlg-b" style="justify-items:center;text-align:center">
       <div class="qr-box" id="qr-box"><span class="muted">QR-Code wird erstellt …</span></div>
       <div><div class="qr-amt num">${eur(amount)}</div><div class="muted" style="font-size:13px">an ${esc(b.name)} · ${esc(ibanFmt(b.iban))}</div><div style="font-size:13px;margin-top:4px">${esc(purpose)}</div></div>
-      <div class="inst-hint">⚡ Bitte als <b>Echtzeitüberweisung</b> senden</div>
+      <div class="inst-hint">Bitte als <b>Echtzeitüberweisung</b> senden</div>
       <p class="hint" style="margin:0">Mit der Banking-App scannen („Zahlen mit Code“ / QR-Überweisung) – Empfänger, Betrag und Zweck sind schon ausgefüllt.</p></div>
     <div class="dlg-f"><button class="btn ghost" type="button" id="qr-bank">Bankverbindung</button><div class="r"><button class="btn" type="button" id="qr-share">${I.download} Als Bild teilen</button><button class="btn primary" type="button" data-x>Fertig</button></div></div>`);
   $("#qr-bank", dlg).onclick = () => bankDialog(() => payQRDialog(code, amount, purpose, done));
@@ -4138,7 +4256,7 @@ async function qrCardPng(code, amount, purpose) {
   g.font = F(500, 26); g.fillStyle = "#6B7280"; const l3 = purpose.slice(0, 60); g.fillText(l3, mid(l3), q + 240);
   const l4 = "Mit der Banking-App scannen"; g.fillText(l4, mid(l4), q + 290);
   // instant-transfer hint (the QR standard has no field for it)
-  g.font = F(700, 30); const l5 = "⚡ Bitte als Echtzeitüberweisung senden", w5 = g.measureText(l5).width + 48;
+  g.font = F(700, 30); const l5 = "Bitte als Echtzeitüberweisung senden", w5 = g.measureText(l5).width + 48;
   g.fillStyle = "#EEF2FF"; g.beginPath(); g.roundRect ? g.roundRect((W - w5) / 2, q + 318, w5, 54, 27) : g.rect((W - w5) / 2, q + 318, w5, 54); g.fill();
   g.fillStyle = "#1E3A8A"; g.fillText(l5, mid(l5), q + 355);
   return new Promise(r => cv.toBlob(r, "image/png"));
@@ -4178,13 +4296,13 @@ async function printOrderQR(o) {
   const sheet = `<div class="ps-sheet">
       <div class="ps-head"><div><div class="ps-eb">Lieferando · ${esc(fmtDate(o.date))}</div><h1>${esc(o.restaurant || "Lieferando")}</h1></div>
         <div class="ps-to">Bitte überweisen an<br><b>${esc(b.name)}</b><br><span class="mono">${esc(ibanFmt(b.iban))}</span>${b.bic ? `<br><span class="mono">${esc(b.bic)}</span>` : ""}</div></div>
-      <div class="inst-hint ps-inst">⚡ Bitte als <b>Echtzeitüberweisung</b> senden</div>
+      <div class="inst-hint ps-inst">Bitte als <b>Echtzeitüberweisung</b> senden</div>
       <p class="ps-hint">Deinen Code mit der Banking-App abfotografieren („Zahlen mit Code“ / QR-Überweisung) – Betrag und Zweck sind schon drin.</p>
       <div class="ps-grid ${cards.length > 9 ? "many" : ""}">${cards.map(k => `<div class="ps-card ${k.x.paid ? "paid" : ""}">${k.x.paid ? `<div class="ps-done">✓ bezahlt</div>` : k.svg}<div class="ps-code">${esc(k.x.code)}</div><div class="ps-amt">${esc(eurPlain(k.amt))}</div></div>`).join("")}</div>
       <div class="ps-foot">Summe offen: <b>${esc(eurPlain(open.reduce((t, k) => t + k.amt, 0)))}</b> · ${open.length} von ${cards.length} · erstellt mit Tracky</div></div>`;
   openDlg(`<div class="dlg-h"><h2>Zum Ausdrucken</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
     <div class="dlg-b"><div class="ps-preview">${sheet}</div></div>
-    <div class="dlg-f"><span class="hint">Tipp: „Als PDF sichern“ geht auch.</span><div class="r"><button class="btn" type="button" data-x>Schließen</button><button class="btn primary" type="button" id="ps-print">🖨 Drucken</button></div></div>`, true);
+    <div class="dlg-f"><span class="hint">Tipp: „Als PDF sichern“ geht auch.</span><div class="r"><button class="btn" type="button" data-x>Schließen</button><button class="btn primary" type="button" id="ps-print">${I.printer} Drucken</button></div></div>`, true);
   $("#ps-print", dlg).onclick = () => {
     $("#print-root")?.remove();
     const root = document.createElement("div"); root.id = "print-root"; root.innerHTML = sheet.replace(/\bqg(\d+)/g, "pq$1"); document.body.append(root); document.body.classList.add("printing");   // own gradient ids: the preview copy is hidden while printing
@@ -4219,7 +4337,7 @@ function messagesDialog(o, done) {
           <span class="inl" style="gap:6px"><button class="btn sm" type="button" data-copyqr="${i}" title="Text und QR-Code in einem kopieren">Text + QR</button><button class="btn sm" type="button" data-copy="${i}" title="Nur den Text kopieren">Text</button><button class="btn sm" type="button" data-qr="${i}" aria-label="QR-Code für ${esc(x.code)} anzeigen">QR</button></span>
           <label class="paytog"><input type="checkbox" data-paid="${i}" ${x.paid ? "checked" : ""} aria-label="${esc(x.code)} hat bezahlt"><span class="off">${TODO}Als bezahlt abhaken</span><span class="on">${TICK}Bezahlt</span></label></div>`).join("")}</div>
         ${ps.length > 1 ? `<div class="field"><span class="lbl">Alle in einer Nachricht</span><textarea class="input" readonly style="min-height:${40 + ps.length * 20}px">${esc(all)}</textarea></div>` : ""}</div>
-      <div class="dlg-f"><span class="inl" style="gap:8px">${ps.length > 1 ? `<button class="btn" type="button" id="m-all">Alle kopieren</button>` : ""}<button class="btn" type="button" id="m-print">🖨 QR-Codes ausdrucken</button></span><div class="r"><button class="btn primary" type="button" data-x>Fertig</button></div></div>`, true);
+      <div class="dlg-f"><span class="inl" style="gap:8px">${ps.length > 1 ? `<button class="btn" type="button" id="m-all">Alle kopieren</button>` : ""}<button class="btn" type="button" id="m-print">${I.printer} QR-Codes drucken</button></span><div class="r"><button class="btn primary" type="button" data-x>Fertig</button></div></div>`, true);
     $$("[data-copy]", dlg).forEach(b => b.onclick = () => copyText(payText(c.owes[+b.dataset.copy], o.restaurant), b));
     $$("[data-qr]", dlg).forEach(b => b.onclick = () => { const i = +b.dataset.qr, x = o.participants[i]; payQRDialog(x.code, c.owes[i], `${x.code} ${debtPurpose([{o}])}`, done); });
     $$("[data-copyqr]", dlg).forEach(b => b.onclick = () => { const i = +b.dataset.copyqr, x = o.participants[i]; copyTextQR(x.code, c.owes[i], `${x.code} ${debtPurpose([{o}])}`, payText(c.owes[i], o.restaurant), b); });
@@ -4314,7 +4432,7 @@ function voucherEditDialog(v, done) {
         <div class="field"><label for="ve-p">Gekauft mit Rabatt (%)</label><input class="input n" id="ve-p" inputmode="decimal" value="${((v.discount || 0) * 100).toLocaleString("de-DE", {maximumFractionDigits: 2})}"></div></div>
       <div class="row2"><div class="field"><label for="ve-b">Restguthaben korrigieren</label><input class="input n" id="ve-b" inputmode="decimal" value="${fmtN.format(bal)}"><span class="hint">Falls es nicht mit Lieferando übereinstimmt.</span></div>
         <div class="field"><label for="ve-x">Gültig bis</label><input class="input" type="date" id="ve-x" value="${esc(v.expires || "")}"></div></div>
-      ${uses.length ? `<div><div class="eyebrow" style="margin-bottom:6px">Eingelöst bei</div>${uses.map(o => `<div class="plat-row" style="cursor:default"><span class="nm with-logo">${restLogo(o.restaurant || "Lieferando")}<span><b>${esc(o.restaurant || "Lieferando")}</b><small>${fmtDate(o.date)}</small></span></span><span class="num neg">−${eur(orderCalc(o).V)}</span></div>`).join("")}</div>` : '<p class="hint" style="margin:0">Noch nicht eingelöst.</p>'}
+      ${uses.length ? `<div><div class="eyebrow" style="margin-bottom:6px">Eingelöst bei</div>${uses.map(o => `<div class="plat-row" style="cursor:default"><span class="nm with-logo">${restLogo(o.restaurant || "Lieferando")}<span><b>${esc(o.restaurant || "Lieferando")}</b><small>${fmtDay(o.date)}</small></span></span><span class="num neg">−${eur(orderCalc(o).V)}</span></div>`).join("")}</div>` : '<p class="hint" style="margin:0">Noch nicht eingelöst.</p>'}
     </div>
     <div class="dlg-f"><button class="btn danger" type="button" data-del>Entfernen</button><div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
   bindVCopy(dlg);
@@ -4332,7 +4450,7 @@ function voucherEditDialog(v, done) {
 function drawVouchers(root, done) {
   const L = vouchers().map(v => ({v, bal: vBal(v)})), open = L.filter(x => x.bal >= .01).sort((a, b) => b.bal - a.bal), empty = L.filter(x => x.bal < .01);
   const sum = open.reduce((t, x) => t + x.bal, 0), paid = open.reduce((t, x) => t + x.bal * (1 - (x.v.discount || 0)), 0);
-  root.innerHTML = !L.length ? `<div class="v-empty"><p class="sub" style="margin:0">Leg deine Lieferando-Gutscheine an – Tracky schlägt dann bei jeder Bestellung den passendsten vor und bucht ihn ab.</p><button class="btn primary" type="button" data-vadd>${I.plus} Gutscheine hinzufügen</button></div>` : `
+  root.innerHTML = !L.length ? `<div class="v-empty"><p class="sub" style="margin:0">Leg deine Lieferando-Gutscheine an – Tracky schlägt dann bei jeder Bestellung den passendsten vor und bucht ihn ab.</p><button class="btn primary" type="button" data-vadd>${I.plus} Gutschein</button></div>` : `
     <div class="v-sum"><div><span class="eyebrow">Guthaben gesamt</span><b class="num">${eur(sum)}</b><small class="muted">${open.length} Gutschein${open.length === 1 ? "" : "e"} · gekauft für ${eur(paid)}</small></div>
       <div class="v-try"><label for="v-try">Welcher passt für …</label><div class="inl" style="gap:6px"><input class="input n" id="v-try" inputmode="decimal" placeholder="Betrag €" style="width:110px"></div><div class="hint" id="v-tryres"></div></div></div>
     <div class="v-list">${open.map(x => `<div class="v-chip" role="button" tabindex="0" data-v="${x.v.id}" aria-label="${esc(vName(x.v))}: noch ${eur(x.bal)} – öffnen">${vCopyBtn(x.v)}<span class="v-amt num">${eur(x.bal)}</span><span class="v-meta ${x.v.label ? "mono" : ""}">${x.v.label ? "Code ••••••" : "ohne Code"} · ${Math.round((x.v.discount || 0) * 100)} %</span>${x.v.expires ? `<span class="v-meta">${expiryChip(x.v.expires)}</span>` : ""}<span class="v-bar"><i style="width:${Math.min(100, x.bal / (x.v.start || x.bal) * 100)}%"></i></span></div>`).join("")}
@@ -4350,30 +4468,30 @@ function healthIssues() {
   const out = [], add = (sev, icon, title, detail, label, run) => out.push({sev, icon, title, detail, label, run});
   const nav = h => () => { dlg.open && dlg.close(); location.hash = "#" + h; };
   const L = latest(), today = todayISO();
-  if (L) { const d = -daysUntil(L.date); if (d > 35) add("warn", "📅", `Letzte Bewertung vor ${d} Tagen`, "Höchste Zeit für einen Monatsabschluss – sonst stimmen Verlauf und Rückblick nicht.", "Neue Bewertung", nav("bewertung")); }
-  lockList().filter(x => !x.done && lockState(x).st === "end").forEach(x => add("warn", x.kind === "bonus" ? "🎁" : "🔓", `${x.name}: Frist vorbei`, x.kind === "bonus" ? "Hast du den Bonus bekommen? Dann abhaken und als Einkommen buchen." : "Ist jetzt frei verfügbar – abhaken, wenn erledigt.", "Ansehen", nav("planung")));
+  if (L) { const d = -daysUntil(L.date); if (d > 35) add("warn", I.calendar, `Letzte Bewertung vor ${d} Tagen`, "Höchste Zeit für einen Monatsabschluss – sonst stimmen Verlauf und Rückblick nicht.", "Neue Bewertung", nav("bewertung")); }
+  lockList().filter(x => !x.done && lockState(x).st === "end").forEach(x => add("warn", x.kind === "bonus" ? I.gift : I.unlock, `${x.name}: Frist vorbei`, x.kind === "bonus" ? "Hast du den Bonus bekommen? Dann abhaken und als Einkommen buchen." : "Ist jetzt frei verfügbar – abhaken, wenn erledigt.", "Ansehen", nav("planung")));
   const live = DB.accounts.filter(a => !a.archived && isLive(a));
   const noCost = live.flatMap(a => a.holdings.filter(h => ["stock", "crypto", "metal"].includes(h.type) && !h.cost && +h.qty > 0).map(h => h.name || h.symbol));
-  if (noCost.length) add("info", "🧮", `${noCost.length} Position${noCost.length === 1 ? "" : "en"} ohne Einstand`, `Ohne Kaufpreis fehlt der Gewinn/Verlust: ${noCost.slice(0, 4).join(", ")}${noCost.length > 4 ? " …" : ""}`, "Zu Vermögen", nav("konten"));
+  if (noCost.length) add("info", I.coins, `${noCost.length} Position${noCost.length === 1 ? "" : "en"} ohne Einstand`, `Ohne Kaufpreis fehlt der Gewinn/Verlust: ${noCost.slice(0, 4).join(", ")}${noCost.length > 4 ? " …" : ""}`, "Zu Vermögen", nav("konten"));
   const dups = []; live.forEach(a => { const seen = {}; a.holdings.forEach(h => { const k = hKey(h); if (seen[k]) dups.push(`${h.name || h.symbol} (${a.provider || a.name})`); seen[k] = 1; }); });
-  if (dups.length) add("warn", "👯", `${dups.length} doppelte Position${dups.length === 1 ? "" : "en"}`, `Zählen sonst doppelt: ${dups.slice(0, 3).join(", ")}`, "Zu Vermögen", nav("konten"));
-  const nq = Object.keys(QERR).length; if (nq) add("warn", "📉", `${nq} Position${nq === 1 ? "" : "en"} ohne Kurs`, "Für diese Positionen wurde kein Live-Kurs gefunden.", "Ansehen", () => { dlg.open && dlg.close(); issuesDialog(); });
+  if (dups.length) add("warn", I.copy, `${dups.length} doppelte Position${dups.length === 1 ? "" : "en"}`, `Zählen sonst doppelt: ${dups.slice(0, 3).join(", ")}`, "Zu Vermögen", nav("konten"));
+  const nq = Object.keys(QERR).length; if (nq) add("warn", I.trendingDown, `${nq} Position${nq === 1 ? "" : "en"} ohne Kurs`, "Für diese Positionen wurde kein Live-Kurs gefunden.", "Ansehen", () => { dlg.open && dlg.close(); issuesDialog(); });
   const S = DB.snapshots.slice(-4);
   if (S.length === 4) { const same = DB.accounts.filter(a => !a.archived && !isLive(a) && S.every(s => s.values[a.id] != null && Math.abs(s.values[a.id] - S[0].values[a.id]) < .005) && Math.abs(S[0].values[a.id]) >= 1);
-    if (same.length) add("info", "💤", `${same.length} Konto${same.length === 1 ? "" : "en"} seit 4 Bewertungen unverändert`, `Noch aktuell? ${same.slice(0, 4).map(a => a.provider || a.name).join(", ")}`, "Neue Bewertung", nav("bewertung")); }
+    if (same.length) add("info", I.clock, `${same.length} ${same.length === 1 ? "Konto" : "Konten"} seit 4 Bewertungen unverändert`, `Noch aktuell? ${same.slice(0, 4).map(a => a.provider || a.name).join(", ")}`, "Neue Bewertung", nav("bewertung")); }
   const old = openDebts().map(d => ({...d, oldest: d.items.reduce((m, x) => x.o.date < m ? x.o.date : m, "9999")})).filter(d => -daysUntil(d.oldest) > 14);
-  if (old.length) add("warn", "💸", `${old.length} Kolleg${old.length === 1 ? "e" : "en"} seit über 2 Wochen offen`, old.map(d => `${d.code} ${eur(d.sum)}`).join(" · "), "Zu Lieferando", nav("lieferando"));
-  if (openDebts().length && !myBank()) add("info", "🏦", "Bankverbindung für QR-Codes fehlt", "Dann können Kollegen per QR-Code überweisen.", "Hinterlegen", () => bankDialog());
+  if (old.length) add("warn", I.users, `${old.length} Kolleg${old.length === 1 ? "e" : "en"} seit über 2 Wochen offen`, old.map(d => `${d.code} ${eur(d.sum)}`).join(" · "), "Zu Lieferando", nav("lieferando"));
+  if (openDebts().length && !myBank()) add("info", I.landmark, "Bankverbindung für QR-Codes fehlt", "Dann können Kollegen per QR-Code überweisen.", "Hinterlegen", () => bankDialog());
   const exp = [...giftcards().filter(giftActive).map(g => ({n: g.shop, a: +g.amount, x: g.expires})), ...vouchers().map(v => ({n: "Lieferando", a: vBal(v), x: v.expires})).filter(v => v.a > .004)].filter(g => g.x);
   const soon = exp.filter(g => daysUntil(g.x) >= 0 && daysUntil(g.x) <= 30), gone = [...exp, ...giftcards().filter(g => !g.redeemed && +g.amount > .004 && g.expires).map(g => ({n: g.shop, a: +g.amount, x: g.expires}))].filter((g, i, A) => daysUntil(g.x) < 0 && A.findIndex(y => y.n === g.n && y.x === g.x && y.a === g.a) === i);
-  if (soon.length) add("warn", "⏳", `${soon.length} Gutschein${soon.length === 1 ? "" : "e"} läuft bald ab`, soon.map(g => `${g.n} ${eur(g.a)} (${daysUntil(g.x)} T.)`).join(" · "), "Zu Gutscheinen", nav("gutscheine"));
-  if (gone.length) add("info", "🗑️", `${gone.length} abgelaufene${gone.length === 1 ? "r" : ""} Gutschein${gone.length === 1 ? "" : "e"} mit Restwert`, gone.map(g => `${g.n} ${eur(g.a)}`).join(" · ") + " – vielleicht lässt der Shop noch mit sich reden.", "Zu Gutscheinen", nav("gutscheine"));
-  if (backupDue()) add("warn", "💾", "Kein aktuelles Backup", "Deine Daten liegen nur auf diesem Gerät. Sync einrichten oder ein Backup laden.", "Zu Daten", nav("daten"));
+  if (soon.length) add("warn", I.hourglass, `${soon.length} Gutschein${soon.length === 1 ? "" : "e"} läuft bald ab`, soon.map(g => `${g.n} ${eur(g.a)} (${daysUntil(g.x)} T.)`).join(" · "), "Zu Gutscheinen", nav("gutscheine"));
+  if (gone.length) add("info", I.trash, `${gone.length} abgelaufene${gone.length === 1 ? "r" : ""} Gutschein${gone.length === 1 ? "" : "e"} mit Restwert`, gone.map(g => `${g.n} ${eur(g.a)}`).join(" · ") + " – vielleicht lässt der Shop noch mit sich reden.", "Zu Gutscheinen", nav("gutscheine"));
+  if (backupDue()) add("warn", I.database, "Kein aktuelles Backup", "Deine Daten liegen nur auf diesem Gerät. Sync einrichten oder ein Backup laden.", "Zu Daten", nav("daten"));
   return out.sort((a, b) => (a.sev === "warn" ? 0 : 1) - (b.sev === "warn" ? 0 : 1));
 }
 function drawHealth(el, inDialog) {
   const L = healthIssues();
-  el.innerHTML = !L.length ? `<div class="hc-ok">✅ <span><b>Alles in Ordnung.</b> Nichts gefunden, was Aufmerksamkeit braucht.</span></div>`
+  el.innerHTML = !L.length ? `<div class="hc-ok">${I.okCircle} <span><b>Alles in Ordnung.</b> Nichts gefunden, was Aufmerksamkeit braucht.</span></div>`
     : `<div class="hc-list">${L.map((x, i) => `<div class="hc ${x.sev}"><span class="hc-i">${x.icon}</span><span class="hc-t"><b>${esc(x.title)}</b><small>${esc(x.detail)}</small></span><button class="btn sm" type="button" data-hc="${i}">${esc(x.label)}</button></div>`).join("")}</div>`;
   $$("[data-hc]", el).forEach(b => b.onclick = () => L[+b.dataset.hc].run());
 }
@@ -4402,14 +4520,14 @@ const RP = {
     const p = (await this.list()).find(x => x.id === id); if (!p) return false;
     const before = await this.save("Vor dem Zurückholen");
     DB = JSON.parse(p.json); migrate(); TOT_CACHE = new WeakMap(); save(true); go(true);
-    toast(`Stand vom ${new Date(p.at).toLocaleString(LOCALE, {dateStyle: "short", timeStyle: "short"})} zurückgeholt`, {undo: before ? () => this.restore(before.id) : undefined});
+    toast(`Stand vom ${fmtDate(isoD(new Date(p.at)))} zurückgeholt`, {undo: before ? () => this.restore(before.id) : undefined});
     return true;
   },
   async daily() { const all = await this.list(); if (!all.some(x => x.at.slice(0, 10) === todayISO())) await this.save("Tägliche Sicherung"); },
 };
 async function drawRestorePoints(el) {
   const L = await RP.list(); if (!el.isConnected) return;
-  const fmt = iso => new Date(iso).toLocaleString(LOCALE, {weekday: "short", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit"});
+  const fmt = iso => `${fmtDay(isoD(new Date(iso))).replace(/^[hg]/, c => c.toUpperCase())}, ${new Date(iso).toLocaleTimeString(LOCALE, {hour: "2-digit", minute: "2-digit"})}`;
   el.innerHTML = !L.length ? '<p class="sub" style="margin:0">Noch keine Wiederherstellungspunkte – der erste entsteht heute automatisch.</p>'
     : `<div class="rp-list">${L.map(x => `<div class="plat-row" style="cursor:default"><span class="nm"><b>${esc(fmt(x.at))}</b><small>${esc(x.reason)} · ${(x.size / 1024).toLocaleString(LOCALE, {maximumFractionDigits: 0})} KB</small></span>
       <span class="inl" style="gap:6px"><button class="btn sm" type="button" data-rpdl="${x.id}" title="Als Datei sichern" aria-label="Als Datei sichern">${I.download}</button><button class="btn sm" type="button" data-rp="${x.id}">Zurückholen</button></span></div>`).join("")}</div>`;
@@ -4456,7 +4574,7 @@ function giftDialog(g, done) {
   openDlg(`<form id="gf"><div class="dlg-h"><h2 class="inl">${I.gift}${isNew ? "Gutschein hinzufügen" : "Gutschein bearbeiten"}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
     <div class="dlg-b">
       <div class="row2"><div class="field"><label for="g-s">Shop</label><input class="input" id="g-s" value="${esc(x.shop || "")}" list="g-sl" placeholder="z. B. Amazon" required autocomplete="off"><datalist id="g-sl">${shops.map(z => `<option value="${esc(z)}">`).join("")}</datalist></div>
-        <div class="field"><span class="lbl">Art</span><div class="seg" id="g-k"><button type="button" data-v="digital">💳 Digital</button><button type="button" data-v="physisch">🎁 Physisch</button></div></div></div>
+        <div class="field"><span class="lbl">Art</span><div class="seg" id="g-k"><button type="button" data-v="digital">Digital</button><button type="button" data-v="physisch">Physisch</button></div></div></div>
       <div class="row2"><div class="field"><label for="g-a">Betrag / Restwert</label><input class="input n" id="g-a" inputmode="decimal" value="${x.amount != null ? fmtN.format(x.amount) : ""}" placeholder="0,00" required></div>
         <div class="field"><label for="g-x">Gültig bis</label><input class="input" type="date" id="g-x" value="${esc(x.expires || "")}"></div></div>
       <div class="row2"><div class="field"><label for="g-c">Gutscheincode</label><div class="inl" style="gap:6px"><input class="input mono" id="g-c" type="${isNew ? "text" : "password"}" value="${esc(x.code || "")}" autocomplete="off" spellcheck="false" placeholder="optional" style="flex:1"><button type="button" class="gc-b" data-eye="g-c" aria-label="Code einblenden">${I.eye}</button></div></div>
@@ -4497,12 +4615,12 @@ VIEWS.gutscheine = v => {
     $("#gc-kpis").innerHTML = kpi("Gesamtwert", eur(sum), `<span class="muted">${act.length} Gutschein${act.length === 1 ? "" : "e"}</span>`, I.gift) +
       kpi("Läuft bald ab", soon.length ? eur(soonV) : "–", soon.length ? `<span class="neg">${soon.length} in den nächsten 30 Tagen</span>` : '<span class="muted">nichts in den nächsten 30 Tagen</span>', I.calendarDays || I.calendar) +
       kpi("Digital / physisch", `${act.filter(x => x.kind !== "physisch").length} / ${act.filter(x => x.kind === "physisch").length}`, '<span class="muted">aktive Gutscheine</span>', I.wallet) +
-      kpi("Verfallen", expired.length ? eur(expired.reduce((t, x) => t + (+x.amount || 0), 0)) : "–", expired.length ? `<span class="neg">${expired.length} abgelaufen mit Restwert</span>` : '<span class="muted">nichts verfallen 👍</span>', I.history);
+      kpi("Verfallen", expired.length ? eur(expired.reduce((t, x) => t + (+x.amount || 0), 0)) : "–", expired.length ? `<span class="neg">${expired.length} abgelaufen mit Restwert</span>` : '<span class="muted">nichts verfallen</span>', I.history);
     const shown = act.filter(x => gcFilter === "alle" || (gcFilter === "lieferando" ? x.lf : !x.lf && x.kind === gcFilter))
       .sort((a, b) => gcSort === "betrag" ? b.amount - a.amount : (a.expires || "9999") .localeCompare(b.expires || "9999") || b.amount - a.amount);
     const card = x => { const d = x.lf ? "lieferando.at" : giftDomain(x), key = (x.lf ? "lf:" : "gc:") + x.id;
       return `<div class="gc ${x.kind === "physisch" ? "phys" : ""} ${x.lf ? "lf" : ""}" data-gc="${key}" role="button" tabindex="0" aria-label="${esc(x.shop)} ${eur(x.amount)} – bearbeiten">
-        <div class="gc-top">${logoBox(d ? favicon(d) : "", x.shop, "lg")}<span class="gc-shop"><b>${esc(x.shop)}</b><small>${x.kind === "physisch" ? "🎁 Physisch" : "💳 Digital"}${x.lf ? ` · ${Math.round((x.discount || 0) * 100)} % Rabatt` : ""}</small></span>${expiryChip(x.expires)}</div>
+        <div class="gc-top">${logoBox(d ? favicon(d) : "", x.shop, "lg")}<span class="gc-shop"><b>${esc(x.shop)}</b><small>${x.kind === "physisch" ? "Physisch" : "Digital"}${x.lf ? ` · ${Math.round((x.discount || 0) * 100)} % Rabatt` : ""}</small></span>${expiryChip(x.expires)}</div>
         <div class="gc-amt num">${eur(x.amount)}</div>
         ${x.hasCode ? secretRow("Code", x.lf ? "lf" : "gc", x.id) : '<div class="gc-sec muted" style="font-size:12.5px">ohne Code</div>'}
         ${!x.lf && x.pin ? secretRow("PIN", "gc", "pin-" + x.id) : ""}
@@ -4635,7 +4753,7 @@ VIEWS.zuletzt = v => {
         <button class="la-main" type="button" data-laopen><span class="la-ic" aria-hidden="true">${esc(x.icon)}</span><span class="la-t"><span>${esc(x.name)}</span><b>${R.date ? agoTxt(R.days) : "noch kein Datum"}</b><small class="num">${R.date ? fmtDate(R.date) + (R.days >= 14 ? ` · ${R.days.toLocaleString("de-DE")} Tage` : "") : "Tippen und Datum eintragen"}</small></span>${I.chev}</button>
         ${R.next ? `<div class="la-bar" aria-hidden="true"><i style="width:${(R.p * 100).toFixed(1)}%"></i></div>` : ""}
         <div class="la-f"><span>${R.next ? (R.left < 0 ? `<b class="neg">seit ${-R.left} Tag${R.left === -1 ? "" : "en"} fällig</b>` : R.left === 0 ? "<b>heute fällig</b>" : `wieder am ${fmtDate(R.next)}`) + ` · ${everyTxt(x.every)}` : R.avg ? `im Schnitt alle ${R.avg} Tage` : x.every ? everyTxt(x.every) : "ohne Erinnerung"}</span>
-          ${R.date === t ? `<span class="chip pos">✓ Heute gemacht</span>` : `<button class="btn sm" type="button" data-ladone>${I.check || "✓"} Heute gemacht</button>`}</div></div>`).join("")}</div>` : `<div class="card empty"><div style="font-size:44px" aria-hidden="true">💇</div><b>Nie mehr überlegen, wie lang es her ist</b><p class="sub" style="margin:6px 0 0">Leg an, was du dir merken willst. Tracky zeigt dir, wie lang es her ist, und auf Wunsch, wann es wieder fällig ist.</p></div>`}
+          ${R.date === t ? `<span class="chip pos">✓ Heute gemacht</span>` : `<button class="btn sm" type="button" data-ladone>${I.check || "✓"} Heute gemacht</button>`}</div></div>`).join("")}</div>` : `<div class="card empty"><b>Nie mehr überlegen, wie lang es her ist</b><p class="sub" style="margin:6px 0 0">Leg an, was du dir merken willst. Tracky zeigt dir, wie lang es her ist, und auf Wunsch, wann es wieder fällig ist.</p></div>`}
       ${sug.length ? `<section class="card"><div class="card-h"><h2>Vorschläge</h2></div><div class="card-b la-sug">${sug.map(s => `<button class="btn sm" type="button" data-las="${esc(s[1])}">${s[0]} ${esc(s[1])}</button>`).join("")}</div></section>` : ""}`;
     collapseIntro(v);
     $("#la-new", v).onclick = () => lastDialog(null, render);
@@ -4679,7 +4797,7 @@ VIEWS.gratis = v => {
     const months = Array.from({length: 12}, (_, i) => shiftMonth(M, i - 11)), mv = months.map(m => sum(F.filter(x => x.date.startsWith(m)))), mm = Math.max(...mv, 1);
     $("#fr-months").innerHTML = `<div class="fr-cols">${months.map((m, i) => `<div class="fr-col" title="${monthLabel(m)}"><span class="fr-cb"><i style="height:${(mv[i] / mm * 100).toFixed(1)}%"></i></span><small>${monthLabel(m).slice(0, 3)}</small></div>`).join("")}</div>`;
     const byM = F.reduce((m, x) => ((m[x.date.slice(0, 7)] ||= []).push(x), m), {});
-    $("#fr-list").innerHTML = F.length ? Object.entries(byM).map(([m, L]) => `<div class="fr-mh"><b>${monthLabel(m)}</b><span class="muted num">${L.length} × · ${eur0(sum(L))}</span></div>${L.map(x => `<div class="plat-row fr-row" data-fe="${x.id}" role="button" tabindex="0"><span class="nm with-logo">${freeLogo(x.shop)}<span><b>${esc(x.item || x.shop)}</b><small>${x.item ? esc(x.shop) + " · " : ""}${fmtDate(x.date)}${x.note ? " · " + esc(x.note) : ""}</small></span></span><span class="num">${eur(x.value)}</span></div>`).join("")}`).join("")
+    $("#fr-list").innerHTML = F.length ? Object.entries(byM).map(([m, L]) => `<div class="fr-mh"><b>${monthLabel(m)}</b><span class="muted num">${L.length} × · ${eur0(sum(L))}</span></div>${L.map(x => `<div class="plat-row fr-row" data-fe="${x.id}" role="button" tabindex="0"><span class="nm with-logo">${freeLogo(x.shop)}<span><b>${esc(x.item || x.shop)}</b><small>${x.item ? esc(x.shop) + " · " : ""}${fmtDay(x.date)}${x.note ? " · " + esc(x.note) : ""}</small></span></span><span class="num">${eur(x.value)}</span></div>`).join("")}`).join("")
       : emptyAnim("emptybox", "Noch nichts Gratis eingetragen. Gratis-Kaffee bekommen? Tipp auf „Gratis-Sache“.", 110);
     playEmpties($("#fr-list"));
     $$("[data-fq]", v).forEach(b => b.onclick = () => { const c = C[+b.dataset.fq]; freeAdd({shop: c.shop, item: c.item, value: c.value}, render); });
@@ -4812,7 +4930,7 @@ const spTitle = s => s.type === "run" ? `Lauf · ${fmtKm(s.km)} km` : s.type ===
   : s.type === "swim" ? `Schwimmen${s.m ? " · " + fmtM(s.m) : ""}` : s.type === "sauna" ? `Sauna${s.rounds ? ` · ${s.rounds} ${s.rounds === 1 ? "Gang" : "Gänge"}` : ""}` : (s.act || "Training");
 const spIcon = (type, cls = "") => `<span class="sp-ic ${cls}" style="--c:${SPORT[type].c};--c2:${SPORT[type].c2}" aria-hidden="true">${SPI[type]}</span>`;
 const myclubsLogo = (size = "sm") => logoBox(favicon("myclubs.com"), "Myclubs", size);
-const spDayLabel = iso => { const t = todayISO(); return iso === t ? "Heute" : iso === addDays(t, -1) ? "Gestern" : iso === addDays(t, -2) ? "Vorgestern" : `${WEEKDAYS[parseD(iso).getDay()]}, ${fmtDate(iso).slice(0, 6)}`; };
+const spDayLabel = iso => { const t = todayISO(); return iso === t ? "Heute" : iso === addDays(t, -1) ? "Gestern" : iso === addDays(t, -2) ? "Vorgestern" : `${WEEKDAYS[parseD(iso).getDay()]}, ${fmtDS(iso)}`; };
 
 /* ---------- what counts as a unit ---------- */
 /** A training unit ("Einheit") is a real session of its own: sauna never; anything under the threshold (30 min) never;
@@ -4892,35 +5010,35 @@ function spBadges(st = spStats()) {
   const heavy = Math.max(0, ...lifts.filter(l => !l.bw).map(l => l.pr.best.w)), races = spArr("races").filter(r => spRaceResult(r)).length;
   const B = (id, e, t, sub, have, need) => ({id, e, t, sub, have: Math.min(have, need), need, ok: have >= need});
   return [
-    B("first", "👟", "Erster Schritt", "Die erste Einheit", st.n, 1),
-    B("n10", "🔟", "Dranbleiber", "10 Einheiten", st.n, 10),
-    B("n50", "⚡", "Halbe Hundert", "50 Einheiten", st.n, 50),
-    B("n100", "💯", "Hundert", "100 Einheiten", st.n, 100),
-    B("k10", "🏃", "10-km-Lauf", "Ein Lauf ab 10 km", st.longest ? +st.longest.km : 0, 10),
-    B("hm", "🥈", "Halbmarathon", "Ein Lauf ab 21,1 km", st.longest ? +st.longest.km : 0, 21.0975),
-    B("m", "🥇", "Marathon", "Ein Lauf ab 42,2 km", st.longest ? +st.longest.km : 0, 42.195),
-    B("km100", "🛣️", "100 km", "100 km gelaufen", st.km, 100),
-    B("km500", "🗺️", "500 km", "500 km gelaufen", st.km, 500),
-    B("km1000", "🌍", "1.000 km", "1.000 km gelaufen", st.km, 1000),
-    B("sub5", "🚀", "Unter 5:00", "Pace unter 5:00 /km ab 3 km", fast < 5 ? 1 : 0, 1),
-    B("g25", "🏋️", "Gym-Stammgast", "25× im Gym", st.gyms.length, 25),
-    B("g100", "🦾", "Iron 100", "100× im Gym", st.gyms.length, 100),
-    B("lift10", "📒", "Logbuch", "10 Gym-Einheiten mit Übungen", st.gyms.filter(g => g.ex?.length).length, 10),
-    B("kg100", "🏆", "Dreistellig", "Eine Übung mit 100 kg", heavy, 100),
-    B("s4", "🔥", "4 Wochen am Stück", "Wochenziel 4× in Folge", sk.best, 4),
-    B("s12", "☄️", "12 Wochen am Stück", "Wochenziel 12× in Folge", sk.best, 12),
-    B("w5", "📆", "Volle Woche", "5 Einheiten in einer Woche", st.bestWeekN, 5),
-    B("expl", "🧭", "Entdecker", "5 verschiedene Sportarten", nActs, 5),
-    B("wknd", "🌅", "Wochenend-Krieger", "10 Einheiten am Wochenende", st.weekendN, 10),
-    B("sw10", "🏊", "Wasserratte", "10× Schwimmen", st.swims.length, 10),
-    B("sw5k", "🌊", "5 km geschwommen", "5 km im Wasser", st.swimM / 1000, 5),
-    B("sa10", "🧖", "Sauna-Fan", "10× Sauna", st.saunas.length, 10),
-    B("sa25", "♨️", "Aufguss-Profi", "25× Sauna", st.saunas.length, 25),
-    B("sasp", "💦", "Erst schwitzen, dann Sauna", "10× Sauna nach dem Training", st.saunaAfter, 10),
-    B("my25", "🎟️", "Myclubs-Stammgast", "25 Besuche über Myclubs", st.myclubs, 25),
-    B("ch1", "🎯", "Challenge gemeistert", "Eine Monats-Challenge geschafft", chDone, 1),
-    B("ch6", "🏅", "Challenge-Profi", "6 Monats-Challenges geschafft", chDone, 6),
-    B("race", "🏁", "Startnummer", "Einen Wettkampf gelaufen", races, 1),
+    B("first", SPI.shoe, "Erster Schritt", "Die erste Einheit", st.n, 1),
+    B("n10", "10", "Dranbleiber", "10 Einheiten", st.n, 10),
+    B("n50", "50", "Halbe Hundert", "50 Einheiten", st.n, 50),
+    B("n100", "100", "Hundert", "100 Einheiten", st.n, 100),
+    B("k10", SPI.run, "10-km-Lauf", "Ein Lauf ab 10 km", st.longest ? +st.longest.km : 0, 10),
+    B("hm", "21", "Halbmarathon", "Ein Lauf ab 21,1 km", st.longest ? +st.longest.km : 0, 21.0975),
+    B("m", "42", "Marathon", "Ein Lauf ab 42,2 km", st.longest ? +st.longest.km : 0, 42.195),
+    B("km100", SPI.flag, "100 km", "100 km gelaufen", st.km, 100),
+    B("km500", I.pin, "500 km", "500 km gelaufen", st.km, 500),
+    B("km1000", I.globe, "1.000 km", "1.000 km gelaufen", st.km, 1000),
+    B("sub5", SPI.timer, "Unter 5:00", "Pace unter 5:00 /km ab 3 km", fast < 5 ? 1 : 0, 1),
+    B("g25", SPI.gym, "Gym-Stammgast", "25× im Gym", st.gyms.length, 25),
+    B("g100", SPI.gym, "Iron 100", "100× im Gym", st.gyms.length, 100),
+    B("lift10", I.book, "Logbuch", "10 Gym-Einheiten mit Übungen", st.gyms.filter(g => g.ex?.length).length, 10),
+    B("kg100", I.trophy, "Dreistellig", "Eine Übung mit 100 kg", heavy, 100),
+    B("s4", I.flame, "4 Wochen am Stück", "Wochenziel 4× in Folge", sk.best, 4),
+    B("s12", I.flame, "12 Wochen am Stück", "Wochenziel 12× in Folge", sk.best, 12),
+    B("w5", I.calendar, "Volle Woche", "5 Einheiten in einer Woche", st.bestWeekN, 5),
+    B("expl", I.compass, "Entdecker", "5 verschiedene Sportarten", nActs, 5),
+    B("wknd", I.sun, "Wochenend-Krieger", "10 Einheiten am Wochenende", st.weekendN, 10),
+    B("sw10", SPI.swim, "Wasserratte", "10× Schwimmen", st.swims.length, 10),
+    B("sw5k", SPI.swim, "5 km geschwommen", "5 km im Wasser", st.swimM / 1000, 5),
+    B("sa10", SPI.sauna, "Sauna-Fan", "10× Sauna", st.saunas.length, 10),
+    B("sa25", SPI.sauna, "Aufguss-Profi", "25× Sauna", st.saunas.length, 25),
+    B("sasp", I.droplet, "Erst schwitzen, dann Sauna", "10× Sauna nach dem Training", st.saunaAfter, 10),
+    B("my25", I.tag, "Myclubs-Stammgast", "25 Besuche über Myclubs", st.myclubs, 25),
+    B("ch1", I.target, "Challenge gemeistert", "Eine Monats-Challenge geschafft", chDone, 1),
+    B("ch6", I.target, "Challenge-Profi", "6 Monats-Challenges geschafft", chDone, 6),
+    B("race", SPI.flag, "Startnummer", "Einen Wettkampf gelaufen", races, 1),
   ];
 }
 const spBadgeHTML = (b, big) => `<div class="sp-badge ${b.ok ? "ok" : ""} ${big ? "big" : ""}" title="${esc(b.t)} – ${esc(b.sub)}"><span class="sp-medal"><i>${b.e}</i></span><b>${esc(b.t)}</b><small>${b.ok ? esc(b.sub) : `${b.need > 1 ? `${fmtKm(b.have)} / ${fmtKm(b.need)}` : esc(b.sub)}`}</small>${!b.ok && b.need > 1 ? `<span class="sp-bp"><i style="width:${b.have / b.need * 100}%"></i></span>` : ""}</div>`;
@@ -4994,12 +5112,12 @@ const spPickDate = () => addDays(todayISO(), -spPickDay());
 /** One tap per day: the last seven days as buttons, any other date behind the calendar button (it opens the system picker directly). */
 const spDayStrip = (sel, id = "sp-d") => { const t = todayISO(), days = Array.from({length: 7}, (_, i) => addDays(t, -i)), other = !days.includes(sel);
   return `<div class="sp-dstrip" role="radiogroup" aria-label="Tag">${days.map((d, i) => `<button type="button" role="radio" data-day="${d}" aria-checked="${d === sel}"><small>${i === 0 ? "Heute" : i === 1 ? "Gestern" : WEEKDAYS[parseD(d).getDay()].slice(0, 2)}</small><b>${parseD(d).getDate()}.</b></button>`).join("")}
-    <label class="sp-dpick ${other ? "on" : ""}" title="Anderes Datum">${I.calendar}<span>${other ? esc(fmtDate(sel).slice(0, 6)) : "Datum"}</span><input type="date" id="${id}" value="${esc(sel)}" max="${addDays(t, 1)}" aria-label="Anderes Datum"></label></div>`; };
+    <label class="sp-dpick ${other ? "on" : ""}" title="Anderes Datum">${I.calendar}<span>${other ? esc(fmtDS(sel)) : "Datum"}</span><input type="date" id="${id}" value="${esc(sel)}" max="${addDays(t, 1)}" aria-label="Anderes Datum"></label></div>`; };
 function bindDayStrip(root, get, set) {
   const inp = $(".sp-dstrip input[type=date]", root);
   const paint = () => { const v = get(), btns = $$(".sp-dstrip [data-day]", root), hit = btns.some(b => b.dataset.day === v);
     btns.forEach(b => b.setAttribute("aria-checked", b.dataset.day === v)); const pk = $(".sp-dpick", root); pk.classList.toggle("on", !hit);
-    $(".sp-dpick span", root).textContent = hit ? "Datum" : fmtDate(v).slice(0, 6); if (inp.value !== v) inp.value = v; };
+    $(".sp-dpick span", root).textContent = hit ? "Datum" : fmtDS(v); if (inp.value !== v) inp.value = v; };
   $$(".sp-dstrip [data-day]", root).forEach(b => b.onclick = () => { set(b.dataset.day); paint(); });
   inp.onchange = () => { if (inp.value) { set(inp.value); paint(); } };
   paint(); return paint;
@@ -5013,11 +5131,11 @@ function spCelebrate(before, recs, fallback) {
   let lift = ""; if (rec.type === "gym" && rec.ex?.length) { const L0 = new Map(spLifts(before.all).map(l => [l.key, l])), L1 = spLifts(after.all);
     for (const e of rec.ex) { const a = L1.find(l => l.key === exKey(e.n)), b = L0.get(exKey(e.n)); if (a && b && !a.bw && a.pr.s === rec && a.pr.best.v > b.pr.best.v + .01) { lift = `${a.n}: ${liftVal(a.pr.best)}`; break; } } }
   const M = rec.date.slice(0, 7), chNew = spArr("challenges").filter(c => c.month === M).find(c => { const v = CH_KINDS[c.kind].v(before.all.filter(s => s.date.startsWith(M))); return v < c.target && spChValue(c) >= c.target; });
-  if (pr) celebrate("Neuer Rekord! 🏆", pr, true, "confetti", "sptrophy");
-  else if (lift) celebrate("Kraft-Rekord! 💪", lift, true, "confetti", "sptrophy");
-  else if (chNew) celebrate("Challenge geschafft! 🎯", `${fmtKm(chNew.target)} ${CH_KINDS[chNew.kind].l} im ${monthLabel(M).split(" ")[0]}`, true, "confetti", "sptrophy");
-  else if (nb) celebrate(`${nb.e} ${nb.t}`, "Abzeichen freigeschaltet: " + nb.sub, true, "confetti", "sptrophy");
-  else if (wk === weekStart(todayISO()) && wkB < g && wkA >= g) celebrate("Wochenziel geschafft! 🔥", `${g} Einheiten diese Woche`, true);
+  if (pr) celebrate("Neuer Rekord!", pr, true, "confetti", "sptrophy");
+  else if (lift) celebrate("Kraft-Rekord!", lift, true, "confetti", "sptrophy");
+  else if (chNew) celebrate("Challenge geschafft!", `${fmtKm(chNew.target)} ${CH_KINDS[chNew.kind].l} im ${monthLabel(M).split(" ")[0]}`, true, "confetti", "sptrophy");
+  else if (nb) celebrate(nb.t, "Abzeichen freigeschaltet: " + nb.sub, true, "confetti", "sptrophy");
+  else if (wk === weekStart(todayISO()) && wkB < g && wkA >= g) celebrate("Wochenziel geschafft!", `${g} Einheiten diese Woche`, true);
   else fallback();
 }
 const spSavedMsg = (recs, unitsBefore) => { const r = recs[0], units = spUnits(spList()), counted = units.has(r), why = spWhyNot(r, units);
@@ -5042,7 +5160,7 @@ function sportDialog(type, s, done = () => go(true), preset = {}) {
         <div class="field"><label for="sp-e">Höhenmeter <span class="muted">(optional)</span></label><input class="input n" id="sp-e" inputmode="numeric" value="${x.elev || ""}" placeholder="z. B. 120"></div></div>
         <div class="sp-chips" id="sp-kq" style="margin-top:8px">${[5, 7.5, 10, 15, 21.1].map(k => `<button type="button" data-k="${k}">${fmtKm(k)} km</button>`).join("")}</div>
         <div class="sp-pace" id="sp-pace" aria-live="polite"></div>
-        ${spArr("shoes").length ? `<div class="field" style="margin-top:12px"><span class="lbl">Schuh</span><div class="sp-chips" id="sp-sh">${[...activeShoes(), ...spArr("shoes").filter(z => z.retired && z.id === x.shoe)].map(z => `<button type="button" data-sh="${z.id}">👟 ${esc(z.name)}</button>`).join("")}<button type="button" data-sh="">ohne</button></div></div>` : ""}</div>
+        ${spArr("shoes").length ? `<div class="field" style="margin-top:12px"><span class="lbl">Schuh</span><div class="sp-chips" id="sp-sh">${[...activeShoes(), ...spArr("shoes").filter(z => z.retired && z.id === x.shoe)].map(z => `<button type="button" data-sh="${z.id}">${esc(z.name)}</button>`).join("")}<button type="button" data-sh="">ohne</button></div></div>` : ""}</div>
       <div data-for="swim"><div class="field"><label for="sp-sm">Strecke in Metern <span class="muted">(optional)</span></label><input class="input n" id="sp-sm" inputmode="numeric" value="${x.m || ""}" placeholder="z. B. 1500"></div>
         <div class="sp-chips" id="sp-smq" style="margin-top:8px">${[500, 1000, 1500, 2000, 3000].map(m => `<button type="button" data-sm="${m}">${fmtM(m)}</button>`).join("")}</div>
         <div class="sp-pace swim" id="sp-spc" aria-live="polite"></div></div>
@@ -5070,7 +5188,7 @@ function sportDialog(type, s, done = () => go(true), preset = {}) {
   const drawEx = () => {
     $("#sp-ex", dlg).innerHTML = x.ex.map((e, i) => { const l = liftOf(e.n);
       return `<div class="sp-exb" data-ei="${i}"><div class="sp-exh"><input class="input sp-exn" data-en value="${esc(e.n)}" list="sp-exl" placeholder="Übung, z. B. Bankdrücken" autocomplete="off" aria-label="Übung ${i + 1}"><button type="button" class="btn ghost sm icon" data-exdel aria-label="Übung entfernen">${I.x}</button></div>
-        ${l ? `<small class="sp-exprev">Zuletzt ${esc(fmtDate(l.last.date).slice(0, 6))}: ${esc(setsTxt(l.last.sets))}${l.bw ? "" : ` · Rekord ≈ ${fmtKg(Math.round(l.pr.best.v))} kg`}</small>` : ""}
+        ${l ? `<small class="sp-exprev">Zuletzt ${esc(fmtDS(l.last.date))}: ${esc(setsTxt(l.last.sets))}${l.bw ? "" : ` · Rekord ≈ ${fmtKg(Math.round(l.pr.best.v))} kg`}</small>` : ""}
         <div class="sp-sets">${e.sets.map((z, j) => `<div class="sp-set" data-si="${j}"><span class="sn">${j + 1}</span><input class="input n" data-r inputmode="numeric" value="${z.r ?? ""}" placeholder="Wdh." aria-label="Wiederholungen Satz ${j + 1}"><span class="x">×</span><input class="input n" data-w inputmode="decimal" value="${z.w ? esc(String(z.w).replace(".", ",")) : ""}" placeholder="kg" aria-label="Gewicht Satz ${j + 1}"><span class="u">kg</span><button type="button" class="sp-setdel" data-sdel aria-label="Satz ${j + 1} entfernen">×</button></div>`).join("")}</div>
         <button type="button" class="sp-addset" data-sadd>+ Satz</button></div>`; }).join("");
     $("#sp-exq", dlg).innerHTML = exSug().map(n => `<button type="button" data-exa="${esc(n)}">+ ${esc(n)}</button>`).join("") + `<button type="button" data-exa="">+ Andere Übung</button>`;
@@ -5154,7 +5272,7 @@ function sportDialog(type, s, done = () => go(true), preset = {}) {
     save(true); dlg.close(); done();
     const sh = rec.shoe && spArr("shoes").find(z => z.id === rec.shoe), shWarn = sh && shoeKm(sh) >= shoeLimit(sh) && shoeKm(sh) - rec.km < shoeLimit(sh);
     if (!isNew) { toast("Einheit gespeichert"); return; }
-    spCelebrate(before, recs, () => toast(shWarn ? `👟 ${sh.name} hat jetzt ${fmtKm(shoeKm(sh))} km – Zeit für neue Laufschuhe?` : spSavedMsg(recs), {undo: () => { recs.forEach(r => { const i = sport().sessions.indexOf(r); if (i >= 0) sport().sessions.splice(i, 1); }); save(true); done(); toast("Rückgängig gemacht"); }}));
+    spCelebrate(before, recs, () => toast(shWarn ? `${sh.name} hat jetzt ${fmtKm(shoeKm(sh))} km – Zeit für neue Laufschuhe?` : spSavedMsg(recs), {undo: () => { recs.forEach(r => { const i = sport().sessions.indexOf(r); if (i >= 0) sport().sessions.splice(i, 1); }); save(true); done(); toast("Rückgängig gemacht"); }}));
   };
   drawEx(); paint();
   if (!preset.min) setTimeout(() => { if (!("ontouchstart" in window)) $("#sp-m", dlg)?.focus(); }, 30);
@@ -5181,11 +5299,11 @@ function spTemplates(limit = 4) {
   return [...T.values()].sort((a, b) => b.recent - a.recent || b.n - a.n || b.s.date.localeCompare(a.s.date)).slice(0, limit);
 }
 const spTplHTML = (t, i) => { const s = t.s, title = s.type === "run" ? `${fmtKm(s.km)} km` : s.type === "gym" ? ((s.focus || []).join(" · ") || "Gym") : s.type === "swim" ? (s.m ? fmtM(s.m) : "Schwimmen") : s.type === "sauna" ? `Sauna${s.rounds ? " · " + s.rounds + " G." : ""}` : (s.act || "Training");
-  return `<button type="button" class="sp-tpl" data-tpl="${i}" style="--c:${spVis(s).c};--c2:${spVis(s).c2}" title="Mit einem Tipp speichern">${spVis(s).ic}<span><b>${esc(title)}</b><small>${esc(fmtDur(s.min))}${t.sa ? " + 🧖" : ""}</small></span>${s.via === "myclubs" ? myclubsLogo() : ""}</button>`; };
+  return `<button type="button" class="sp-tpl" data-tpl="${i}" style="--c:${spVis(s).c};--c2:${spVis(s).c2}" title="Mit einem Tipp speichern">${spVis(s).ic}<span><b>${esc(title)}</b><small>${esc(fmtDur(s.min))}${t.sa ? " + Sauna" : ""}</small></span>${s.via === "myclubs" ? myclubsLogo() : ""}</button>`; };
 
 /* ---------- stopwatch ---------- */
 const spTimer = () => store.get("sp-timer", null);
-function spTimerStart(type) { store.set("sp-timer", {type, start: Date.now()}); dlg.open && dlg.close(); toast(`⏱️ ${SP_SHORT[type]} läuft – viel Spaß!`); go(true); }
+function spTimerStart(type) { store.set("sp-timer", {type, start: Date.now()}); dlg.open && dlg.close(); toast(`${SP_SHORT[type]} läuft`); go(true); }
 function spTimerStop(done = () => go(true)) {
   const t = spTimer(); if (!t) return;
   const min = Math.max(1, Math.round((Date.now() - t.start) / 60000)), d = new Date(t.start);
@@ -5274,8 +5392,8 @@ function shoeDialog(z, done = () => go(true)) {
         <div class="field"><label for="sh-d">Gekauft am</label><input class="input" type="date" id="sh-d" value="${esc(d.since || "")}"></div></div>
       <div class="row2"><div class="field"><label for="sh-l">Lebensdauer (km)</label><input class="input n" id="sh-l" inputmode="numeric" value="${d.limit || 700}"><small class="hint">Meist 600–800 km.</small></div>
         <div class="field"><label for="sh-k">Schon gelaufen (km)</label><input class="input n" id="sh-k" inputmode="decimal" value="${d.km0 || ""}" placeholder="0"><small class="hint">Kilometer vor Tracky.</small></div></div>
-      ${isNew ? "" : `<label class="sp-myc"><input type="checkbox" role="switch" class="sw" id="sh-r" ${d.retired ? "checked" : ""}><span>👟</span><span><b>Ausgemustert</b><small>wird beim Erfassen nicht mehr angeboten</small></span></label>`}
-      ${isNew && sport().sessions.some(s => s.type === "run" && !s.shoe) ? `<label class="sp-myc"><input type="checkbox" role="switch" class="sw" id="sh-a"><span>🏃</span><span><b>Bisherige Läufe ohne Schuh zuordnen</b><small>${sport().sessions.filter(s => s.type === "run" && !s.shoe && s.date >= (d.since || "")).length} Läufe ab dem Kaufdatum</small></span></label>` : ""}</div>
+      ${isNew ? "" : `<label class="sp-myc"><input type="checkbox" role="switch" class="sw" id="sh-r" ${d.retired ? "checked" : ""}><span>${SPI.shoe}</span><span><b>Ausgemustert</b><small>wird beim Erfassen nicht mehr angeboten</small></span></label>`}
+      ${isNew && sport().sessions.some(s => s.type === "run" && !s.shoe) ? `<label class="sp-myc"><input type="checkbox" role="switch" class="sw" id="sh-a"><span>${SPI.run}</span><span><b>Bisherige Läufe ohne Schuh zuordnen</b><small>${sport().sessions.filter(s => s.type === "run" && !s.shoe && s.date >= (d.since || "")).length} Läufe ab dem Kaufdatum</small></span></label>` : ""}</div>
     <div class="dlg-f">${isNew ? "<span></span>" : '<button class="btn danger" type="button" data-del>Entfernen</button>'}<div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
   $("#sh-d", dlg).onchange = () => { const a = $("#sh-a", dlg); if (a) a.closest("label").querySelector("small").textContent = `${sport().sessions.filter(s => s.type === "run" && !s.shoe && s.date >= ($("#sh-d", dlg).value || "")).length} Läufe ab dem Kaufdatum`; };
   $("[data-del]", dlg)?.addEventListener("click", () => { dlg.close(); removeWithUndo(spArr("shoes"), z, `${z.name} entfernt`, done); done(); });
@@ -5284,7 +5402,7 @@ function shoeDialog(z, done = () => go(true)) {
     const rec = {name: n, price: okNum(p) && p > 0 ? Math.round(p * 100) / 100 : null, since: $("#sh-d", dlg).value || "", limit: okNum(l) && l > 50 ? Math.round(l) : 700, km0: okNum(k0) && k0 > 0 ? Math.round(k0 * 10) / 10 : 0, retired: !!$("#sh-r", dlg)?.checked};
     if (isNew) { const id = "sh" + uid(); spArr("shoes").push({id, ...rec}); if ($("#sh-a", dlg)?.checked) sport().sessions.filter(s => s.type === "run" && !s.shoe && s.date >= rec.since).forEach(s => s.shoe = id); }
     else Object.assign(z, rec);
-    save(true); dlg.close(); toast(isNew ? `👟 ${n} angelegt – neue Läufe laufen ab jetzt darauf` : "Schuh gespeichert"); done(); };
+    save(true); dlg.close(); toast(isNew ? `${n} angelegt – neue Läufe laufen ab jetzt darauf` : "Schuh gespeichert"); done(); };
 }
 function raceDialog(r, done = () => go(true)) {
   const isNew = !r, d = r ? {...r} : {name: "", date: addDays(todayISO(), 60), km: 10, goal: null};
@@ -5307,7 +5425,7 @@ function raceDialog(r, done = () => go(true)) {
     if (!name || !date) return msg("Bitte Name und Datum angeben."); if (!(km > 0 && km < 400)) return msg("Bitte die Distanz angeben."); if (g !== null && !(g > 0)) return msg("Die Zielzeit bitte als 1:50:00 oder 49:30 eingeben.");
     const rec = {name, date, km: Math.round(km * 10000) / 10000, goal: g ? Math.round(g * 100) / 100 : null};
     if (isNew) spArr("races").push({id: "rc" + uid(), ...rec}); else Object.assign(r, rec);
-    save(true); dlg.close(); toast(isNew ? `🏁 ${name} eingetragen` : "Wettkampf gespeichert"); done(); };
+    save(true); dlg.close(); toast(isNew ? `${name} eingetragen` : "Wettkampf gespeichert"); done(); };
   paint();
 }
 function challengeDialog(c, done = () => go(true)) {
@@ -5323,7 +5441,7 @@ function challengeDialog(c, done = () => go(true)) {
   $("#chf", dlg).onsubmit = e => { e.preventDefault(); const t = parseNum($("#ch-t", dlg).value); if (!(t > 0)) return;
     const rec = {month: M, kind: d.kind, target: Math.round(t * 10) / 10};
     if (isNew) spArr("challenges").push({id: "ch" + uid(), ...rec}); else Object.assign(c, rec);
-    save(true); dlg.close(); toast("🎯 Challenge gesetzt"); done(); };
+    save(true); dlg.close(); toast("Challenge gesetzt"); done(); };
   paint();
 }
 
@@ -5410,7 +5528,7 @@ function spLine(pts, {color = "#FF4D6D", fmt = v => v, lowerIsBetter = false, la
     <path class="sp-pline" d="${d}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round" pathLength="1"/>
     ${P.map((q, i) => `<circle cx="${q[0]}" cy="${q[1]}" r="${i === best ? 6 : 3.5}" class="${i === best ? "pb" : "pt"}" style="--lc:${color}"><title>${esc(tip(pts[i]))}</title></circle>`).join("")}
     <text x="${X(best)}" y="${Y(V[best]) - 12}" text-anchor="${X(best) > W - 70 ? "end" : X(best) < 90 ? "start" : "middle"}" class="pbt" style="fill:${color}">Bestwert</text>
-    <text x="44" y="${H - 6}" class="tl">${fmtDate(pts[0].date).slice(0, 6)}</text><text x="${W - 14}" y="${H - 6}" text-anchor="end" class="tl">${fmtDate(pts.at(-1).date).slice(0, 6)}</text></svg>`;
+    <text x="44" y="${H - 6}" class="tl">${fmtDS(pts[0].date)}</text><text x="${W - 14}" y="${H - 6}" text-anchor="end" class="tl">${fmtDS(pts.at(-1).date)}</text></svg>`;
 }
 const spPaceChart = runs => spLine(runs.filter(r => paceOf(r) && r.km >= 2).slice(-24).map(r => ({v: paceOf(r), date: r.date, r})), {lowerIsBetter: true, fmt: fmtPace, label: "Pace der letzten Läufe", tip: p => `${fmtDate(p.date)} · ${fmtKm(p.r.km)} km · ${fmtPace(p.v)} /km`});
 const spLiftChart = l => spLine(l.hist.slice(-24).map(h => ({v: l.bw ? h.best.r : h.best.v, date: h.date, h})), {color: "#8B5CF6", fmt: v => l.bw ? Math.round(v) + "" : fmtKg(Math.round(v)), label: `Verlauf ${l.n}`,
@@ -5424,18 +5542,18 @@ function spDonut(parts) {   // [{v, c}]
 let spCalM = null, spFilter = "all", spMonthsShown = 3, spLiftSel = null;
 const spRowHTML = (s, units, repeat = true) => {
   const p = paceOf(s), wp = swimPace(s), why = spWhyNot(s, units), shoe = s.shoe && spArr("shoes").find(z => z.id === s.shoe);
-  const sub = [WEEKDAYS[parseD(s.date).getDay()].slice(0, 2) + ", " + fmtDate(s.date).slice(0, 6), fmtDur(s.min), p && fmtPace(p) + " /km", wp && fmtPace(wp) + " /100 m", s.elev && `↑ ${s.elev} m`, s.ex?.length && `${s.ex.length} Übung${s.ex.length === 1 ? "" : "en"}`, s.place, shoe && "👟 " + shoe.name].filter(Boolean).join(" · ");
+  const sub = [WEEKDAYS[parseD(s.date).getDay()].slice(0, 2) + ", " + fmtDS(s.date), fmtDur(s.min), p && fmtPace(p) + " /km", wp && fmtPace(wp) + " /100 m", s.elev && `↑ ${s.elev} m`, s.ex?.length && `${s.ex.length} Übung${s.ex.length === 1 ? "" : "en"}`, s.place, shoe && shoe.name].filter(Boolean).join(" · ");
   return `<div class="sp-row" role="button" tabindex="0" data-sp="${s.id}">${spIconS(s)}<span class="sp-rt"><b>${esc(spTitle(s))}${s.via === "myclubs" ? `<span class="sp-via">${myclubsLogo()}Myclubs</span>` : ""}${why ? `<span class="sp-tag ${why === "Erholung" ? "warm" : ""}">${esc(why)}</span>` : ""}</b><small>${esc(sub)}</small>${s.note ? `<small class="sp-note">${esc(s.note)}</small>` : ""}</span>
     <span class="sp-fe">${s.feel ? FEEL[s.feel - 1] : ""}</span>${repeat ? `<button type="button" class="sp-rep" data-rep="${s.id}" aria-label="${esc(spTitle(s))} heute nochmal eintragen" title="Heute nochmal">${SPI.repeat}</button>` : ""}</div>`;
 };
 /** One line under the big number: what to do this week, in plain words. */
 function spHint(st, g, wk, sk) {
   const t = todayISO(), dLeft = 7 - (parseD(t).getDay() + 6) % 7, left = g.week - wk.n, last = st.U.at(-1), since = last ? Math.round((parseD(t) - parseD(last.date)) / 864e5) : null;
-  if (left <= 0) return wk.n > g.week ? `Wochenziel geschafft – plus ${wk.n - g.week} Bonus-Einheit${wk.n - g.week === 1 ? "" : "en"}. 🔥` : "Wochenziel geschafft – alles ab jetzt ist Bonus. 🔥";
-  if (since != null && since >= 4) return `Seit ${since} Tagen keine Einheit – heute wär ein guter Tag. 💪`;
+  if (left <= 0) return wk.n > g.week ? `Wochenziel geschafft – plus ${wk.n - g.week} Bonus-Einheit${wk.n - g.week === 1 ? "" : "en"}.` : "Wochenziel geschafft – alles ab jetzt ist Bonus.";
+  if (since != null && since >= 4) return `Seit ${since} Tagen keine Einheit – heute wär ein guter Tag.`;
   if (left > dLeft) return `Noch ${left} Einheiten, aber nur ${dLeft} Tag${dLeft === 1 ? "" : "e"} – das wird knapp.`;
-  if (sk.cur) return `Noch ${left} Einheit${left === 1 ? "" : "en"} bis Sonntag, dann sind es ${sk.cur + 1} Wochen in Folge. 🔥`;
-  return wk.n ? `Noch ${left} bis zum Wochenziel – ${dLeft === 1 ? "heute ist der letzte Tag" : `${dLeft} Tage bleiben`}.` : "Neue Woche, neue Chance. Leg los! 💪";
+  if (sk.cur) return `Noch ${left} Einheit${left === 1 ? "" : "en"} bis Sonntag, dann sind es ${sk.cur + 1} Wochen in Folge.`;
+  return wk.n ? `Noch ${left} bis zum Wochenziel – ${dLeft === 1 ? "heute ist der letzte Tag" : `${dLeft} Tage bleiben`}.` : `${g.week} Einheiten sind dein Ziel für diese Woche.`;
 }
 function spCalHTML(st) {
   const mode = store.get("sp-cal", "m"), cur = todayISO().slice(0, 7); spCalM ||= cur;
@@ -5461,9 +5579,9 @@ function spChallengeCard() {
   const past = spArr("challenges").filter(c => c.month < M).sort((a, b) => b.month.localeCompare(a.month)).slice(0, 6);
   return `<div class="card sp-chcard"><div class="card-h"><h2>Challenge ${esc(monthLabel(M).split(" ")[0])}</h2><button class="btn ghost sm" type="button" data-chadd>${I.plus} Challenge</button></div><div class="card-b" style="display:grid;gap:12px">
     ${C.length ? C.map(c => { const v = spChValue(c), d = CH_KINDS[c.kind], k = v / c.target, done = v >= c.target, rest = c.target - v;
-      return `<button type="button" class="sp-ch ${done ? "done" : ""}" data-ch="${c.id}">${spRing1(k, done ? "#84CC16" : "#22D3EE", done ? "#ECFCCB" : "#A5F3FC", Math.min(999, Math.round(k * 100)) + "%")}<span><b class="num">${fmtKm(v)} / ${fmtKm(c.target)} ${esc(d.u)}</b><small>${done ? "Geschafft! 🎉" : `noch ${fmtKm(rest)} ${esc(d.u)} in ${daysLeft} Tag${daysLeft === 1 ? "" : "en"}${daysLeft > 7 ? ` · ≈ ${fmtKm(rest / daysLeft * 7)} pro Woche` : ""}`}</small><small class="muted">${esc(d.l)}</small></span></button>`; }).join("")
+      return `<button type="button" class="sp-ch ${done ? "done" : ""}" data-ch="${c.id}">${spRing1(k, done ? "#84CC16" : "#22D3EE", done ? "#ECFCCB" : "#A5F3FC", Math.min(999, Math.round(k * 100)) + "%")}<span><b class="num">${fmtKm(v)} / ${fmtKm(c.target)} ${esc(d.u)}</b><small>${done ? "Geschafft" : `noch ${fmtKm(rest)} ${esc(d.u)} in ${daysLeft} Tag${daysLeft === 1 ? "" : "en"}${daysLeft > 7 ? ` · ≈ ${fmtKm(rest / daysLeft * 7)} pro Woche` : ""}`}</small><small class="muted">${esc(d.l)}</small></span></button>`; }).join("")
       : `<p class="muted" style="margin:0">Setz dir ein Ziel für diesen Monat – ein Tipp genügt:</p>`}
-    ${pre.length ? `<div class="sp-chips" id="sp-chpre">${pre.map((p, i) => `<button type="button" data-pre="${i}">🎯 ${fmtKm(p.target)} ${esc(CH_KINDS[p.kind].l)}</button>`).join("")}</div>` : ""}
+    ${pre.length ? `<div class="sp-chips" id="sp-chpre">${pre.map((p, i) => `<button type="button" data-pre="${i}">${fmtKm(p.target)} ${esc(CH_KINDS[p.kind].l)}</button>`).join("")}</div>` : ""}
     ${past.length ? `<div class="sp-chpast">${past.map(c => { const ok = spChValue(c) >= c.target; return `<span class="${ok ? "ok" : ""}" title="${esc(monthLabel(c.month))}: ${fmtKm(spChValue(c))} / ${fmtKm(c.target)} ${esc(CH_KINDS[c.kind].u)}">${ok ? "✓" : "✗"} ${esc(parseD(c.month + "-01").toLocaleDateString(LOCALE, {month: "short"}).replace(".", ""))}</span>`; }).join("")}</div>` : ""}</div></div>`;
 }
 function spRaceCard() {
@@ -5530,7 +5648,7 @@ function spKindsCard(st, per) {
 }
 /** When during the day: from the Apple-Health start time ("hk:2025-05-01 18:22:11 +0200"). */
 function spDaytime(list) {
-  const B = [["Morgens", 5, 11, "🌅"], ["Mittags", 11, 14, "☀️"], ["Nachmittags", 14, 18, "🌤️"], ["Abends", 18, 23, "🌙"]], n = [0, 0, 0, 0]; let all = 0;
+  const B = [["Morgens", 5, 11, I.sun], ["Mittags", 11, 14, I.sun], ["Nachmittags", 14, 18, I.sun], ["Abends", 18, 23, I.moon]], n = [0, 0, 0, 0]; let all = 0;
   list.forEach(s => { const m = /^hk:\d{4}-\d{2}-\d{2}[ T](\d{2})/.exec(s.src || ""); if (!m) return; const h = +m[1], i = B.findIndex(b => h >= b[1] && h < b[2]); if (i >= 0) { n[i]++; all++; } });
   if (all < 5) return null;
   const top = n.indexOf(Math.max(...n));
@@ -5551,12 +5669,12 @@ function spHighlightsCard(st) {
   const mx = Math.max(1, ...yoy.map(x => Math.max(x.a, x.b))), hasLY = yoy.some(x => x.b > 0);
   return `<section class="card sp-hlcard"><div class="card-h"><h2>Highlights</h2><span class="muted" style="font-size:12.5px">aus ${st.S.length.toLocaleString("de-DE")} Trainings seit ${esc(monthLabel(st.S[0].date.slice(0, 7)))}</span></div><div class="card-b" style="display:grid;gap:16px">
     <div class="sp-hls">
-      ${topM ? tile("🏆", "Aktivster Monat", esc(monthLabel(topM[0])), `${fmtHours(topM[1])} h trainiert`) : ""}
-      ${bestW ? tile("📅", "Stärkste Woche", `${bestW[1].n} Einheiten`, `KW ${isoWeekNo(bestW[0])} · ${parseD(bestW[0]).getFullYear()}`) : ""}
-      ${L ? tile(spVis(L).e, "Längstes Training", fmtDur(L.min), `${esc(spVis(L).l)} · ${fmtDate(L.date)}`) : ""}
-      ${tile("🔥", "Tage am Stück", `${bestRun} Tag${bestRun === 1 ? "" : "e"}`, gap ? `längste Pause ${gap} Tage (bis ${fmtDate(gapEnd)})` : "jeden Tag aktiv")}
+      ${topM ? tile(I.trophy, "Aktivster Monat", esc(monthLabel(topM[0])), `${fmtHours(topM[1])} h trainiert`) : ""}
+      ${bestW ? tile(I.calendar, "Stärkste Woche", `${bestW[1].n} Einheiten`, `KW ${isoWeekNo(bestW[0])} · ${parseD(bestW[0]).getFullYear()}`) : ""}
+      ${L ? tile(spVis(L).ic, "Längstes Training", fmtDur(L.min), `${esc(spVis(L).l)} · ${fmtDate(L.date)}`) : ""}
+      ${tile(I.flame, "Tage am Stück", `${bestRun} Tag${bestRun === 1 ? "" : "e"}`, gap ? `längste Pause ${gap} Tage (bis ${fmtDate(gapEnd)})` : "jeden Tag aktiv")}
       ${dt ? tile(dt.B[dt.top][3], "Deine Tageszeit", dt.B[dt.top][0], `${Math.round(dt.share * 100)} % deiner Workouts`) : ""}
-      ${ly ? tile(ytd >= ly ? "📈" : "📉", `${Y} vs. ${Y - 1}`, `${ytd >= ly ? "+" : "−"}${Math.abs(Math.round((ytd / ly - 1) * 100))} %`, `${ytd} statt ${ly} Einheiten bis heute`) : ""}
+      ${ly ? tile(ytd >= ly ? I.trendingUp : I.trendingDown, `${Y} vs. ${Y - 1}`, `${ytd >= ly ? "+" : "−"}${Math.abs(Math.round((ytd / ly - 1) * 100))} %`, `${ytd} statt ${ly} Einheiten bis heute`) : ""}
     </div>
     ${hasLY ? `<div><div class="split" style="margin-bottom:8px"><b style="font-size:14px">Stunden pro Monat</b><span class="sp-yleg"><span><i style="--c:#84CC16"></i>${Y}</span><span><i style="--c:var(--line-2)"></i>${Y - 1}</span></span></div>
       <div class="sp-yoy">${yoy.map(x => `<div title="${esc(parseD(`${Y}-${String(x.i + 1).padStart(2, "0")}-01`).toLocaleDateString(LOCALE, {month: "long"}))}: ${fmtHours(x.a * 60)} h (${Y - 1}: ${fmtHours(x.b * 60)} h)"><span class="b" style="--h:${(x.b / mx * 100).toFixed(1)}%"></span><span class="a" style="--h:${(x.a / mx * 100).toFixed(1)}%;--i:${x.i}"></span><small>${["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"][x.i]}</small></div>`).join("")}</div></div>` : ""}
@@ -5574,8 +5692,8 @@ function spPerList(p) {
 /** "1. Jänner 2026 – heute" etc., so a number never stands there without its time span. */
 function spPerRange(p, st) {
   const t = todayISO(), Y = +t.slice(0, 4);
-  if (p === "y") return `01.01.${Y} – heute`;
-  if (p === "py") return `01.01.${Y - 1} – 31.12.${Y - 1}`;
+  if (p === "y") return "1. Jän – heute";
+  if (p === "py") return `1. Jän – 31. Dez ${Y - 1}`;
   if (p === "12") return `${fmtDate(addDays(t, -364))} – heute`;
   return st.all.length ? `${fmtDate(st.all[0].date)} – heute` : "noch nichts";
 }
@@ -5621,7 +5739,7 @@ VIEWS.sport = v => {
   const nextRace = spArr("races").filter(r => r.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0], raceDays = nextRace && Math.round((parseD(nextRace.date) - parseD(today)) / 864e5);
   const kinds = spKinds(stP), mixMin = kinds.length > 5 ? [...kinds.slice(0, 4), {k: "Weitere", v: {c: "#94A3B8", c2: "#CBD5E1", ic: SPI.other}, n: kinds.slice(4).reduce((t, x) => t + x.n, 0), min: kinds.slice(4).reduce((t, x) => t + x.min, 0)}] : kinds, totMin = mixMin.reduce((t, x) => t + x.min, 0) || 1;
   v.innerHTML = `<div class="head"><div><h1>Sport</h1><p>Laufen, Gym, Schwimmen, Sauna und Myclubs – schnell erfasst, schön ausgewertet.</p></div>
-      <div class="actions">${st.all.length ? `<button class="btn" type="button" id="sp-story">▶ Sport-Story</button>` : ""}<button class="btn primary" type="button" id="sp-add">${I.plus} Einheit</button></div></div>
+      <div class="actions">${st.all.length ? `<button class="btn" type="button" id="sp-story">${I.play} Story</button>` : ""}<button class="btn primary" type="button" id="sp-add">${I.plus} Einheit</button></div></div>
     <section class="sp-hero">
       <div class="sp-anim" data-lottie="sprun" aria-hidden="true"></div>
       <div class="sp-hero-t">
@@ -5630,7 +5748,7 @@ VIEWS.sport = v => {
         <div class="sp-big"><span class="num">${wk.n}</span><small> / ${g.week} Einheiten</small></div>
         <div class="sp-sub">${esc(spHint(st, g, wk, sk))}</div>
         <div class="sp-week">${dayDots}</div>
-        <div class="sp-meta">${sk.cur ? `<span class="sp-chip hot"><span class="sp-flame" data-lottie="spfire" aria-hidden="true"></span>${sk.cur} Woche${sk.cur === 1 ? "" : "n"} in Folge</span>` : `<span class="sp-chip">Serie startet mit dem Wochenziel</span>`}${sk.best > sk.cur ? `<span class="sp-chip">Beste Serie ${sk.best}</span>` : ""}${wkSauna ? `<span class="sp-chip warm">🧖 ${wkSauna}× Sauna</span>` : ""}${nextRace && raceDays <= 90 ? `<span class="sp-chip">🏁 ${esc(nextRace.name)} ${raceDays === 0 ? "heute" : `in ${raceDays} Tag${raceDays === 1 ? "" : "en"}`}</span>` : ""}<button type="button" class="sp-chip btn-chip" id="sp-goals">Ziele</button></div>
+        <div class="sp-meta">${sk.cur ? `<span class="sp-chip hot"><span class="sp-flame" data-lottie="spfire" aria-hidden="true"></span>${sk.cur} Woche${sk.cur === 1 ? "" : "n"} in Folge</span>` : `<span class="sp-chip">Serie startet mit dem Wochenziel</span>`}${sk.best > sk.cur ? `<span class="sp-chip">Beste Serie ${sk.best}</span>` : ""}${wkSauna ? `<span class="sp-chip warm">${wkSauna}× Sauna</span>` : ""}${nextRace && raceDays <= 90 ? `<span class="sp-chip">${esc(nextRace.name)} ${raceDays === 0 ? "heute" : `in ${raceDays} Tag${raceDays === 1 ? "" : "en"}`}</span>` : ""}<button type="button" class="sp-chip btn-chip" id="sp-goals">Ziele</button></div>
         <div class="sp-capture">
           <div class="sp-for" role="radiogroup" aria-label="Für welchen Tag"><span>Für</span>${["Heute", "Gestern", "Vorgestern"].map((l, i) => `<button type="button" role="radio" data-pd="${i}" aria-checked="${pick === i}">${l}</button>`).join("")}</div>
           <div class="sp-quick">${Object.entries(SPORT).map(([k, m]) => `<button type="button" data-spq="${k}" style="--c:${m.c};--c2:${m.c2}">${SPI[k]}<span>${SP_SHORT[k]}</span></button>`).join("")}${spTimer() ? "" : `<button type="button" class="sp-tbtn" id="sp-timer" title="Stoppuhr: Training starten, beim Ende ist die Dauer schon eingetragen">${SPI.timer}<span>Stoppuhr</span></button>`}</div>
@@ -5679,10 +5797,10 @@ VIEWS.sport = v => {
     </section>` : `<section class="card">${emptyAnim("sprun", "Noch keine Einheit – tippe oben auf Laufen, Gym, Schwimmen, Sauna oder Myclubs. Oder hol deine Workouts aus Apple Health (ganz unten).", 150)}</section>
     <section class="grid-2e">${spChallengeCard()}${spRaceCard()}</section>`}
     ${spCostCard()}
-    <section class="card"><div class="card-h"><h2>Abzeichen</h2><span class="chip txt">${got} von ${badges.length}</span></div><div class="card-b"><div class="sp-badges" id="sp-badges">${[...badges.filter(b => b.ok), ...badges.filter(b => !b.ok).sort((a, b) => b.have / b.need - a.have / a.need)].map((b, i) => spBadgeHTML(b).replace('class="sp-badge', `class="sp-badge${i >= Math.ceil((got + 3) / 3) * 3 ? " more" : ""}`)).join("")}</div>${badges.length > Math.ceil((got + 3) / 3) * 3 ? `<button type="button" class="btn ghost sm sp-bmore" id="sp-bmore" aria-expanded="false">Alle ${badges.length} Abzeichen zeigen</button>` : ""}</div></section>
+    <section class="card"><div class="card-h"><h2>Abzeichen</h2><span class="chip txt">${got} von ${badges.length}</span></div><div class="card-b"><div class="sp-badges" id="sp-badges">${[...badges.filter(b => b.ok), ...badges.filter(b => !b.ok).sort((a, b) => b.have / b.need - a.have / a.need)].map((b, i) => spBadgeHTML(b).replace('class="sp-badge', `class="sp-badge${i >= Math.ceil((got + 3) / 3) * 3 ? " more" : ""}`)).join("")}</div>${badges.length > Math.ceil((got + 3) / 3) * 3 ? `<button type="button" class="btn ghost sm sp-bmore" id="sp-bmore" aria-expanded="false">Alle ${badges.length} zeigen</button>` : ""}</div></section>
     ${st.all.length ? `<section class="card"><div class="card-h"><h2>Verlauf</h2><span class="muted" style="font-size:12.5px">${st.n} Einheiten${st.saunas.length ? ` · ${st.saunas.length}× Sauna` : ""}</span></div><div class="sp-filter" id="sp-filter"></div><div class="sp-list" id="sp-list"></div></section>` : ""}
     <section class="card sp-hk"><div class="card-b"><div class="sp-hkrow"><span class="sp-ic" style="--c:#FF2D55;--c2:#FF6B8B">${SPI.heart}</span><span><b>Aus Apple Health übernehmen</b><small>Läufe, Schwimmen und Workouts deiner Apple Watch – doppelte werden übersprungen. In der Health-App: Profilbild → „Alle Gesundheitsdaten exportieren“ → Datei sichern, dann hier auswählen.</small></span>
-      ${(() => { const n = sport().sessions.filter(spHidden).length; return n ? `<button class="btn ghost sm" type="button" id="sp-walkclean" title="${n} Spaziergänge unter einer Stunde endgültig entfernen">🚶 ${n} kurze Spaziergänge ausgeblendet · entfernen</button>` : ""; })()}
+      ${(() => { const n = sport().sessions.filter(spHidden).length; return n ? `<button class="btn ghost sm" type="button" id="sp-walkclean" title="${n} Spaziergänge unter einer Stunde endgültig entfernen">${n} kurze Spaziergänge ausgeblendet · entfernen</button>` : ""; })()}
       <label class="btn" for="sp-hkf">${I.upload} Export wählen</label><input type="file" id="sp-hkf" accept=".zip,.xml,application/zip,text/xml" hidden></div></div></section>`;
 
   const done = () => go(true);
@@ -5720,12 +5838,12 @@ VIEWS.sport = v => {
   bindLive(v);
   $("#sp-goals").onclick = () => spGoalDialog(done);
   $("#sp-story")?.addEventListener("click", () => openSportStory());
-  $("#sp-bmore")?.addEventListener("click", e => { const o = $("#sp-badges").classList.toggle("open"); e.currentTarget.setAttribute("aria-expanded", o); e.currentTarget.textContent = o ? "Weniger zeigen" : `Alle ${badges.length} Abzeichen zeigen`; });
+  $("#sp-bmore")?.addEventListener("click", e => { const o = $("#sp-badges").classList.toggle("open"); e.currentTarget.setAttribute("aria-expanded", o); e.currentTarget.textContent = o ? "Weniger zeigen" : `Alle ${badges.length} zeigen`; });
   const bindLift = () => { $$("[data-lift]", v).forEach(b => b.onclick = () => { spLiftSel = b.dataset.lift; $(".sp-liftcard", v).outerHTML = spLiftsCard(spStats()); bindLift(); });
     $$("[data-addgym]", v).forEach(b => b.onclick = () => sportDialog("gym", null, done, {date: spPickDate()})); };
   bindLift();
   const C = spArr("challenges"), pre = spChPresets().filter(p => !C.some(c => c.month === todayISO().slice(0, 7) && c.kind === p.kind)).slice(0, 4);
-  $$("[data-pre]", v).forEach(b => b.onclick = () => { const p = pre[+b.dataset.pre]; C.push({id: "ch" + uid(), month: todayISO().slice(0, 7), ...p}); save(true); toast(`🎯 Challenge: ${fmtKm(p.target)} ${CH_KINDS[p.kind].l}`); done(); });
+  $$("[data-pre]", v).forEach(b => b.onclick = () => { const p = pre[+b.dataset.pre]; C.push({id: "ch" + uid(), month: todayISO().slice(0, 7), ...p}); save(true); toast(`Challenge: ${fmtKm(p.target)} ${CH_KINDS[p.kind].l}`); done(); });
   $$("[data-chadd]", v).forEach(b => b.onclick = () => challengeDialog(null, done));
   $$("[data-ch]", v).forEach(b => b.onclick = () => challengeDialog(C.find(c => c.id === b.dataset.ch), done));
   $$("[data-raceadd]", v).forEach(b => b.onclick = () => raceDialog(null, done));
@@ -5749,8 +5867,8 @@ function spOvCard(el) {
   el.innerHTML = `<div class="card-h"><h2>Sport</h2><a class="btn ghost sm" href="#sport">Öffnen ${I.chev}</a></div><div class="card-b sp-ov">
     ${spTimer() ? spLiveHTML() : ""}
     <div class="sp-ovrow">${spRing1(wk.n / g.week, "#84CC16", "#D9F99D", `${wk.n}/${g.week}`, "big")}
-      <div class="sp-ovt"><b>${wk.n >= g.week ? "Wochenziel geschafft 🔥" : `Noch ${g.week - wk.n} Einheit${g.week - wk.n === 1 ? "" : "en"} diese Woche`}</b>
-        <small>${[wk.km && `${fmtKm(wk.km)} km gelaufen`, wk.min && `${Math.round(wk.min)} min aktiv`, sk.cur && `🔥 ${sk.cur} Woche${sk.cur === 1 ? "" : "n"} in Folge`].filter(Boolean).join(" · ") || "Diese Woche noch nichts erfasst."}</small>
+      <div class="sp-ovt"><b>${wk.n >= g.week ? "Wochenziel geschafft" : `Noch ${g.week - wk.n} Einheit${g.week - wk.n === 1 ? "" : "en"} diese Woche`}</b>
+        <small>${[wk.km && `${fmtKm(wk.km)} km gelaufen`, wk.min && `${Math.round(wk.min)} min aktiv`, sk.cur && `${sk.cur} Woche${sk.cur === 1 ? "" : "n"} in Folge`].filter(Boolean).join(" · ") || "Diese Woche noch nichts erfasst."}</small>
         <div class="sp-ovdays">${days.map((d, i) => { const m = by[d]?.[0]; return `<span class="${d === today ? "today" : ""}" title="${esc(fmtDate(d))}">${m ? `<em class="${st.unit.has(m) ? "" : "rest"}" style="--c:${spVis(m).c}">${spVis(m).ic}</em>` : `<small>${["M", "D", "M", "D", "F", "S", "S"][i]}</small>`}</span>`; }).join("")}</div></div>
       <button class="btn primary sm" type="button" data-ovsp>${I.plus} Einheit</button></div></div>`;
   $("[data-ovsp]", el).onclick = () => sportDialog(spSessions()[0]?.type || "run", null, () => spOvCard(el));
@@ -5952,15 +6070,15 @@ let lfPeriod = "month";
 VIEWS.lieferando = v => {
   const team = store.get("lf-tab", "me") === "team";
   v.innerHTML = `<div class="head"><div><h1 class="inl" style="gap:12px">${typeIc("lieferando")}Lieferando</h1><p>Gruppenbestellungen erfassen, Texte für Teams kopieren, Zahlungen abhaken. Dazu eine Statistik, die du mit deinen Kollegen teilen kannst.</p></div>
-      <div class="actions"><div class="seg lf-tabs" id="lf-tab" role="tablist" aria-label="Ansicht"><button type="button" role="tab" data-v="me" aria-pressed="${!team}">${I.lock || "🔒"} Für mich</button><button type="button" role="tab" data-v="team" aria-pressed="${team}">👥 Für Kollegen</button></div></div></div>
+      <div class="actions"><div class="seg lf-tabs" id="lf-tab" role="tablist" aria-label="Ansicht"><button type="button" role="tab" data-v="me" aria-pressed="${!team}">${I.user} Für mich</button><button type="button" role="tab" data-v="team" aria-pressed="${team}">${I.users} Für Kollegen</button></div></div></div>
     <section class="lf-hero"><div class="lf-hero-t"><span class="eb">${team ? "Unser Lieferando · dieser Monat" : "Dieser Monat"}</span><b class="lf-big" id="lf-h-n"></b><span class="lf-sub" id="lf-h-sub"></span>
-      <div class="lf-act">${team ? `<button class="btn lf-white" type="button" id="lf-story">▶ Lieferando-Story</button><button class="btn lf-glass" type="button" id="lf-share-top">${I.download} Als Bild teilen</button>`
-        : `<button class="btn lf-white" type="button" id="lf-new">${I.plus} Neue Bestellung</button><button class="btn lf-glass" type="button" id="lf-story">▶ Lieferando-Story</button>`}</div></div>
+      <div class="lf-act">${team ? `<button class="btn lf-white" type="button" id="lf-story">${I.play} Story</button><button class="btn lf-glass" type="button" id="lf-share-top">${I.download} Als Bild teilen</button>`
+        : `<button class="btn lf-white" type="button" id="lf-new">${I.plus} Neue Bestellung</button><button class="btn lf-glass" type="button" id="lf-story">${I.play} Story</button>`}</div></div>
       <div class="lf-hero-a" aria-hidden="true"><div id="lf-anim"></div></div></section>
     <section class="kpis" id="lf-kpis"></section>
     ${team ? "" : `<section class="grid-2e">
       <div class="card"><div class="card-h"><h2>Offene Zahlungen</h2><span class="inl" style="gap:8px"><span class="muted" style="font-size:12.5px" id="lf-open-sum"></span><button class="btn ghost sm" type="button" id="lf-bank" title="Bankverbindung für QR-Codes">${I.landmark} Bank</button></span></div><div class="card-b" id="lf-open"></div></div>`}
-      <div class="card"><div class="card-h"><h2>Letzte Bestellungen</h2>${team ? "" : `<button class="btn ghost sm" type="button" id="lf-rest">Restaurants & Logos</button>`}</div><div class="card-b" id="lf-orders" style="padding-top:8px"></div></div>
+      <div class="card"><div class="card-h"><h2>Letzte Bestellungen</h2>${team ? "" : `<button class="btn ghost sm" type="button" id="lf-rest">Restaurants</button>`}</div><div class="card-b" id="lf-orders" style="padding-top:8px"></div></div>
     ${team ? "" : `</section>`}
     ${team ? "" : `<section class="card" id="lf-vouchers-card"><div class="card-h"><h2>Gutscheine</h2><span class="muted" style="font-size:12.5px">nur für dich sichtbar</span></div><div class="card-b" id="lf-vouchers"></div></section>`}
     ${team ? "" : `<section class="card" id="lf-free-card"><div class="card-h"><h2>Gratis gegessen</h2><span class="muted" style="font-size:12.5px">nur für dich sichtbar</span></div><div class="card-b" id="lf-free"></div></section>`}
@@ -5988,7 +6106,7 @@ VIEWS.lieferando = v => {
     $("#lf-open-sum").textContent = openSum ? eur(openSum) : "";
     $("#lf-open").innerHTML = debts.length ? debts.map(d => `<div class="debt" data-debt="${esc(d.code)}"><div class="split"><span class="inl"><span class="code">${esc(d.code)}</span><b class="num debt-sum">${eur(d.sum)}</b></span>
         <span class="actions"><button class="btn sm" type="button" data-copyqrd="${esc(d.code)}" title="Text und QR-Code in einem kopieren">Text + QR</button><button class="btn sm" type="button" data-qrd="${esc(d.code)}">QR</button><button class="btn sm" type="button" data-remind="${esc(d.code)}">Text</button></span></div>
-        ${d.items.map(x => `<div class="debt-item"><span>${esc(x.o.restaurant || "Lieferando")} <span class="muted">· ${fmtDate(x.o.date)}</span></span><span class="num">${eur(x.amount)}</span>${d.items.length > 1 ? `<button class="btn sm debt-one" type="button" data-pay="${x.o.id}:${x.i}" aria-label="${esc(x.o.restaurant || "Lieferando")} vom ${fmtDate(x.o.date)} bezahlt">${TODO}Bezahlt</button>` : ""}</div>`).join("")}
+        ${d.items.map(x => `<div class="debt-item"><span>${esc(x.o.restaurant || "Lieferando")} <span class="muted">· ${fmtDay(x.o.date)}</span></span><span class="num">${eur(x.amount)}</span>${d.items.length > 1 ? `<button class="btn sm debt-one" type="button" data-pay="${x.o.id}:${x.i}" aria-label="${esc(x.o.restaurant || "Lieferando")} vom ${fmtDate(x.o.date)} bezahlt">${TODO}Bezahlt</button>` : ""}</div>`).join("")}
         <button class="btn paybig" type="button" data-allpaid="${esc(d.code)}">${TODO}<span>${esc(d.code)} hat ${d.items.length > 1 ? "alles " : ""}bezahlt</span></button></div>`).join("")
       : emptyAnim("thumbs", "Alle haben bezahlt.", 84, false);
     const remindText = d => d.items.length === 1 ? payText(d.items[0].amount, d.items[0].o.restaurant) : `Bitte ${eurPlain(d.sum)} überweisen (${d.items.map(x => `${x.o.restaurant || "Lieferando"} ${parseD(x.o.date).toLocaleDateString(LOCALE, {day: "2-digit", month: "2-digit"})}`).join(", ")})`;
@@ -6020,7 +6138,7 @@ VIEWS.lieferando = v => {
     // recent orders
     const recent = orders.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
     $("#lf-orders").innerHTML = recent.length ? recent.map(o => { const c = orderCalc(o); return `<div class="pos-row" data-o="${o.id}" style="cursor:${team ? "default" : "pointer"}"><span class="nm with-logo">${o.restaurant ? restLogo(o.restaurant) : lfIcon()}<span>${esc(o.restaurant || "Lieferando")}</span></span><span class="r num">${eur(c.B)}</span>
-        <span class="sub2"><span class="codes" style="display:inline-flex">${(o.participants || []).map(z => `<span class="code ${z.paid && !team ? "paid" : ""}">${esc(z.code)}</span>`).join("")}</span></span><span class="sub2 r">${fmtDate(o.date)}${team ? "" : ` · <button class="btn ghost sm" type="button" data-texts="${o.id}" style="height:22px;padding:0 6px">Texte</button>`}</span></div>`; }).join("")
+        <span class="sub2"><span class="codes" style="display:inline-flex">${(o.participants || []).map(z => `<span class="code ${z.paid && !team ? "paid" : ""}">${esc(z.code)}</span>`).join("")}</span></span><span class="sub2 r">${fmtDay(o.date)}${team ? "" : ` · <button class="btn ghost sm" type="button" data-texts="${o.id}" style="height:22px;padding:0 6px">Texte</button>`}</span></div>`; }).join("")
       : emptyAnim("delivery", "Noch keine Bestellungen. Leg mit „Neue Bestellung“ los.");
     $("#lf-rest")?.addEventListener("click", () => restDialog(render));
     playEmpties($("#lf-orders")); playEmpties($("#lf-open"));
@@ -6170,7 +6288,7 @@ VIEWS.verlauf = v => {
   if (!S.length) { v.innerHTML = `<div class="head"><h1>Verlauf</h1></div><div class="card empty" style="display:grid;justify-items:center;gap:8px"><div data-lottie="growth" style="width:140px;height:140px"></div>Noch keine Bewertungen. <a href="#bewertung">Erste Bewertung erfassen</a></div>`; playEmpties(v); return; }
   const expanded = new Set(store.get("hist-open", []));
   v.innerHTML = `<div class="head"><div><h1>Verlauf</h1><p>${S.length} Bewertungen von ${fmtDate(S.at(-1).date)} bis ${fmtDate(S[0].date)}. Klick auf eine Kategorie, um die einzelnen Konten zu sehen, oder auf das Stift-Symbol, um eine Bewertung zu ändern.</p></div>
-    <button class="btn" type="button" id="h-recap">▶ Monatsrückblick</button><button class="btn" type="button" id="h-csv" data-more="Als CSV für Excel">${I.download} Als CSV für Excel</button></div>
+    <button class="btn" type="button" id="h-recap">${I.play} Rückblick</button><button class="btn" type="button" id="h-csv" data-more="Als CSV für Excel">${I.download} Als CSV für Excel</button></div>
     <div class="card"><div class="tbl-wrap"><table class="matrix" id="mx"></table></div></div>`;
   const ctAll = S.map(catTotals);
   const render = () => {
@@ -6227,7 +6345,7 @@ function transferDialog(preset = {}, done = () => go(true)) {
       <div class="row2"><div class="field"><label for="t-amt">Betrag</label><input class="input n" id="t-amt" inputmode="decimal" value="${preset.amount ? fmtN.format(round2(preset.amount)) : ""}" placeholder="0,00"><small class="hint" id="t-hint"></small></div>
         <div class="field"><label for="t-date">Datum</label><input class="input" type="date" id="t-date" value="${preset.date || todayISO()}"></div></div>
       <div class="hint" id="t-msg" aria-live="polite"></div>
-      ${recent.length ? `<div><div class="eyebrow" style="margin:6px 0">Seit der letzten Bewertung</div>${recent.map(t => `<div class="plat-row" style="cursor:default"><span class="nm"><b>${esc(accById(t.from)?.provider || "?")} → ${esc(accById(t.to)?.provider || "?")}</b><small>${fmtDate(t.date)}</small></span><span class="inl" style="gap:6px"><b class="num">${eur(t.amount)}</b><button class="btn ghost sm icon" type="button" data-tdel="${t.id}" aria-label="Umbuchung entfernen">${I.trash}</button></span></div>`).join("")}</div>` : ""}
+      ${recent.length ? `<div><div class="eyebrow" style="margin:6px 0">Seit der letzten Bewertung</div>${recent.map(t => `<div class="plat-row" style="cursor:default"><span class="nm"><b>${esc(accById(t.from)?.provider || "?")} → ${esc(accById(t.to)?.provider || "?")}</b><small>${fmtDay(t.date)}</small></span><span class="inl" style="gap:6px"><b class="num">${eur(t.amount)}</b><button class="btn ghost sm icon" type="button" data-tdel="${t.id}" aria-label="Umbuchung entfernen">${I.trash}</button></span></div>`).join("")}</div>` : ""}
     </div>
     <div class="dlg-f"><div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Umbuchung speichern</button></div></div></form>`);
   const amt = $("#t-amt", dlg);
@@ -6264,7 +6382,7 @@ function incSinceCard(el, done) {
 }
 VIEWS.konten = v => {
   v.innerHTML = `<div class="head"><div><h1>Vermögen</h1><p>Alles an einem Ort: Plattformen (z. B. Trade Republic), darin Kategorien (Aktien, Krypto …) und darin Positionen. <b>Automatisch</b> heißt: der Wert kommt aus den Positionen mit Live-Kurs. <b>Händisch</b> heißt: du trägst einen Betrag bei der Bewertung ein. Umstellen kannst du das mit dem Schalter.</p></div>
-    <div class="actions"><button class="btn icon" type="button" id="k-q" data-refresh aria-label="Kurse aktualisieren" title="Kurse aktualisieren">${I.refresh}</button><button class="btn" type="button" id="k-tr" data-more="Umbuchung zwischen Konten">⇄ Umbuchung</button><button class="btn" type="button" id="k-imp" data-more="Depot einfügen">${I.paste} Depot einfügen</button><button class="btn primary" type="button" id="k-add">${I.plus} Plattform hinzufügen</button></div></div>
+    <div class="actions"><button class="btn icon" type="button" id="k-q" data-refresh aria-label="Kurse aktualisieren" title="Kurse aktualisieren">${I.refresh}</button><button class="btn" type="button" id="k-tr" data-more="Umbuchung zwischen Konten">${I.swap} Umbuchung</button><button class="btn" type="button" id="k-imp" data-more="Depot einfügen">${I.paste} Depot einfügen</button><button class="btn primary" type="button" id="k-add">${I.plus} Plattform</button></div></div>
     <div id="k-nm"></div>
     <section class="kpis" id="k-kpis"></section>
     <div id="k-inc"></div>
@@ -6289,7 +6407,7 @@ VIEWS.konten = v => {
       <label class="switch" title="${auto ? "Automatisch – zum händischen Pflegen ausschalten" : "Händisch – zum automatischen Bewerten einschalten"}"><input type="checkbox" role="switch" data-auto="${a.id}" ${auto ? "checked" : ""} aria-label="${esc(a.name)} ${esc(catLabel(a.cat))} automatisch bewerten"><span></span></label>
       <span class="num val">${eur(accNow(a))}</span></div>
       ${has ? `<div class="fold ${open ? "open" : ""}" data-fold="${k}"><div><div class="acc-pos">${a.holdings.map(h => { const x = hVal(h); return `<div class="plat-row" data-h="${h.id}" data-a="${a.id}" role="button" tabindex="0"><span class="nm with-logo">${holdingLogo(h)}<span><b>${esc(h.name || h.symbol)}</b><small class="num">${h.type === "cash" ? (cashTxt(h) || (h.neg ? "Schuld" : "Betrag")) : qtyTxt(x.qty) + unit(h)}</small></span></span><span class="num">${x.value != null ? eur(x.value) : "–"}${plLine(x)}</span></div>`; }).join("")}
-        <button class="btn ghost sm" type="button" data-page="${a.id}" style="margin:4px 0 0 -8px">${I.plus} Position hinzufügen</button></div></div></div>` : ""}`;
+        <button class="btn ghost sm" type="button" data-page="${a.id}" style="margin:4px 0 0 -8px">${I.plus} Position</button></div></div></div>` : ""}`;
   };
   const kpis = () => {
     const act = DB.accounts.filter(a => !a.archived), inc = incAdd(), all = act.reduce((t, a) => t + accNow(a), 0) + inc;
@@ -6317,7 +6435,7 @@ VIEWS.konten = v => {
         const k = "p:" + p.key, open = isOpen(k), nAuto = p.accs.filter(isLive).length, nPos = p.accs.reduce((t, a) => t + a.holdings.length, 0);
         return `<div class="card plat-card ${open ? "open" : ""}" data-card="${k}">
           <button class="plat-head" type="button" data-tog="${k}" aria-expanded="${open}">${I.chev}${platLogo(p, "lg")}<span class="t"><b>${esc(p.name)}</b><small>${[...new Set(p.accs.map(a => catLabel(a.cat)))].join(" · ")}${nPos ? ` · ${nPos} Positionen` : ""} · ${nAuto === p.accs.length ? "automatisch" : nAuto ? `${nAuto} von ${p.accs.length} automatisch` : "händisch"}</small></span><span class="num sum">${eur(sum)}</span></button>
-          <div class="fold ${open ? "open" : ""}" data-fold="${k}"><div>${p.accs.slice().sort(byVal).map(a => row(a, true, p.name)).join("") + `<div class="plat-foot"><button class="btn sm" type="button" data-plat="${p.key}">${I.plus} Position hinzufügen</button><button class="btn ghost sm" type="button" data-imp="${p.key}">${I.paste} Depot einfügen</button></div>`}</div></div></div>`;
+          <div class="fold ${open ? "open" : ""}" data-fold="${k}"><div>${p.accs.slice().sort(byVal).map(a => row(a, true, p.name)).join("") + `<div class="plat-foot"><button class="btn sm" type="button" data-plat="${p.key}">${I.plus} Position</button><button class="btn ghost sm" type="button" data-imp="${p.key}">${I.paste} Depot einfügen</button></div>`}</div></div></div>`;
       }).join("") || '<div class="card empty">Noch keine Konten.</div>';
     } else {
       const cs = DB.categories.map(c => ({c, list: DB.accounts.filter(a => a.cat === c.key && (filter === "all" || !a.archived))})).filter(x => x.list.length)
@@ -6326,7 +6444,7 @@ VIEWS.konten = v => {
       $("#k-list").innerHTML = cs.map(({c, list, sum}) => {
         const k = "c:" + c.key, open = isOpen(k), nAuto = list.filter(isLive).length;
         return `<div class="card plat-card ${open ? "open" : ""}" data-card="${k}">
-          <button class="plat-head" type="button" data-tog="${k}" aria-expanded="${open}">${I.chev}${catChip(c.key)}<span class="t"><b>${esc(c.label)}</b><small>${list.length} Konto${list.length === 1 ? "" : "en"} · ${nAuto === list.length ? "automatisch" : nAuto ? `${nAuto} von ${list.length} automatisch` : "händisch"}</small></span><span class="num sum">${eur(sum)}</span></button>
+          <button class="plat-head" type="button" data-tog="${k}" aria-expanded="${open}">${I.chev}${catChip(c.key)}<span class="t"><b>${esc(c.label)}</b><small>${list.length} ${list.length === 1 ? "Konto" : "Konten"} · ${nAuto === list.length ? "automatisch" : nAuto ? `${nAuto} von ${list.length} automatisch` : "händisch"}</small></span><span class="num sum">${eur(sum)}</span></button>
           <div class="fold ${open ? "open" : ""}" data-fold="${k}"><div>${list.slice().sort(byVal).map(a => row(a, false)).join("")}</div></div></div>`;
       }).join("") || '<div class="card empty">Noch keine Konten.</div>';
     }
@@ -6458,7 +6576,7 @@ function goalChart(el, g, R) {
 function drawGoalList(box, onChange) {
   const gs = goalsSorted();
   if (!gs.length) {
-    box.innerHTML = `<div class="goal-empty"><div class="ge-ic" aria-hidden="true">🎯</div><div><b>Wo willst du hin?</b><p>Setz dir ein Ziel wie „1 Million mit 40“. Tracky zeigt dir jederzeit, ob du auf Kurs bist, wie viel du dafür im Monat brauchst und wann du es erreichst.</p></div>
+    box.innerHTML = `<div class="goal-empty"><div class="ge-ic" aria-hidden="true">${I.target}</div><div><b>Wo willst du hin?</b><p>Setz dir ein Ziel wie „1 Million mit 40“. Tracky zeigt dir jederzeit, ob du auf Kurs bist, wie viel du dafür im Monat brauchst und wann du es erreichst.</p></div>
       <div class="goal-presets">${[[1e6, 40, "1 Mio. mit 40"], [5e5, 35, "500.000 mit 35"], [1e5, null, "100.000 in 5 Jahren"]].map(([a, ag, l]) => `<button type="button" data-gp="${a}" data-ga="${ag ?? ""}">${l}</button>`).join("")}<button type="button" data-gp="">Eigenes Ziel …</button></div></div>`;
     $$("[data-gp]", box).forEach(b => b.onclick = () => goalDialog(null, b.dataset.gp ? {amount: +b.dataset.gp, age: b.dataset.ga ? +b.dataset.ga : null, by: b.dataset.ga ? null : addMonths(todayISO(), 60)} : {}, onChange));
     return;
@@ -6488,7 +6606,7 @@ function drawGoalList(box, onChange) {
           <div class="goal-kpi"><span class="eyebrow">Du sparst</span><b class="num">${eur0(R.save)}</b><small class="num ${R.save >= R.required ? "pos" : "neg"}">${st === "late" ? "&nbsp;" : R.save >= R.required ? `${eur0(R.save - R.required)} Puffer` : `${eur0(R.required - R.save)} zu wenig`}</small></div>
           <div class="goal-kpi"><span class="eyebrow">Prognose ${ag != null ? `mit ${ag}` : monY(R.by)}</span><b class="num">${eur0(st === "late" ? R.nw : R.proj)}</b><small>${pctGoal(st === "late" ? R.prog : R.projProg)} vom Ziel</small></div>
           <div class="goal-kpi"><span class="eyebrow">Ziel erreicht</span><b>${reachD ? monY(reachD) : "nicht absehbar"}</b><small>${reachD ? (ageAt(reachD) != null ? `mit ${ageAt(reachD)} · ` : "") + "in " + durS(R.reach) : "Sparrate erhöhen"}</small></div></div>`}
-        <div class="goal-coach t-${sc}"><span aria-hidden="true">${st === "done" ? "🎉" : st === "on" ? "💪" : st === "close" ? "👀" : "🧭"}</span><p>${goalCoach(g, R)}</p></div>`;
+        <div class="goal-coach t-${sc}"><span aria-hidden="true">${st === "done" ? I.trophy : st === "on" ? I.okCircle : I.compass}</span><p>${goalCoach(g, R)}</p></div>`;
       el.classList.toggle("still", !first); first = false;
       $("[data-gedit]", el).onclick = () => goalDialog(g, {}, onChange);
       $("[data-gsv]", el).textContent = eur0(save);
@@ -6516,7 +6634,7 @@ function drawGoalList(box, onChange) {
    Money that has to stay somewhere for a while (deposit bonus: "5.000 € 90 Tage halten → 200 €") or tokens/shares that
    are locked until a date (vesting, lock-up). A bar shows how much of the time is done and how long it still takes. */
 const lockList = () => DB.plan.locks || (DB.plan.locks = []);
-const LOCK_KIND = {bonus: ["🎁", "Bonus-Aktion", "#8B5CF6"], lock: ["🔒", "Sperrfrist", "#0EA5E9"]};
+const LOCK_KIND = {bonus: [I.gift, "Bonus-Aktion", "#8B5CF6"], lock: [I.lockIc, "Sperrfrist", "#0EA5E9"]};
 const daysL = n => `${n} Tag${n === 1 ? "" : "e"}`;
 function lockState(x) {
   const total = Math.max(1, daysUntil(x.end) - daysUntil(x.start)), left = Math.max(0, daysUntil(x.end)), done = Math.min(total, Math.max(0, total - daysUntil(x.end)));
@@ -6541,7 +6659,7 @@ function lockRow(x, compact) {
     <div class="lk-top"><span class="lk-ic" aria-hidden="true">${V.a ? accLogo(V.a) : ic}</span><span class="lk-nm"><b>${esc(x.name)}</b><small>${what || kl}</small></span><span class="lk-when ${S.st}">${when}</span></div>
     <div class="lk-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${S.total}" aria-valuenow="${S.done}" aria-label="${esc(x.name)}: ${S.done} von ${S.total} Tagen"><span style="width:${(S.st === "done" ? 100 : S.prog * 100).toFixed(1)}%"></span></div>
     <div class="lk-sub"><span class="num">${S.st === "soon" ? `${daysL(S.total)} ab ${fmtDate(x.start)}` : `Tag ${S.done} von ${S.total} · ${Math.round(S.prog * 100)} %`}</span><span class="num">${fmtDate(x.start)} → ${fmtDate(x.end)}</span></div>
-    ${short && S.st !== "done" ? `<div class="lk-warn">⚠ Auf dem Konto sind gerade nur ${eur0(V.value)} – für den Bonus müssen ${eur0(x.amount)} drauf bleiben.</div>` : ""}
+    ${short && S.st !== "done" ? `<div class="lk-warn">Auf dem Konto sind gerade nur ${eur0(V.value)} – für den Bonus müssen ${eur0(x.amount)} drauf bleiben.</div>` : ""}
     ${!compact && pa != null && S.st !== "done" ? `<div class="lk-pa">Der Bonus entspricht ${fmtPs.format(pa)} Zinsen p. a. auf ${eur0(x.amount)}.</div>` : ""}
     ${S.st === "end" ? `<div class="lk-act"><button class="btn sm primary" type="button" data-lkdone="${x.id}">${x.kind === "bonus" ? "Bonus erhalten" : "Erledigt"}</button></div>` : ""}
   </div>`;
@@ -6565,7 +6683,7 @@ function lockDone(x, redraw) {
 function drawLockList(el, redraw) {
   const L = lockList(), open = L.filter(x => !x.done).sort((a, b) => a.end.localeCompare(b.end)), done = L.filter(x => x.done).sort((a, b) => b.done.localeCompare(a.done));
   const bonusOpen = open.filter(x => x.kind === "bonus").reduce((t, x) => t + (+x.bonus || 0), 0), held = open.filter(x => x.kind === "bonus").reduce((t, x) => t + (+x.amount || 0), 0);
-  el.innerHTML = !L.length ? `<button class="ovg-cta lk-cta" type="button" data-lknew><span class="ge-ic sm" aria-hidden="true">⏳</span><span><b>Haltefrist oder Bonus eintragen</b><small>z. B. Robinhood: 5.000 € für 90 Tage halten und Bonus kassieren – oder Token, die bis zu einem Datum gesperrt sind</small></span>${I.chev}</button>`
+  el.innerHTML = !L.length ? `<button class="ovg-cta lk-cta" type="button" data-lknew><span class="ge-ic sm" aria-hidden="true">${I.hourglass}</span><span><b>Haltefrist oder Bonus eintragen</b><small>z. B. Robinhood: 5.000 € für 90 Tage halten und Bonus kassieren – oder Token, die bis zu einem Datum gesperrt sind</small></span>${I.chev}</button>`
     : `${open.length ? `<div class="lk-sum"><span><b class="num">${open.length}</b> laufend</span>${held ? `<span><b class="num">${eur0(held)}</b> gebunden</span>` : ""}${bonusOpen ? `<span><b class="num pos">+${eur0(bonusOpen)}</b> Boni in Aussicht</span>` : ""}${(n => n ? `<span>nächste Frist <b>${fmtDate(n.end)}</b></span>` : "")(open.find(x => x.end > todayISO()))}</div>` : ""}
       <div class="lk-list">${open.map(x => lockRow(x)).join("") || `<p class="muted" style="margin:0">Gerade läuft nichts.</p>`}</div>
       ${done.length ? `<details class="lk-done"><summary>Erledigt (${done.length})${done.some(x => x.bonus) ? ` · ${eur0(done.reduce((t, x) => t + (x.kind === "bonus" ? +x.bonus || 0 : 0), 0))} Boni kassiert` : ""}</summary><div class="lk-list">${done.map(x => lockRow(x, true)).join("")}</div></details>` : ""}`;
@@ -6585,7 +6703,7 @@ function lockDialog(x, after = () => go(true)) {
   const days0 = Math.max(1, daysUntil(d.end) - daysUntil(d.start));
   openDlg(`<div class="dlg-h"><h2>${isNew ? "Haltefrist eintragen" : "Haltefrist bearbeiten"}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
     <div class="dlg-b lk-dlg">
-      <div class="seg" id="lk-k" role="group" aria-label="Art"><button type="button" data-k="bonus">🎁 Bonus fürs Halten</button><button type="button" data-k="lock">🔒 Gesperrt bis</button></div>
+      <div class="seg" id="lk-k" role="group" aria-label="Art"><button type="button" data-k="bonus">Bonus fürs Halten</button><button type="button" data-k="lock">Gesperrt bis</button></div>
       <p class="hint" id="lk-kh" style="margin:0"></p>
       <div class="field"><label for="lk-n">Name</label><input class="input" id="lk-n" value="${esc(d.name)}" maxlength="50" placeholder="z. B. Robinhood Einzahlungsbonus"></div>
       <div class="row2"><div class="field"><label for="lk-acc">Konto <span class="muted">(optional)</span></label><select class="input" id="lk-acc"><option value="">–</option>${accs.map(a => `<option value="${a.id}" ${a.id === d.acc ? "selected" : ""}>${esc(a.name)}${a.provider && a.provider !== a.name ? " · " + esc(a.provider) : ""}</option>`).join("")}</select></div>
@@ -6659,7 +6777,7 @@ function drawSave(el, full = false) {
   if (!el) return;
   const again = () => drawSave(el, full), M = todayISO().slice(0, 7), mon = monthLabel(M).split(" ")[0];
   if (!DB.plan.saveGoal) {
-    el.innerHTML = `<button class="ovg-cta" type="button" data-svset><span class="ge-ic sm" aria-hidden="true">🐷</span><span><b>Sparziel für den Monat</b><small>z. B. 500 € zurücklegen – der Ring zeigt, wie weit du bist</small></span>${I.chev}</button>`;
+    el.innerHTML = `<button class="ovg-cta" type="button" data-svset><span class="ge-ic sm" aria-hidden="true">${SAVE_IC}</span><span><b>Sparziel für den Monat</b><small>z. B. 500 € zurücklegen – der Ring zeigt, wie weit du bist</small></span>${I.chev}</button>`;
     $("[data-svset]", el).onclick = () => saveGoalDialog(again); return;
   }
   const R = saveMonth(M), left = Math.max(0, R.goal - R.sum), days = -Math.round((parseD(todayISO()) - parseD(monthEnd(M))) / 864e5);
@@ -6668,11 +6786,11 @@ function drawSave(el, full = false) {
   if (full) {
     const ms = Array.from({length: 6}, (_, i) => shiftMonth(M, i - 5)).map(m => ({m, R: saveMonth(m)})), mx = Math.max(R.goal, ...ms.map(x => x.R.sum), 1);
     hist = `<div class="sv-hist" style="--g:${(R.goal / mx * 100).toFixed(1)}%">${ms.map(x => `<div title="${monthLabel(x.m)}: ${eur0(x.R.sum)}"><span class="sv-b"><i class="${x.R.sum >= R.goal ? "ok" : ""}" style="height:${(Math.max(0, x.R.sum) / mx * 100).toFixed(1)}%"></i></span><b class="num">${eur0(x.R.sum)}</b><small>${parseD(x.m + "-01").toLocaleDateString(LOCALE, {month: "short"})}</small></div>`).join("")}</div>
-      ${R.list.length ? `<div class="sv-list">${R.list.map(x => `<div class="split"><span>${esc(x.note || "Zurückgelegt")} <span class="muted num">· ${fmtDate(x.date)}</span></span><span class="inl"><b class="num">${eur(x.amount)}</b><button class="btn ghost sm icon" type="button" data-svrm="${esc(x.id)}" aria-label="Eintrag löschen">${I.trash}</button></span></div>`).join("")}</div>` : ""}`;
+      ${R.list.length ? `<div class="sv-list">${R.list.map(x => `<div class="split"><span>${esc(x.note || "Zurückgelegt")} <span class="muted num">· ${fmtDay(x.date)}</span></span><span class="inl"><b class="num">${eur(x.amount)}</b><button class="btn ghost sm icon" type="button" data-svrm="${esc(x.id)}" aria-label="Eintrag löschen">${I.trash}</button></span></div>`).join("")}</div>` : ""}`;
   }
   el.innerHTML = `<div class="card-h"><h2>Sparziel ${mon}</h2><button class="btn ghost sm" type="button" data-svset>${I.pencil} Ziel</button></div>
     <div class="card-b"><div class="sv">${saveRing(R)}<div class="sv-t"><b class="num">${eur0(R.sum)} <span class="muted">von ${eur0(R.goal)}</span></b>
-      <span>${left ? `noch ${eur0(left)} · ${days > 0 ? `${days} Tag${days === 1 ? "" : "e"} übrig` : "letzter Tag"}` : `<span class="pos">Geschafft${R.sum - R.goal >= 1 ? ` – ${eur0(R.sum - R.goal)} drüber` : ""} 🎉</span>`}</span></div>
+      <span>${left ? `noch ${eur0(left)} · ${days > 0 ? `${days} Tag${days === 1 ? "" : "e"} übrig` : "letzter Tag"}` : `<span class="pos">Geschafft${R.sum - R.goal >= 1 ? ` – ${eur0(R.sum - R.goal)} drüber` : ""}</span>`}</span></div>
       <button class="btn primary sv-add" type="button" data-svadd>${I.plus} Betrag</button></div>
       ${parts.length ? `<p class="hint sv-parts">${parts.join(" · ")}</p>` : ""}${hist}</div>`;
   $("[data-svset]", el).onclick = () => saveGoalDialog(again);
@@ -6726,7 +6844,7 @@ function ovGoalCard(el) {
   if (!el) return;
   const gs = goalsSorted();
   if (!gs.length) {
-    el.innerHTML = `<button class="ovg-cta" type="button" id="ovg-new"><span class="ge-ic sm" aria-hidden="true">🎯</span><span><b>Setz dir ein Vermögensziel</b><small>z. B. 1 Million mit 40 – und sieh jederzeit, ob du auf Kurs bist</small></span>${I.chev}</button>`;
+    el.innerHTML = `<button class="ovg-cta" type="button" id="ovg-new"><span class="ge-ic sm" aria-hidden="true">${I.target}</span><span><b>Setz dir ein Vermögensziel</b><small>z. B. 1 Million mit 40 – und sieh jederzeit, ob du auf Kurs bist</small></span>${I.chev}</button>`;
     $("#ovg-new", el).onclick = () => goalDialog(null, {amount: 1e6, age: 40}, () => { location.hash = "#planung"; });
     return;
   }
@@ -6808,7 +6926,7 @@ VIEWS.planung = v => {
     <section class="card goals" id="goals" data-pt="ziele"><div class="card-h"><h2>Vermögensziele</h2><button class="btn sm primary" type="button" id="g-add">${I.plus} Ziel</button></div><div class="card-b goal-list" id="goals-b"></div></section>
     <section class="card locks" id="locks" data-pt="ziele"><div class="card-h"><h2 class="inl">${I.lockIc}Haltefristen & Boni</h2><button class="btn sm primary" type="button" id="lk-add">${I.plus} Frist</button></div><div class="card-b" id="locks-b"></div></section>
     <section class="card" data-pt="ziele"><div class="card-h"><h2>Meilensteine</h2><span class="muted" style="font-size:12.5px">bei Ø ${G ? eur0(G.perMonth) : "–"} pro Monat</span></div><div class="card-b" id="miles"></div></section>
-    <section class="card fire" id="fire" data-pt="freiheit"><div class="card-h"><h2>🔥 Finanzielle Freiheit</h2><span class="chip txt" id="fire-chip"></span></div>
+    <section class="card fire" id="fire" data-pt="freiheit"><div class="card-h"><h2>Finanzielle Freiheit</h2><span class="chip txt" id="fire-chip"></span></div>
       <div class="card-b" style="display:grid;gap:16px">
         <div class="fire-hero"><div><div class="eyebrow">Dein Freiheits-Ziel</div><div class="fire-big num" id="fire-target"></div><div class="muted" id="fire-sub"></div></div><div class="fire-ring" id="fire-ring"></div></div>
         <div class="fire-in">
@@ -6855,7 +6973,7 @@ VIEWS.planung = v => {
     $("#fire-sub").textContent = `= ${eur0(c.exp * 12)} Ausgaben im Jahr ÷ ${fmtPs.format(c.wr)} Entnahme`;
     const rr = 34, cc = 2 * Math.PI * rr;
     $("#fire-ring").innerHTML = `<svg viewBox="0 0 84 84" width="96" height="96" role="img" aria-label="${fmtPs.format(pct)} erreicht"><circle cx="42" cy="42" r="${rr}" fill="none" stroke="var(--surface-2)" stroke-width="9"/><circle cx="42" cy="42" r="${rr}" fill="none" stroke="url(#fire-g)" stroke-width="9" stroke-linecap="round" stroke-dasharray="${cc * pct} ${cc}" transform="rotate(-90 42 42)"/><defs><linearGradient id="fire-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F59E0B"/><stop offset="1" stop-color="#EF4444"/></linearGradient></defs><text x="42" y="47" text-anchor="middle" font-size="16" font-weight="800" fill="currentColor">${Math.floor(R.prog * 100)} %</text></svg>`;
-    const chip = $("#fire-chip"); chip.textContent = R.months <= 0 ? "frei! 🎉" : isFinite(R.months) ? "frei " + when(R.months) : "Sparrate erhöhen"; chip.className = "chip txt " + (R.months <= 0 ? "pos" : isFinite(R.months) ? "" : "warn");
+    const chip = $("#fire-chip"); chip.textContent = R.months <= 0 ? "frei!" : isFinite(R.months) ? "frei " + when(R.months) : "Sparrate erhöhen"; chip.className = "chip txt " + (R.months <= 0 ? "pos" : isFinite(R.months) ? "" : "warn");
     const gain = isFinite(R.months) && isFinite(R.moreMonths) ? R.months - R.moreMonths : NaN;
     $("#fire-kpis").innerHTML = kpi("Noch", R.months <= 0 ? "erreicht" : eur0(Math.max(0, R.target - nwNow)), `${fmtPs.format(pct)} von ${eur0(R.target)}`)
       + kpi("Frei in", yrs(R.months), when(R.months) || "&nbsp;")
@@ -6988,26 +7106,30 @@ VIEWS.daten = v => {
   setTimeout(() => { const el = $("#rp-list"); if (el) drawRestorePoints(el); const hc = $("#hc-card"); if (hc) { drawHealth(hc); $("#hc-re").onclick = () => { drawHealth(hc); toast("Neu geprüft"); }; } }, 0);
   v.innerHTML = `<div class="head"><div><h1>Daten & Einstellungen</h1><p>Darstellung wählen und Daten sichern. ${MODE === "server" ? "Der Server legt zusätzlich jeden Tag eine Sicherung im Ordner „backups“ an." : ""}</p></div></div>
     <div class="card"><div class="card-h"><h2>Gesundheitscheck</h2><button class="btn ghost sm" type="button" id="hc-re">${I.refresh} Neu prüfen</button></div><div class="card-b" id="hc-card"></div></div>
-    <div class="card" id="lock-card"></div>
-    <div class="card"><div class="card-h"><h2>Wiederherstellungspunkte</h2><span class="muted" style="font-size:12.5px">nur auf diesem Gerät</span></div><div class="card-b"><p class="sub" style="margin:0 0 10px">Tracky sichert automatisch einmal am Tag und vor jedem Import, jeder Bewertung, „Depot einfügen“ und vor dem Übernehmen vom anderen Gerät. Die letzten ${RP.max} bleiben.</p><div id="rp-list"><p class="muted" style="margin:0">Wird geladen …</p></div></div></div>
-    <div class="card" id="sync-card"></div>
-    <div class="card"><div class="card-b" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h3 style="margin:0 0 2px">App-Version</h3><p class="sub" style="margin:0" id="ver-info">Version ${APP_VERSION.replace("tracky-v", "")} · wird geprüft …</p></div><button class="btn" type="button" id="ver-reload">${I.refresh} App aktualisieren</button></div></div>
-    <div class="card"><div class="card-h"><h2>Einkommensquellen</h2><span class="muted" style="font-size:12.5px">Webseite eintragen, dann erscheint das Logo</span></div><div class="card-b" id="src-list"></div></div>
+    <section class="set-g"><h2 class="set-h">App</h2><div class="set-l">
     <div class="card"><div class="card-h"><h2>Darstellung</h2></div><div class="card-b" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
       <span class="sub">Hell, dunkel oder wie dein Gerät eingestellt ist. Die Auswahl bleibt gespeichert.</span><div class="seg theme-seg" data-labels="1" role="group" aria-label="Darstellung"></div></div></div>
-    <div class="grid-2e">
+    <div class="card" id="lock-card"></div>
+    <div class="card"><div class="card-b" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h3 style="margin:0 0 2px">App-Version</h3><p class="sub" style="margin:0" id="ver-info">Version ${APP_VERSION.replace("tracky-v", "")} · wird geprüft …</p></div><button class="btn" type="button" id="ver-reload">${I.refresh} Aktualisieren</button></div></div>
+    </div></section>
+    <section class="set-g"><h2 class="set-h">Daten sichern</h2><div class="set-l">
+    <div class="card" id="sync-card"></div>
+      <div class="card"><div class="card-h"><h2>Sichern & Wiederherstellen</h2></div><div class="card-b actions">
+        <button class="btn primary" type="button" id="d-exp">${I.download} Sichern</button>
+        <button class="btn" type="button" id="d-imp">${I.upload} Importieren</button>
+        <button class="btn danger" type="button" id="d-reset">Alles löschen</button>
+      </div></div>
+    <div class="card"><div class="card-h"><h2>Wiederherstellungspunkte</h2><span class="muted" style="font-size:12.5px">nur auf diesem Gerät</span></div><div class="card-b"><p class="sub" style="margin:0 0 10px">Tracky sichert automatisch einmal am Tag und vor jedem Import, jeder Bewertung, „Depot einfügen“ und vor dem Übernehmen vom anderen Gerät. Die letzten ${RP.max} bleiben.</p><div id="rp-list"><p class="muted" style="margin:0">Wird geladen …</p></div></div></div>
       <div class="card"><div class="card-h"><h2>Speicherort</h2></div><div class="card-b" style="display:grid;gap:10px">
         ${MODE === "server" ? `<p style="margin:0">Alle Daten liegen in der Datei <b>data.json</b> im Programmordner auf deinem Computer.</p>`
           : `<p style="margin:0">Deine Daten liegen nur in diesem Browser auf diesem Gerät. Sie werden nirgends hochgeladen, auch nicht zu GitHub. Die App fragt nur Kurse und Wallet-Guthaben bei Yahoo Finance, CoinGecko und den Blockchain-Diensten ab.</p>
              <div class="msg">Wenn du die Browserdaten löschst, sind auch deine Bewertungen weg. Lade deshalb regelmäßig ein Backup herunter. Mit dem Backup kannst du die Daten auch auf einem anderen Gerät importieren, zum Beispiel am Handy.</div>`}
         <p class="muted" style="margin:0">${DB.accounts.length} Konten · ${DB.accounts.filter(a => !a.archived).length} aktiv · ${allHoldings().length} Live-Positionen · ${DB.snapshots.length} Bewertungen</p>
       </div></div>
-      <div class="card"><div class="card-h"><h2>Sichern & Wiederherstellen</h2></div><div class="card-b actions">
-        <button class="btn primary" type="button" id="d-exp">${I.download} Backup herunterladen</button>
-        <button class="btn" type="button" id="d-imp">${I.upload} Backup importieren</button>
-        <button class="btn danger" type="button" id="d-reset">Alle Daten löschen</button>
-      </div></div>
-    </div>`;
+    </div></section>
+    <section class="set-g"><h2 class="set-h">Inhalte</h2><div class="set-l">
+    <div class="card"><div class="card-h"><h2>Einkommensquellen</h2><span class="muted" style="font-size:12.5px">Webseite eintragen, dann erscheint das Logo</span></div><div class="card-b" id="src-list"></div></div>
+    </div></section>`;
   applyTheme();
   drawSyncCard(); drawLockCard();
   const drawSources = () => {
@@ -7063,7 +7185,7 @@ $("#file-in").onchange = async e => {
         Object.entries(fs.sources || {}).forEach(([ty, list]) => (list || []).forEach(nm => rememberSource(ty, nm)));
         Object.entries(fs.sourceDomains || {}).forEach(([k, d]) => { if (!ls.sourceDomains[k]) ls.sourceDomains[k] = d; });
       }
-      save(true); dlg.close(); toast(`${n} Konto${n === 1 ? "" : "en"} aktualisiert`); go(); refreshQuotes(true);
+      save(true); dlg.close(); toast(`${n} ${n === 1 ? "Konto" : "Konten"} aktualisiert`); go(); refreshQuotes(true);
     };
   } catch { toast("Die Datei ist kein gültiges Backup"); }
 };
@@ -7077,7 +7199,7 @@ async function drawLockCard() {
   if (!Lock.on()) {
     el.innerHTML = `<div class="card-h"><h2 class="inl">${I.lockIc}App-Sperre</h2><span class="chip">aus</span></div>
       <div class="card-b" style="display:grid;gap:12px"><p class="sub" style="margin:0">Beim Öffnen fragt Tracky nach ${sup ? bioName : "einer PIN"}${sup ? ", falls das nicht klappt nach einer PIN" : ""}. Praktisch, wenn dein Handy mal entsperrt herumliegt.</p>
-        <div class="actions"><button class="btn primary" type="button" id="lock-on">${I.lockIc} App-Sperre einschalten</button></div>${privSwitch()}
+        <div class="actions"><button class="btn primary" type="button" id="lock-on">${I.lockIc} Einschalten</button></div>${privSwitch()}
         ${!sup ? `<p class="hint" style="margin:0">${bioName} ist in diesem Browser nicht verfügbar. Auf dem iPhone funktioniert es in der installierten Tracky-App.</p>` : ""}</div>`;
     bindPrivSwitch();
     $("#lock-on").onclick = () => {
@@ -7149,8 +7271,8 @@ function drawSyncCard() {
     el.innerHTML = `<div class="card-h"><h2>Sync zwischen Geräten</h2><span class="chip">aus</span></div>
       <div class="card-b" style="display:grid;gap:12px">
         <p class="sub" style="margin:0">Damit Laptop und iPhone dieselben Daten haben, speichert Tracky eine <b>verschlüsselte</b> Kopie in einem privaten Gist deines GitHub-Kontos. Verschlüsselt wird auf deinem Gerät mit einem Passwort, das nur du kennst. GitHub sieht nur Zeichensalat.</p>
-        <div class="actions"><button class="btn primary" type="button" id="sync-new">Auf diesem Gerät einrichten</button><button class="btn" type="button" id="sync-join">Mit anderem Gerät verbinden</button></div>
-        <p class="hint" style="margin:0">Einrichten machst du einmal auf dem Gerät mit deinen Daten (Laptop). Auf dem iPhone wählst du danach „Mit anderem Gerät verbinden“, und zwar in der installierten Tracky-App, nicht in Safari: Beide haben getrennte Speicher.</p>
+        <div class="actions"><button class="btn primary" type="button" id="sync-new">Einrichten</button><button class="btn" type="button" id="sync-join">Verbinden</button></div>
+        <p class="hint" style="margin:0">Einrichten machst du einmal auf dem Gerät mit deinen Daten (Laptop). Auf dem iPhone wählst du danach „Verbinden“, und zwar in der installierten Tracky-App, nicht in Safari: Beide haben getrennte Speicher.</p>
       </div>`;
     $("#sync-new").onclick = syncSetupDialog; $("#sync-join").onclick = syncJoinDialog;
     return;
@@ -7207,7 +7329,7 @@ async function syncPairDialog() {
   openDlg(`<div class="dlg-h"><h2>Weiteres Gerät verbinden</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
     <div class="dlg-b">
       <ol class="steps"><li>Auf dem iPhone Tracky öffnen und zum Home-Bildschirm hinzufügen (Teilen → „Zum Home-Bildschirm“). Dann die <b>App</b> öffnen.</li>
-        <li>In der App: <b>Daten &amp; Einstellungen → Mit anderem Gerät verbinden → Mit Kamera scannen</b> und diesen QR-Code scannen. Nicht mit der Kamera-App, die kann mit dem Code nichts anfangen.</li>
+        <li>In der App: <b>Daten &amp; Einstellungen → Verbinden → Mit Kamera scannen</b> und diesen QR-Code scannen. Nicht mit der Kamera-App, die kann mit dem Code nichts anfangen.</li>
         <li>Dein Sync-Passwort eingeben, fertig. Alternativ den Code unten kopieren, per AirDrop schicken und einfügen.</li></ol>
       <div style="display:grid;justify-items:center;gap:10px"><div id="qr" style="background:#fff;padding:12px;border-radius:var(--r-m);width:244px;height:244px"></div></div>
       <div class="field"><label for="pc">Verbindungscode</label><div style="display:flex;gap:8px"><input class="input mono" id="pc" readonly value="${esc(code)}"><button class="btn" type="button" id="pc-copy">Kopieren</button></div>
@@ -7406,7 +7528,7 @@ function platformDialog(key, done = () => go(true), focusId) {
   openDlg(`<div class="dlg-h"><h2 class="inl" style="gap:10px;min-width:0">${platLogo(p)}<span style="overflow:hidden;text-overflow:ellipsis">${esc(title)}</span></h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
     <div class="dlg-b" style="display:grid;gap:14px">
       <div class="split"><span class="muted">${accs.length} Kategorie${accs.length === 1 ? "" : "n"} · ${accs.reduce((t, a) => t + a.holdings.length, 0)} Positionen</span><b class="num" style="font-size:20px">${eur(tot)}</b></div>
-      <div><button class="btn sm" type="button" id="pl-addtog" aria-expanded="${!(accs.reduce((t, a) => t + a.holdings.length, 0))}" style="width:100%">${I.plus} Position hinzufügen</button>
+      <div><button class="btn sm" type="button" id="pl-addtog" aria-expanded="${!(accs.reduce((t, a) => t + a.holdings.length, 0))}" style="width:100%">${I.plus} Position</button>
         <div class="fold ${accs.reduce((t, a) => t + a.holdings.length, 0) ? "" : "open"}" id="pl-addfold"><div><div class="plat-cats" style="margin-top:10px">${DB.categories.map(c => `<button class="plat-cat" type="button" data-pcat="${esc(c.key)}">${catChip(c.key, "sm")}<span>${esc(c.label)}</span></button>`).join("")}</div>
         <p class="hint" style="margin:6px 0 2px">Aktien, Krypto und Edelmetalle suchst du mit Live-Kurs; bei allen anderen trägst du einen Betrag ein. Jede Position landet in der passenden Kategorie, fehlende Kategorien legt Tracky an.</p></div></div></div>
       ${accs.map(a => `<div class="plat-sec" data-sec="${a.id}">
@@ -7769,7 +7891,7 @@ function categoryDialog(done) {
       <div class="dlg-b">${cats.map((c, i) => `<div style="display:flex;gap:8px;align-items:center">${catChip(c.key)}<input class="input" data-i="${i}" value="${esc(c.label)}" aria-label="Kategorie ${i + 1}">
         <button class="btn ghost sm" type="button" data-up="${i}" ${i ? "" : "disabled"} aria-label="Nach oben">↑</button>
         ${DB.accounts.some(a => a.cat === c.key) ? "" : `<button class="btn ghost sm danger" type="button" data-rm="${i}" aria-label="Entfernen">${I.x}</button>`}</div>`).join("")}
-        <button class="btn sm" type="button" id="c-add" style="justify-self:start">${I.plus} Kategorie hinzufügen</button>
+        <button class="btn sm" type="button" id="c-add" style="justify-self:start">${I.plus} Kategorie</button>
         <p class="hint" style="margin:0">Jede Kategorie hat eine feste Farbe und ein festes Symbol. Kategorien mit Konten können nicht entfernt werden.</p></div>
       <div class="dlg-f"><div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
     const sync = () => $$("input[data-i]", dlg).forEach(i => cats[+i.dataset.i].label = i.value);
@@ -7784,8 +7906,10 @@ function categoryDialog(done) {
 /* ================= Theme & boot ================= */
 const THEMES = [["light", "Hell", I.sun], ["dark", "Dunkel", I.moon], ["system", "System", I.monitor]];
 let theme = store.get("theme", "system");
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme());
 function applyTheme() {
   theme === "system" ? document.documentElement.removeAttribute("data-theme") : document.documentElement.setAttribute("data-theme", theme);
+  $('meta[name="theme-color"]')?.setAttribute("content", getComputedStyle(document.documentElement).getPropertyValue("--bg").trim());
   $$(".theme-seg").forEach(el => {
     el.innerHTML = THEMES.map(([k, l, ic]) => `<button type="button" data-theme-set="${k}" aria-pressed="${theme === k}" title="${l}" aria-label="Darstellung ${l}">${ic}${el.dataset.labels ? l : ""}</button>`).join("");
     $$("button", el).forEach(b => b.onclick = () => { theme = b.dataset.themeSet; store.set("theme", theme); applyTheme(); resizeFns.forEach(f => f()); });
@@ -7794,7 +7918,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v84";
+const APP_VERSION = "tracky-v85";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));

@@ -1,1 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Tracky"><title>Tracky</title><g transform="translate(0 0) scale(1)"><rect width="64" height="64" rx="15" fill="#0B0F1A"/><path d="M15 43.5 L26.5 30.5 L35 37.5 L49 21" fill="none" stroke="#34D399" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Tracky"><title>Tracky</title>
+<defs><linearGradient id="g" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#FFE48A"/><stop offset=".5" stop-color="#F3B72E"/><stop offset="1" stop-color="#C98412"/></linearGradient>
+<linearGradient id="f" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#E9A721"/><stop offset="1" stop-color="#FFD766"/></linearGradient>
+<clipPath id="c"><rect x="0" y="0" width="512" height="372"/></clipPath><clipPath id="r"><rect width="512" height="512" rx="112"/></clipPath></defs>
+<g clip-path="url(#r)"><rect width="512" height="512" fill="#0F6B4F"/><rect y="372" width="512" height="140" fill="#0B5540"/>
+<g transform="translate(256 256) scale(1) translate(-256 -256)">
+<rect x="68" y="350" width="376" height="44" rx="22" fill="#04251B"/>
+<g clip-path="url(#c)"><circle cx="256" cy="238" r="158" fill="url(#g)"/><circle cx="256" cy="238" r="126" fill="url(#f)"/><circle cx="256" cy="238" r="126" fill="none" stroke="#B87710" stroke-width="7"/>
+<path d="M176 280 L228 226 L268 258 L336 182" fill="none" stroke="#FFF1B8" stroke-width="30" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 6)"/>
+<path d="M176 280 L228 226 L268 258 L336 182" fill="none" stroke="#7A4A05" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M136 172 A138 138 0 0 1 214 106" fill="none" stroke="#FFF6D2" stroke-width="13" stroke-linecap="round"/></g>
+<path d="M90 372 H422" stroke="#04251B" stroke-width="6"/></g></g></svg>

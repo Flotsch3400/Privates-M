@@ -7,7 +7,7 @@ test.beforeEach(async ({context}) => offline(context));
 test("Suche findet Konten und springt hin", async ({page}, info) => {
   const errors = await openWithDemo(page);
   if (info.project.name === "desktop") await page.keyboard.press("Control+k");
-  else await page.locator(".mobile-top [data-search]").click();
+  else await page.locator(".tb-search").click();
   await expect(page.locator("#q-in")).toBeFocused();
   await page.keyboard.type("tagesgeld");
   await expect(page.locator(".q-item").first()).toContainText("Tagesgeld Demo");
