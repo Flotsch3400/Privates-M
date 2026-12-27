@@ -47,7 +47,7 @@ test("Plus-Menü: die vier zuletzt benutzten oben, der Rest in fester Reihenfolg
   const g = await page.$$eval("dialog .qa-grid", l => l.map(x => [...x.querySelectorAll("[data-qa]")].map(b => b.dataset.qa)));
   expect(g).toHaveLength(2); expect(g[0].length).toBeLessThanOrEqual(4);
   expect(g[0].slice(0, 2)).toEqual(["position", "geschenk"]);
-  expect(new Set(g.flat()).size).toBe(g.flat().length); expect(g.flat()).toHaveLength(17);
+  expect(new Set(g.flat()).size).toBe(g.flat().length); expect(g.flat()).toHaveLength(18);
   await page.click('[data-qa="umbuchung"]');
   await page.evaluate(() => { const u = store.get("used", {}); u.position = u.geschenk = "2020-01-01"; store.set("used", u); quickDialog(); });
   await expect(page.locator("dialog [data-qa]").first()).toHaveAttribute("data-qa", "umbuchung");

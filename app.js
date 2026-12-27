@@ -159,6 +159,14 @@ I.globe = svg('<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 
 I.trendingDown = svg('<polyline points="22 17 13.5 8.5 8.5 13.5 2 7"/><polyline points="16 17 22 17 22 11"/>');
 I.play = svg('<polygon points="6 3 20 12 6 21 6 3" fill="currentColor"/>');
 I.swap = svg('<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>');
+I.cart = svg('<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>');
+I.bag = svg('<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>');
+I.car = svg('<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.300-1.400-2.200-2.300c-.5-.4-1.100-.7-1.800-.7H5c-.6 0-1.100.4-1.400.9l-1.400 2.900A3.700 3.700 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>');
+I.heart = svg('<path d="M19 14c1.490-1.460 3-3.210 3-5.500A5.500 5.500 0 0 0 16.500 3c-1.760 0-3 .5-4.500 2-1.500-1.500-2.740-2-4.500-2A5.500 5.500 0 0 0 2 8.500c0 2.300 1.500 4.050 3 5.500l7 7Z"/>');
+I.repeat = svg('<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>');
+I.receipt = svg('<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 8h8"/><path d="M8 12h8"/><path d="M8 16h5"/>');
+I.pack = svg('<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.730l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.730z"/><path d="M12 22V12"/><path d="m3.300 7 8.700 5 8.700-5"/><path d="m7.500 4.270 9 5.150"/>');
+I.shield = svg('<path d="M20 13c0 5-3.500 7.500-7.660 8.950a1 1 0 0 1-.67-.01C7.500 20.500 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.500-1.200 6.240-2.720a1.170 1.170 0 0 1 1.520 0C14.510 3.810 17 5 19 5a1 1 0 0 1 1 1z"/>');
 I.clock = svg('<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>');
 // [route, label, icon, short label, group, shown in the phone tab bar]
 const NAV = [
@@ -168,6 +176,7 @@ const NAV = [
   ["krypto", "Krypto", I.bitcoin, "Krypto", "Vermögen", false],
   ["edelmetalle", "Edelmetalle", I.coins, "Edelmetalle", "Vermögen", false],
   ["einkommen", "Einkommen", I.banknote, "Einkommen", "Vermögen", true],
+  ["ausgaben", "Ausgaben", I.receipt, "Ausgaben", "Vermögen", false],
   ["lieferando", "Lieferando", `<span class="lf-ic" aria-hidden="true">${I.utensils}<img src="https://www.google.com/s2/favicons?domain=lieferando.at&sz=64" alt="" referrerpolicy="no-referrer" onload="this.classList.add('ok')" onerror="this.remove()"></span>`, "Lieferando", "Vermögen", true],
   ["gutscheine", "Gutscheine", I.gift, "Gutscheine", "Vermögen", false],
   ["gratis", "Gratis", I.sparkles, "Gratis", "Vermögen", false],
@@ -181,8 +190,8 @@ const NAV = [
 ];
 
 /* "Mehr" on the phone: coloured tiles in groups. The bar below holds the overview plus three pages of your choice. */
-const TILE_GROUPS = [["Vermögen", ["uebersicht", "konten", "aktien", "krypto", "edelmetalle", "planung"]], ["Alltag", ["einkommen", "lieferando", "gutscheine", "gratis", "sport", "zuletzt"]], ["Verwalten", ["bewertung", "verlauf", "daten"]]];
-const TILE_C = {uebersicht: "#059669", konten: "#2563EB", aktien: "#EA580C", krypto: "#B7791F", edelmetalle: "#A16207", planung: "#DB2777", einkommen: "#16A34A", lieferando: "#FF8000", gutscheine: "#7C3AED", gratis: "#0891B2", sport: "#4D7C0F", zuletzt: "#0D9488", bewertung: "#059669", verlauf: "#64748B", daten: "#475569"};
+const TILE_GROUPS = [["Vermögen", ["uebersicht", "konten", "aktien", "krypto", "edelmetalle", "planung"]], ["Alltag", ["einkommen", "ausgaben", "lieferando", "gutscheine", "gratis", "sport", "zuletzt"]], ["Verwalten", ["bewertung", "verlauf", "daten"]]];
+const TILE_C = {uebersicht: "#059669", konten: "#2563EB", aktien: "#EA580C", krypto: "#B7791F", edelmetalle: "#A16207", planung: "#DB2777", einkommen: "#16A34A", ausgaben: "#B45309", lieferando: "#FF8000", gutscheine: "#7C3AED", gratis: "#0891B2", sport: "#4D7C0F", zuletzt: "#0D9488", bewertung: "#059669", verlauf: "#64748B", daten: "#475569"};
 const BAR_DEF = ["konten", "einkommen", "lieferando"];
 const barKeys = () => { const k = String(DB?.ui?.bar || "").split(",").filter((x, i, a) => x !== "uebersicht" && a.indexOf(x) === i && NAV.some(n => n[0] === x && !n[6])); return k.length === 3 ? k : BAR_DEF; };
 
@@ -223,7 +232,7 @@ function migrate() {
   p.budget ||= {income: 0, expenses: 0}; p.cashflows ||= []; p.locks ||= [];
   const inc = DB.income ||= {};
   inc.entries ||= []; inc.orders ||= []; inc.deals ||= []; inc.settings ||= {}; inc.vouchers ||= [];
-  DB.giftcards ||= []; DB.freebies ||= []; DB.lasts ||= [];
+  DB.giftcards ||= []; DB.freebies ||= []; DB.lasts ||= []; DB.spends ||= []; DB.spendRec ||= [];
   if (inc.settings.discount == null) inc.settings.discount = 0.1;
   if (inc.settings.serviceRate == null) inc.settings.serviceRate = 0.025;
   if (inc.settings.serviceCap == null) inc.settings.serviceCap = 0.89;
@@ -334,7 +343,7 @@ function mergeStates(base, mine, theirs, newer) {
   once(d => d.income?.entries, (d, l) => { d.income = {...d.income, entries: l}; }, (x, y) => eqv({...x, id: 0}, {...y, id: 0}));
   return {data: JSON.parse(JSON.stringify(data)), conflicts, doubles};
 }
-const MERGE_AREA = {accounts: "Konto", snapshots: "Bewertung", categories: "Kategorie", income: "Einkommen", plan: "Planung", sport: "Sport", giftcards: "Gutschein", freebies: "Gratis", lasts: "Zuletzt", transfers: "Umbuchung", ui: "Ansicht"};
+const MERGE_AREA = {accounts: "Konto", snapshots: "Bewertung", categories: "Kategorie", income: "Einkommen", plan: "Planung", sport: "Sport", giftcards: "Gutschein", freebies: "Gratis", lasts: "Zuletzt", spends: "Ausgabe", spendRec: "Fixe Ausgabe", transfers: "Umbuchung", ui: "Ansicht"};
 const MERGE_FIELD = {goal: "Sparziel", auto: "Dauerauftrag", bar: "Untere Leiste", amount: "Betrag", value: "Wert", date: "Datum", source: "Quelle", note: "Notiz", name: "Name", qty: "Menge", min: "Dauer (min)", km: "Kilometer", shop: "Shop", item: "Was", expires: "Gültig bis", type: "Art", cost: "Einstand", target: "Ziel", provider: "Plattform", cat: "Kategorie", expenses: "Ausgaben", income: "Einnahmen", restaurant: "Restaurant", participants: "Teilnehmer", hide: "Ausgeblendet", hidden: "Ausgeblendet"};
 /** One line per field that was changed on both devices: what counts now and what it replaced. */
 function mergeRow(c, newer, here, there) {
@@ -1448,11 +1457,11 @@ function barDialog(slot = 0) {
 }
 const narrow = () => matchMedia("(max-width: 760px)").matches;
 /* ---------- hold a tab for its shortcuts ---------- */
-const HOLD = {uebersicht: ["bewertung", "rueckblick", "umbuchung"], konten: ["plattform", "position", "umbuchung", "import"], aktien: ["position", "import"], krypto: ["position"], edelmetalle: ["position"], einkommen: ["gehalt", "zinsen", "cashback", "geschenk"],
+const HOLD = {ausgaben: ["ausgabe", "ausgabeimport"], uebersicht: ["ausgabe", "bewertung", "rueckblick", "umbuchung"], konten: ["plattform", "position", "umbuchung", "import"], aktien: ["position", "import"], krypto: ["position"], edelmetalle: ["position"], einkommen: ["gehalt", "zinsen", "cashback", "geschenk"],
   lieferando: ["order"], gutscheine: ["gutschein"], gratis: ["gratis"], planung: ["sparen"], sport: ["sport", "stoppuhr"], zuletzt: ["zuletzt"], verlauf: ["bewertung", "rueckblick"], daten: ["suche", "leiste"], bewertung: ["bewertung"], mehr: ["suche", "leiste", "privat"]};
 function holdMenu(a) {
   const k = a.id === "tab-more" ? "mehr" : a.getAttribute("href").slice(1);
-  const all = [...quickActs(), ["gutschein", I.gift, "Gutschein", "", () => giftDialog(null, () => go(true))], ["suche", I.search, "Suchen", "", openSearch], ["leiste", I.pencil, "Leiste anpassen", "", () => barDialog()], ["privat", PRIV ? I.eye : I.eyeOff, PRIV ? "Beträge zeigen" : "Beträge ausblenden", "", () => $(".mobile-top [data-priv]").click()]];
+  const all = [...quickActs(), ["ausgabeimport", I.paste, "Mehrere einfügen", "", () => spendImport(() => go(true))], ["gutschein", I.gift, "Gutschein", "", () => giftDialog(null, () => go(true))], ["suche", I.search, "Suchen", "", openSearch], ["leiste", I.pencil, "Leiste anpassen", "", () => barDialog()], ["privat", PRIV ? I.eye : I.eyeOff, PRIV ? "Beträge zeigen" : "Beträge ausblenden", "", () => $(".mobile-top [data-priv]").click()]];
   const l = (HOLD[k] || []).map(x => all.find(q => q[0] === x)).filter(Boolean); if (!l.length) return;
   plusMenu(false); $("#holdm")?.remove(); haptic();
   const b = a.getBoundingClientRect(), m = document.createElement("div"), left = b.left + b.width / 2 < innerWidth / 2;
@@ -1650,7 +1659,7 @@ function usedAt() {
   const t = todayISO(), at = {}, put = (k, d) => { if (d && d <= t && d > (at[k] || "")) at[k] = d; }, all = (k, l) => (l || []).forEach(x => put(k, x.date));
   DB.income.entries.forEach(e => { if (!/^Bonus:/.test(e.note || "")) put(e.type, e.date); });
   DB.income.deals.forEach(d => put("deal", d.sellDate || d.buyDate));
-  all("order", DB.income.orders); all("gratis", DB.freebies); all("sparen", DB.plan.saves); all("sport", spSessions()); all("umbuchung", DB.transfers); all("bewertung", DB.snapshots); (DB.lasts || []).forEach(x => all("zuletzt", x.log));
+  all("order", DB.income.orders); all("gratis", DB.freebies); all("ausgabe", DB.spends); all("sparen", DB.plan.saves); all("sport", spSessions()); all("umbuchung", DB.transfers); all("bewertung", DB.snapshots); (DB.lasts || []).forEach(x => all("zuletzt", x.log));
   Object.entries(store.get("used", {})).forEach(([k, d]) => { if (d > (at[k] || "")) at[k] = d; });
   return at;
 }
@@ -1658,6 +1667,7 @@ function usedAt() {
 const byUsed = (rows, key = r => r[0]) => { const at = usedAt(); return [...rows].sort((a, b) => (at[key(b)] || "").localeCompare(at[key(a)] || "")); };
 /** Quick actions behind the floating + button (phone). */
 const quickActs = () => [
+    ["ausgabe", I.receipt, "Ausgabe", "Betrag, Kategorie, fertig", () => spendDialog(null, () => go(true))],
     ["bewertung", I.plusCircle, "Neue Bewertung", "Monatsabschluss", () => { dlg.close(); location.hash = "#bewertung"; }],
     ["gehalt", I.briefcase, "Gehalt", DB.income.settings.employer || "Einkommen", () => entryDialog("gehalt", null, () => go(true))],
     ["zinsen", I.landmark, "Zinsen", "Einkommen", () => entryDialog("zinsen", null, () => go(true))],
@@ -2379,6 +2389,8 @@ function searchItems() {
   const after = fn => () => { dlg.close(); setTimeout(fn, 30); };
   const nav = k => after(() => { location.hash = "#" + k; if (route === k) go(); });
   // actions
+  add("Aktionen", "Ausgabe eintragen", "Betrag und Kategorie", I.receipt, after(() => spendDialog(null, () => go(true))), "ausgeben bezahlt einkauf supermarkt geld kosten");
+  add("Aktionen", "Ausgaben einfügen", "Mehrere Zeilen oder CSV der Bank", I.paste, after(() => spendImport(() => go(true))), "import kontoauszug umsätze csv");
   add("Aktionen", "Lieferando-Bestellung erfassen", "Neue Gruppenbestellung", lfIcon(), after(() => orderDialog(null, () => go())), "essen bestellen");
   add("Aktionen", "Gehalt erfassen", DB.income.settings.employer || "Einkommen", I.briefcase, after(() => entryDialog("gehalt", null, () => go())), "lohn");
   add("Aktionen", "Cashback erfassen", "Einkommen", I.percent, after(() => entryDialog("cashback", null, () => go())));
@@ -4691,6 +4703,245 @@ function freeDialog(f, done, pre = {}) {
   $("#f-next", dlg)?.addEventListener("click", () => commit(true));
   (S.value ? It : S).focus();
 }
+/* ================= Ausgaben: what everyday life costs. Counts only here, never changes wealth or income =================
+   DB.spends = [{id, date, amount, cat, note}] · DB.spendRec = [{id, amount, cat, note, day, every: 1|3|12 months, from: "YYYY-MM", to: "YYYY-MM"|null}]
+   Recurring costs and your own share of Lieferando orders are worked out, not stored – so nothing is ever booked twice. */
+const spends = () => DB.spends || (DB.spends = []);
+const spendRec = () => DB.spendRec || (DB.spendRec = []);
+const SPEND_CATS = [
+  ["markt", "Supermarkt", I.cart, "billa spar hofer lidl penny mpreis interspar unimarkt nah&frisch bäcker anker ströck felber mann merkur denns spargourmet eurospar rewe edeka aldi supermarkt lebensmittel einkauf"],
+  ["bestellen", "Essen bestellen", I.bag, "lieferando foodora wolt mjam ubereats domino lieferservice"],
+  ["gehen", "Fortgehen", I.utensils, "fortgehen bar club pub lokal bier cocktail mcdonald burger kfc subway starbucks restaurant cafe kaffee gasthaus pizzeria kebab kebap mittagessen vapiano swing nordsee leberkas imbiss kantine heuriger"],
+  ["mobil", "Unterwegs", I.car, "omv shell bp eni jet turmöl tanken tankstelle öbb wiener linien uber bolt taxi parken parkgarage asfinag ticket lime tier westbahn öffis"],
+  ["shopping", "Online-Shopping", I.pack, "amazon zalando h&m zara mediamarkt saturn c&a about you decathlon apple store temu shein ebay etsy kleidung schuhe refurbed willhaben"],
+  ["versich", "Versicherung", I.shield, "versicherung uniqa generali allianz wüstenrot donau zürich helvetia merkur-versicherung ergo haftpflicht"],
+  ["wohnen", "Wohnen", I.house, "miete strom gas energie heizung ikea obi hornbach bauhaus möbel haushalt jysk xxxlutz mömax"],
+  ["drogerie", "Drogerie & Arzt", I.heart, "dm bipa müller apotheke arzt zahnarzt friseur drogerie marionnaud douglas"],
+  ["abos", "Abos & Verträge", I.repeat, "netflix spotify disney icloud apple.com google youtube a1 magenta drei hot handy internet abo sky dazn chatgpt claude"],
+  ["freizeit", "Freizeit & Sport", I.sparkles, "kino myclubs fitinn john harris therme konzert steam playstation nintendo fitness cineplexx schwimmbad"],
+  ["reisen", "Reisen", I.globe, "booking airbnb hotel ryanair austrian lufthansa flug flixbus hostel urlaub"],
+  ["sonst", "Sonstiges", I.coins, "bankomat bargeld geschenk blumen spende"]];
+const spCat = k => SPEND_CATS.find(c => c[0] === k) || SPEND_CATS.at(-1);
+const lastDay = m => +monthEnd(m).slice(8);
+/** Everything spent up to today, newest first: own entries, recurring costs, own part of Lieferando orders. */
+function spendItems(today = todayISO()) {
+  const out = spends().map(x => ({...x, src: "s", ref: x})), cur = today.slice(0, 7);
+  spendRec().forEach(r => { for (let m = r.from, i = 0; m <= (r.to && r.to < cur ? r.to : cur) && i < 600; m = shiftMonth(m, r.every || 1), i++) {
+    const date = `${m}-${String(Math.min(r.day, lastDay(m))).padStart(2, "0")}`; if (date <= today) out.push({id: r.id + m, date, amount: r.amount, cat: r.cat, note: r.note, src: "r", ref: r}); } });
+  DB.income.orders.forEach(o => { const a = round2(orderCalc(o).myShare || 0); if (a > 0 && o.date) out.push({id: "o" + o.id, date: o.date, amount: a, cat: "bestellen", note: o.restaurant || "Lieferando", src: "o", ref: o}); });
+  return out.sort((a, b) => b.date.localeCompare(a.date));
+}
+/** Yearly and quarterly costs spread over the months. */
+const recMonthly = () => { const c = todayISO().slice(0, 7); return spendRec().filter(r => !r.to || r.to >= c).reduce((t, r) => t + r.amount / (r.every || 1), 0); };
+/** The category for a shop: what you chose last time, else a well-known name, else null. */
+function guessCat(note) {
+  const n = norm(note).trim(); if (!n) return null;
+  const mine = spends().filter(x => norm(x.note) === n).sort((a, b) => b.date.localeCompare(a.date))[0]; if (mine) return mine.cat;
+  const near = spends().filter(x => x.note && (n.startsWith(norm(x.note) + " "))).sort((a, b) => b.date.localeCompare(a.date))[0]; if (near) return near.cat;
+  const byName = SPEND_CATS.find(c => norm(c[1]) === n); if (byName) return byName[0];
+  const w = n.split(/[^a-z0-9&.]+/).filter(Boolean);
+  return SPEND_CATS.find(c => norm(c[3]).split(" ").some(k => w.some(x => x === k || (k.length > 4 && x.startsWith(k)))))?.[0] || null;
+}
+/** "1.234,56" · "12.5" · "-1,234.56" → number; the last separator is the decimal one unless three digits follow. */
+function anyNum(t) {
+  let s = String(t ?? "").replace(/[−–]/g, "-").replace(/[^\d.,-]/g, ""); if (!/\d/.test(s)) return NaN;
+  const i = Math.max(s.lastIndexOf(","), s.lastIndexOf(".")), both = s.includes(",") && s.includes(".");
+  if (i >= 0) s = !both && s.length - i - 1 === 3 ? s.replace(/[.,]/g, "") : s.slice(0, i).replace(/[.,]/g, "") + "." + s.slice(i + 1);
+  return +s;
+}
+const MONTH3 = ["jan jan", "feb", "mar", "apr", "mai may", "jun", "jul", "aug", "sep", "okt oct", "nov", "dez dec"].map(x => x.split(" "));
+/** Finds a date in a text: heute, gestern, 23.12., 23.12.26, 2026-12-23, 23. Dez 2026. Returns [iso or null, rest of the text]. */
+function pickDate(text, today = todayISO()) {
+  const iso = (y, m, d) => { const s = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`; return m >= 1 && m <= 12 && d >= 1 && d <= lastDay(s.slice(0, 7)) ? s : null; };
+  const year = (y, m, d) => { if (y) return +y < 100 ? 2000 + +y : +y; const t = +today.slice(0, 4), s = iso(t, m, d); return s && s > today ? t - 1 : t; };
+  let r;
+  const cut = (m, d) => [d, (text.slice(0, m.index) + " " + text.slice(m.index + m[0].length)).replace(/(^|\s)(um\s+)?\d{1,2}:\d{2}(:\d{2})?(\s*uhr)?/i, " ")];
+  if ((r = /\b(\d{4})-(\d{2})-(\d{2})(T[\d:.Z+-]*)?/.exec(text))) { const d = iso(r[1], +r[2], +r[3]); if (d) return cut(r, d); }
+  if ((r = /(?<![\d.,])(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2}(?![\d,.]))?/.exec(text))) { const d = iso(year(r[3], +r[2], +r[1]), +r[2], +r[1]); if (d) return cut(r, d); }
+  if ((r = /(?<![\d.,])(\d{1,2})\.\s*([a-zä]{3})[a-zä]*\.?(?:\s+(\d{4}))?/i.exec(text))) { const m = MONTH3.findIndex(x => x.includes(norm(r[2]))) + 1, d = m && iso(year(r[3], m, +r[1]), m, +r[1]); if (d) return cut(r, d); }
+  for (const [w, n] of [["vorgestern", 2], ["gestern", 1], ["heute", 0]]) if ((r = new RegExp(`(?<!\\p{L})${w}(?!\\p{L})`, "iu").exec(text))) return cut(r, addDays(today, -n));
+  return [null, text];
+}
+/** One line as you would say it: "12,50 Billa", "gestern 38 Euro tanken", "12 Euro 50 Billa". */
+function parseSpend(text) {
+  let [date, s] = pickDate(String(text || ""));
+  const N = "[-−–]?\\s?\\d{1,3}(?:[.,]\\d{3})+(?:[.,]\\d{1,2})?|[-−–]?\\s?\\d+(?:[.,]\\d{1,2})?";
+  const m = /(\d+)\s*(?:euro|eur|€)\s*(?:und\s*)?(\d{2})(?:\s*cent)?(?!\d)/i.exec(s);
+  const hit = m || new RegExp(`(?:€|eur|euro)\\s*(${N})(?!\\d)`, "i").exec(s) || new RegExp(`(${N})\\s*(?:€|euro|eur)(?!\\p{L})`, "iu").exec(s) || /(?<![\d\p{L}])([-−–]?\d+[.,]\d{1,2})(?!\d)/u.exec(s) || new RegExp(`(?<![\\d\\p{L}])(${N})(?![\\d\\p{L}])`, "u").exec(s);
+  if (!hit) return null;
+  const amount = round2(Math.abs(m ? +`${m[1]}.${m[2]}` : anyNum(hit[1])));
+  if (!(amount > 0)) return null;
+  const note = (s.slice(0, hit.index) + " " + s.slice(hit.index + hit[0].length)).replace(/(^|\s)(€|euro|eur)(?=\s|$)/gi, " ").replace(/[;\t|]+/g, " ").replace(/\s+/g, " ").replace(/^[\s,.:–-]*(?:(?:bei|beim|für|im|in|am)\s+)*|[\s,:–-]+$/gi, "").trim();
+  return {amount, note: note ? note[0].toUpperCase() + note.slice(1, 60) : "", date: date || todayISO(), cat: guessCat(note)};
+}
+/** What you buy again and again: same shop. The amount is only offered when it is really always the same. */
+function spendCombos(n = 6) {
+  const by = new Map(), from = addDays(todayISO(), -120);
+  spends().filter(x => x.date >= from).forEach(x => { const k = x.cat + "|" + norm(x.note), r = by.get(k) || {cat: x.cat, note: x.note, n: 0, last: "", am: {}}; r.n++; if (x.date > r.last) r.last = x.date; r.am[x.amount] = (r.am[x.amount] || 0) + 1; by.set(k, r); });
+  return [...by.values()].map(r => { const [a, c] = Object.entries(r.am).sort((x, y) => y[1] - x[1])[0]; return {...r, amount: c > 1 && c * 2 >= r.n ? +a : null}; })
+    .filter(r => r.n > 1).sort((a, b) => b.n - a.n || b.last.localeCompare(a.last)).slice(0, n);
+}
+function spendAdd(rec, done) {
+  const x = {id: "a" + uid(), date: todayISO(), note: "", ...rec, amount: round2(rec.amount), cat: rec.cat || "sonst"};
+  spends().push(x); save(true); haptic(); done();
+  toast(`${eur(x.amount)} · ${x.note || spCat(x.cat)[1]}${x.date === todayISO() ? "" : " · " + fmtDay(x.date)}`, {undo: () => { DB.spends = spends().filter(y => y.id !== x.id); save(true); done(); }});
+  return x;
+}
+/** Categories you use most come first (the last 90 days decide). */
+const catOrder = () => { const from = addDays(todayISO(), -90), n = {}; spends().forEach(x => { if (x.date >= from) n[x.cat] = (n[x.cat] || 0) + 1; }); return [...SPEND_CATS].sort((a, b) => (n[b[0]] || 0) - (n[a[0]] || 0)); };
+/** Amount, then one tap on the category – saved. Everything else is optional. kind: "s" single, "r" recurring. */
+function spendDialog(x, done, pre = {}) {
+  const isRec = !!(x && x.from), isNew = !x, d = x || {date: todayISO(), note: "", cat: null, ...pre}, cur = todayISO().slice(0, 7); let cat = d.cat;
+  const notes = [...new Set([...spends()].sort((a, b) => b.date.localeCompare(a.date)).map(z => z.note).filter(Boolean))].slice(0, 60);
+  const rep = isRec ? String(d.every || 1) : pre.every ? String(pre.every) : "0", date = isRec ? `${cur}-${String(Math.min(d.day, lastDay(cur))).padStart(2, "0")}` : d.date;
+  openDlg(`<form id="xf"><div class="dlg-h"><h2>${isNew ? (pre.every ? "Fixe Ausgabe" : "Ausgabe") : isRec ? "Fixe Ausgabe" : "Ausgabe bearbeiten"}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+    <div class="dlg-b">
+      <div class="xp-top"><label class="xp-amt"><span aria-hidden="true">€</span><input id="x-a" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Betrag" value="${d.amount != null ? fmtN.format(d.amount) : ""}"></label>
+        <input class="input" id="x-n" value="${esc(d.note || "")}" placeholder="Wo? (optional)" aria-label="Wo?" list="x-nl" maxlength="60" autocomplete="off"><datalist id="x-nl">${notes.map(n => `<option value="${esc(n)}">`).join("")}</datalist></div>
+      <div class="xp-cats" role="group" aria-label="Kategorie">${catOrder().map(c => `<button type="button" data-xc="${c[0]}" aria-pressed="${c[0] === cat}">${c[2]}<span>${esc(c[1])}</span></button>`).join("")}</div>
+      <div class="row2 xp-row"><div class="field"><label for="x-d">Datum</label><input class="input" type="date" id="x-d" value="${esc(date)}" required></div>
+        <div class="field"><label for="x-r">Wiederholt sich</label><select class="input" id="x-r" ${!isNew && !isRec ? "disabled" : ""}>${[["0", "nein"], ["1", "jeden Monat"], ["3", "alle 3 Monate"], ["12", "jedes Jahr"]].filter(([k]) => !isRec || k !== "0").map(([k, l]) => `<option value="${k}" ${k === rep ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
+      ${isRec && d.from < cur ? '<p class="hint" style="margin:0">Ein neuer Betrag gilt ab diesem Monat. Die Monate davor bleiben, wie sie waren.</p>' : ""}
+    </div>
+    <div class="dlg-f">${isNew ? '<span class="hint">Kategorie antippen speichert.</span>' : `<button class="btn danger" type="button" data-del>${isRec ? "Beenden" : "Löschen"}</button>`}<div class="r"><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
+  const A = $("#x-a", dlg), N = $("#x-n", dlg), paint = () => $$("[data-xc]", dlg).forEach(b => b.setAttribute("aria-pressed", b.dataset.xc === cat));
+  let own = !!cat;
+  const commit = () => {
+    const amount = parseNum(A.value), D = $("#x-d", dlg).value, every = +$("#x-r", dlg).value;
+    if (!okNum(amount) || amount <= 0) { A.setAttribute("aria-invalid", "true"); A.focus(); return; }
+    if (!D || (!every && D > todayISO())) { $("#x-d", dlg).setAttribute("aria-invalid", "true"); $("#x-d", dlg).focus(); return; }
+    const rec = {amount: round2(amount), note: N.value.trim(), cat: cat || guessCat(N.value) || "sonst"};
+    dlg.close();
+    if (isNew && every) { const r = {id: "r" + uid(), ...rec, day: +D.slice(8), every, from: D.slice(0, 7), to: null}; spendRec().push(r); save(true); done(); toast(`${eur(r.amount)} ${every === 1 ? "jeden Monat" : every === 3 ? "alle 3 Monate" : "jedes Jahr"} eingetragen`, {undo: () => { DB.spendRec = spendRec().filter(y => y.id !== r.id); save(true); done(); }}); return; }
+    if (isNew) { spendAdd({...rec, date: D}, done); return; }
+    if (isRec) {
+      const day = D === date ? x.day : +D.slice(8);
+      // a new price starts now; what was paid before stays. The rhythm goes on from the next due month.
+      if (x.from < cur && (rec.amount !== x.amount || every !== (x.every || 1))) { let n = x.from; while (n < cur) n = shiftMonth(n, x.every || 1); const to = x.to; x.to = shiftMonth(cur, -1); spendRec().push({id: "r" + uid(), ...rec, day, every, from: n, to}); }
+      else Object.assign(x, rec, {day, every});
+    } else Object.assign(x, rec, {date: D});
+    save(true); done(); toast("Gespeichert");
+  };
+  $$("[data-xc]", dlg).forEach(b => b.onclick = () => { cat = b.dataset.xc; own = true; paint(); const a = parseNum(A.value); if (isNew && okNum(a) && a > 0) commit(); else if (isNew) A.focus(); });
+  N.addEventListener("input", () => { if (own) return; cat = guessCat(N.value); paint(); });
+  A.addEventListener("input", () => A.removeAttribute("aria-invalid"));
+  $("[data-del]", dlg)?.addEventListener("click", () => { dlg.close();
+    if (!isRec) { removeWithUndo(spends(), x, "Ausgabe gelöscht", done); done(); return; }
+    if (x.from >= cur) { removeWithUndo(spendRec(), x, "Fixe Ausgabe gelöscht", done); done(); return; }
+    const old = x.to; x.to = shiftMonth(cur, -1); save(true); done(); toast(`${x.note || spCat(x.cat)[1]} beendet – die Monate davor bleiben`, {undo: () => { x.to = old; save(true); done(); }}); });
+  $("#xf", dlg).onsubmit = e => { e.preventDefault(); commit(); };
+  A.focus();
+}
+/** Splits a CSV into rows, whatever separates the columns; quotes may contain separators and line breaks. */
+function csvRows(t) {
+  const first = t.split(/\r?\n/).find(l => l.trim()) || "", sep = [";", "\t", ","].map(s => [s, first.split(s).length]).sort((a, b) => b[1] - a[1])[0][0], rows = []; let row = [], c = "", q = false;
+  for (let i = 0; i < t.length; i++) { const ch = t[i];
+    if (q) { if (ch === '"') { if (t[i + 1] === '"') { c += '"'; i++; } else q = false; } else c += ch; }
+    else if (ch === '"') q = true; else if (ch === sep) { row.push(c); c = ""; }
+    else if (ch === "\n") { row.push(c.replace(/\r$/, "")); rows.push(row); row = []; c = ""; } else c += ch; }
+  if (c || row.length) { row.push(c); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim()));
+}
+/** Pasted lines or a bank CSV → [{date, amount, note, cat, on, why}]. Already booked ones come unticked. */
+function readSpends(text) {
+  const t = String(text || "").replace(/^\uFEFF/, "").trim(); if (!t) return [];
+  const rows = csvRows(t), hi = rows.slice(0, 15).findIndex(r => r.length > 2 && r.some(c => /datum|date|buchungstag|valuta/i.test(c)) && r.some(c => /betrag|amount|umsatz/i.test(c)));
+  let out = [];
+  if (hi >= 0) {
+    const H = rows[hi].map(c => norm(c).trim()), col = (...re) => { for (const r of re) { const i = H.findIndex(h => r.test(h)); if (i >= 0) return i; } return -1; };
+    const cd = col(/^(buchungsdatum|buchungstag|datum|date)$/, /datum|date|buchungstag|valuta/), ca = col(/^(betrag|amount)/, /betrag|amount|umsatz/), cn = col(/merchant|empfanger|partner|payee|handler|counterparty/, /^name$/, /name|beschreibung|description|verwendungszweck|buchungstext|zahlungsreferenz|text|title/), cx = col(/verwendungszweck|beschreibung|description|buchungstext|text/), cy = col(/^(typ|type|category|art|transaktionstyp)$/), cc = col(/^(wahrung|currency)$/);
+    const body = rows.slice(hi + 1).map(r => ({r, a: anyNum(r[ca]), d: pickDate(r[cd] || "")[0]})).filter(x => x.d && x.a), neg = body.some(x => x.a < 0);
+    out = body.filter(x => !neg || x.a < 0).map(({r, a, d}) => { const note = ((r[cn] || "").trim() || (r[cx] || "").trim()).replace(/\s+/g, " ").slice(0, 60), kind = norm((r[cy] || "") + " " + (cy < 0 ? r[cx] || "" : ""));
+      const move = /\b(buy|sell|kauf|verkauf|trade|trading|sparplan|savings|invest\w*|transfer|umbuchung|ubertrag|einzahlung|dividend\w*)\b/.test(kind), fx = cc >= 0 && r[cc] && !/^eur$/i.test(r[cc].trim());
+      return {date: d, amount: round2(Math.abs(a)), note, cat: guessCat(note), on: !move && !fx, why: fx ? "andere Währung" : move ? "keine Ausgabe?" : ""}; });
+  } else out = t.split(/\r?\n/).map(l => l.trim() && parseSpend(l)).filter(Boolean).map(x => ({...x, on: true, why: ""}));
+  const have = {}; spendItems().filter(x => x.src !== "o").forEach(x => { const k = x.date + "|" + x.amount; have[k] = (have[k] || 0) + 1; });
+  out.forEach(x => { const k = x.date + "|" + x.amount; if (have[k] > 0) { have[k]--; x.on = false; x.why = "schon eingetragen"; }
+    else if (/lieferando|takeaway/i.test(x.note)) { x.on = false; x.why = "kommt schon aus Lieferando"; }
+    if (x.date > todayISO()) { x.on = false; x.why = "liegt in der Zukunft"; } });
+  return out.sort((a, b) => b.date.localeCompare(a.date));
+}
+function spendImport(done) {
+  openDlg(`<div class="dlg-h"><h2>Mehrere einfügen</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+    <div class="dlg-b"><div class="field"><label for="xi-t">Eine Ausgabe pro Zeile, oder die CSV-Datei deiner Bank</label><textarea class="input" id="xi-t" rows="5" placeholder="12,50 Billa&#10;gestern 38,90 OMV&#10;23.12. 24 Kino"></textarea></div>
+      <div class="actions"><button class="btn sm" type="button" id="xi-f">${I.upload} CSV-Datei</button></div>
+      <div id="xi-o"></div>
+      <details class="xp-help"><summary>Apple Pay automatisch mitschreiben</summary><ol><li>iPhone-App „Kurzbefehle“ → Automation → Neu → „Transaktion“ (Wallet), Karte wählen, „Sofort ausführen“.</li><li>Aktion „An Notiz anhängen“ mit Datum, Betrag und Händler aus der Transaktion.</li><li>Ab und zu die Notiz kopieren und hier einfügen. Was schon drin ist, erkennt Tracky.</li></ol></details></div>
+    <div class="dlg-f"><span class="hint" id="xi-s"></span><div class="r"><button class="btn primary" type="button" id="xi-ok" disabled>Übernehmen</button></div></div>`, true);
+  const T = $("#xi-t", dlg), O = $("#xi-o", dlg); let L = [];
+  const sum = () => { const S = L.filter(x => x.on); $("#xi-ok", dlg).disabled = !S.length; $("#xi-s", dlg).textContent = L.length ? `${S.length} von ${L.length} · ${eur(S.reduce((t, x) => t + x.amount, 0))}` : T.value.trim() ? "Kein Betrag gefunden" : ""; };
+  const draw = () => { L = readSpends(T.value);
+    O.innerHTML = L.map((x, i) => `<div class="xi-row"><input type="checkbox" id="xi${i}" data-xi="${i}" ${x.on ? "checked" : ""}><label for="xi${i}"><b>${esc(x.note || "Ohne Namen")}</b><small>${fmtDay(x.date)}${x.why ? " · " + x.why : ""}</small></label><span class="num">${eur(x.amount)}</span><select class="input sm" data-xk="${i}" aria-label="Kategorie">${SPEND_CATS.map(c => `<option value="${c[0]}" ${c[0] === (x.cat || "sonst") ? "selected" : ""}>${esc(c[1])}</option>`).join("")}</select></div>`).join("");
+    $$("[data-xi]", O).forEach(b => b.onchange = () => { L[+b.dataset.xi].on = b.checked; sum(); });
+    // one correction counts for every line of the same shop
+    $$("[data-xk]", O).forEach(s => s.onchange = () => { const x = L[+s.dataset.xk]; L.forEach((y, i) => { if (y === x || (x.note && norm(y.note) === norm(x.note))) { y.cat = s.value; $(`[data-xk="${i}"]`, O).value = s.value; } }); });
+    sum(); };
+  T.addEventListener("input", draw);
+  $("#xi-f", dlg).onclick = () => { const f = Object.assign(document.createElement("input"), {type: "file", accept: ".csv,.txt,text/csv,text/plain"}); f.id = "xi-file"; f.hidden = true; f.onchange = async () => { const b = await f.files[0].arrayBuffer(); let s; try { s = new TextDecoder("utf-8", {fatal: true}).decode(b); } catch { s = new TextDecoder("windows-1252").decode(b); } T.value = s; f.remove(); draw(); }; dlg.append(f); f.click(); };
+  $("#xi-ok", dlg).onclick = () => { const add = L.filter(x => x.on).map(x => ({id: "a" + uid(), date: x.date, amount: x.amount, cat: x.cat || "sonst", note: x.note})), ids = new Set(add.map(x => x.id));
+    if (!add.length) return; spends().push(...add); save(true); dlg.close(); done(); toast(`${add.length} Ausgabe${add.length === 1 ? "" : "n"} übernommen`, {undo: () => { DB.spends = spends().filter(x => !ids.has(x.id)); save(true); done(); }}); };
+  T.focus();
+}
+function spendBudget(done) {
+  openDlg(`<form id="xb"><div class="dlg-h"><h2>Budget pro Monat</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div><div class="dlg-b"><div class="field"><label for="xb-v">So viel will ich höchstens ausgeben</label><input class="input n" id="xb-v" inputmode="decimal" placeholder="leer = kein Budget" value="${DB.plan.spendBudget ? fmtN.format(DB.plan.spendBudget) : ""}"></div></div><div class="dlg-f"><span></span><div class="r"><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
+  $("#xb", dlg).onsubmit = e => { e.preventDefault(); const s = $("#xb-v", dlg).value.trim(), v = s ? parseNum(s) : 0; if (!okNum(v) || v < 0) { $("#xb-v", dlg).setAttribute("aria-invalid", "true"); return; } DB.plan.spendBudget = round2(v); save(true); dlg.close(); done(); };
+  $("#xb-v", dlg).focus();
+}
+let spendMonth = null, spendCat = null;
+VIEWS.ausgaben = v => {
+  spendMonth = null; spendCat = null;
+  v.innerHTML = `<div class="head"><div><h1>Ausgaben</h1><p>Was dein Alltag kostet. Dein Anteil an Lieferando-Bestellungen kommt von selbst dazu. Vermögen und Einkommen ändern sich dadurch nicht.</p></div>
+      <div class="actions"><button class="btn" type="button" id="xp-imp" data-more="Mehrere einfügen">${I.paste} Einfügen</button><button class="btn primary" type="button" id="xp-add">${I.plus} Ausgabe</button></div></div>
+    <section class="card xp-quick"><form id="xp-q" class="card-b"><input class="input" id="xp-t" placeholder="12,50 Billa" aria-label="Ausgabe in einer Zeile" aria-describedby="xp-h" autocomplete="off" enterkeyhint="done"><button class="btn primary icon" type="submit" aria-label="Eintragen">${I.plus}</button><p class="hint" id="xp-h" aria-live="polite"></p><div class="xp-chips" id="xp-c"></div></form></section>
+    <div class="month-nav"><button class="btn icon sm" type="button" id="xm-prev" aria-label="Vormonat">${I.chevLeft}</button><b id="xm-label"></b><button class="btn icon sm" type="button" id="xm-next" aria-label="Nächster Monat">${I.chevRight}</button></div>
+    <section class="kpis" id="xp-kpis"></section>
+    <section class="grid-2"><div class="card"><div class="card-h"><h2>Wofür</h2></div><div class="card-b" id="xp-cats"></div></div>
+      <div class="card"><div class="card-h"><h2>Letzte 12 Monate</h2></div><div class="card-b" id="xp-months"></div></div></section>
+    <section class="card"><div class="card-h"><h2>Fixe Ausgaben</h2><button class="btn ghost sm" type="button" id="xp-rec">${I.plus} Neu</button></div><div class="card-b" id="xp-recs"></div></section>
+    <section class="card"><div class="card-h"><h2 id="xp-lh">Alle Einträge</h2><button class="btn ghost sm" type="button" id="xp-all" hidden>Alle zeigen</button></div><div class="card-b" id="xp-list"></div></section>`;
+  const HINT = "Betrag und Geschäft in einem, auch „gestern 38 Euro tanken“. Diktieren geht auch.", T = $("#xp-t", v), H = $("#xp-h", v);
+  const render = () => {
+    if (!v.isConnected || route !== "ausgaben") return;
+    const all = spendItems(), t = todayISO(), cur = t.slice(0, 7), M = spendMonth ||= cur, sum = l => l.reduce((s, x) => s + x.amount, 0);
+    const inM = all.filter(x => monthOf(x.date) === M), S = sum(inM), pm = shiftMonth(M, -1), now = M === cur, dayN = now ? +t.slice(8) : lastDay(M);
+    const prev = sum(all.filter(x => monthOf(x.date) === pm && (!now || +x.date.slice(8) <= dayN))), B = +DB.plan.spendBudget || 0, left = B - S, dl = lastDay(M) - dayN + 1;
+    const C = spendCombos();
+    $("#xp-c").innerHTML = C.map((c, i) => `<button type="button" class="btn sm" data-xq="${i}">${spCat(c.cat)[2]}<span>${esc(c.note || spCat(c.cat)[1])}${c.amount != null ? ` <b class="num">${eur(c.amount)}</b>` : " …"}</span></button>`).join("");
+    $("#xp-c").hidden = !C.length;
+    $$("[data-xq]", v).forEach(b => b.onclick = () => { const c = C[+b.dataset.xq]; c.amount != null ? spendAdd({amount: c.amount, cat: c.cat, note: c.note}, render) : spendDialog(null, render, {cat: c.cat, note: c.note}); });
+    $("#xm-label").textContent = monthLabel(M); $("#xm-next").disabled = now;
+    const diff = S - prev;
+    $("#xp-kpis").innerHTML = kpi("Ausgegeben", eur0(S), prev ? `<span class="${diff > 0 ? "neg" : "pos"}">${sEur0(diff)}</span> <span class="muted">${now ? `zum ${dayN}. des Vormonats` : "zum Vormonat"}</span>` : `<span class="muted">${inM.length} ${inM.length === 1 ? "Eintrag" : "Einträge"}</span>`, I.wallet) +
+      kpi("Budget", B ? eur0(left) : "–", (B ? `<span class="${left < 0 ? "neg" : "muted"}">${left < 0 ? "überzogen" : now ? `übrig, ${eur0(left / dl)} am Tag` : "übrig"}</span> ` : "") + `<button class="btn ghost sm" type="button" id="xp-bud">${B ? "Ändern" : "Festlegen"}</button>`, I.target) +
+      kpi("Pro Tag", eur0(S / dayN), '<span class="muted">im Schnitt</span>', I.calendarDays) + kpi("Fix pro Monat", eur0(recMonthly()), '<span class="muted">Jährliches umgelegt</span>', I.repeat);
+    $("#xp-bud").onclick = () => spendBudget(render);
+    const by = SPEND_CATS.map(c => ({c, v: sum(inM.filter(x => x.cat === c[0]))})).filter(x => x.v > 0).sort((a, b) => b.v - a.v), mx = by[0]?.v || 1;
+    if (spendCat && !by.some(x => x.c[0] === spendCat)) spendCat = null;
+    $("#xp-cats").innerHTML = by.length ? by.map(({c, v}) => `<button type="button" class="xp-cat" data-xf="${c[0]}" aria-pressed="${spendCat === c[0]}">${c[2]}<span>${esc(c[1])}</span><b class="num">${eur0(v)}</b><small class="num">${Math.round(v / S * 100)} %</small><i style="--w:${(v / mx * 100).toFixed(1)}%"></i></button>`).join("") : '<p class="muted" style="margin:0">In diesem Monat noch nichts eingetragen.</p>';
+    $$("[data-xf]", v).forEach(b => b.onclick = () => { spendCat = spendCat === b.dataset.xf ? null : b.dataset.xf; render(); });
+    const ms = Array.from({length: 12}, (_, i) => shiftMonth(cur, i - 11)), mv = ms.map(m => sum(all.filter(x => monthOf(x.date) === m && (!spendCat || x.cat === spendCat)))), mm = Math.max(...mv, 1);
+    $("#xp-months").innerHTML = `<div class="fr-cols xp-cols">${ms.map((m, i) => `<button type="button" class="fr-col" data-xm="${m}" aria-pressed="${m === M}" aria-label="${monthLabel(m)}: ${eur0(mv[i])}"><span class="fr-cb"><i style="height:${(mv[i] / mm * 100).toFixed(1)}%"></i></span><small>${monthLabel(m).slice(0, 3)}</small></button>`).join("")}</div>`;
+    $$("[data-xm]", v).forEach(b => b.onclick = () => { spendMonth = b.dataset.xm; render(); });
+    const R = spendRec().filter(r => !r.to || r.to >= cur).sort((a, b) => b.amount / b.every - a.amount / a.every);
+    const row = (x, sub, attr) => `<div class="plat-row" ${attr} role="button" tabindex="0"><span class="nm with-logo"><span class="xp-ic">${spCat(x.cat)[2]}</span><span><b>${esc(x.note || spCat(x.cat)[1])}</b><small>${sub}</small></span></span><span class="num">${eur(x.amount)}</span></div>`;
+    $("#xp-recs").innerHTML = R.length ? R.map(r => row(r, r.every === 12 ? `jedes Jahr am ${r.day}. ${MON[+r.from.slice(5) - 1]}` : `${r.every === 3 ? "alle 3 Monate" : "jeden Monat"} am ${r.day}.`, `data-xr="${r.id}"`)).join("") : '<p class="muted" style="margin:0">Miete, Handy, Streaming: einmal eintragen, dann zählt es jeden Monat von selbst mit.</p>';
+    const L = spendCat ? inM.filter(x => x.cat === spendCat) : inM, days = L.reduce((m, x) => ((m[x.date] ||= []).push(x), m), {});
+    $("#xp-lh").textContent = spendCat ? spCat(spendCat)[1] : "Alle Einträge"; $("#xp-all").hidden = !spendCat;
+    $("#xp-list").innerHTML = L.length ? Object.entries(days).map(([d, l]) => `<div class="fr-mh"><b>${fmtDay(d).replace(/^[hg]/, c => c.toUpperCase())}</b><span class="muted num">${eur(sum(l))}</span></div>${l.map(x => row(x, [x.note && spCat(x.cat)[1], x.src === "r" ? "fix" : x.src === "o" ? "dein Anteil, aus Lieferando" : ""].filter(Boolean).join(" · "), `data-xe="${x.id}"`)).join("")}`).join("") : '<p class="muted" style="margin:0">Noch keine Einträge in diesem Monat.</p>';
+    const tap = (el, fn) => { el.onclick = fn; el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(); } }; };
+    $$("[data-xr]", v).forEach(el => tap(el, () => spendDialog(spendRec().find(r => r.id === el.dataset.xr), render)));
+    $$("[data-xe]", v).forEach(el => { const x = L.find(y => y.id === el.dataset.xe); tap(el, () => x.src === "o" ? orderDialog(x.ref, () => go(true)) : spendDialog(x.ref, render)); if (x.src === "s") swipeRow(el, () => { removeWithUndo(spends(), x.ref, "Ausgabe gelöscht", render); render(); }); });
+  };
+  const hint = () => { const p = T.value.trim() && parseSpend(T.value); H.textContent = p ? `${eur(p.amount)} · ${spCat(p.cat || "sonst")[1]}${p.note ? " · " + p.note : ""} · ${fmtDay(p.date)}` : T.value.trim() ? "Noch kein Betrag dabei." : HINT; };
+  T.addEventListener("input", hint); hint();
+  $("#xp-q").onsubmit = e => { e.preventDefault(); const p = parseSpend(T.value); if (!p || p.date > todayISO()) { T.setAttribute("aria-invalid", "true"); T.focus(); return; }
+    T.removeAttribute("aria-invalid"); T.value = ""; spendMonth = monthOf(p.date); hint();
+    if (p.cat) spendAdd(p, render); else spendDialog(null, render, {amount: p.amount, note: p.note, date: p.date}); };
+  $("#xp-add").onclick = () => spendDialog(null, render); $("#xp-imp").onclick = () => spendImport(render); $("#xp-rec").onclick = () => spendDialog(null, render, {every: 1});
+  $("#xp-all").onclick = () => { spendCat = null; render(); };
+  $("#xm-prev").onclick = () => { spendMonth = shiftMonth(spendMonth, -1); render(); }; $("#xm-next").onclick = () => { spendMonth = shiftMonth(spendMonth, 1); render(); };
+  render();
+};
 let freeYear = null;
 /* ================= "Zuletzt": how long ago was the hairdresser, the dentist …? =================
    DB.lasts = [{id, name, icon, every: {n, u: "d"|"w"|"m"|"y"} | null, log: [{id, date, note}]}] */
@@ -7923,7 +8174,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v86";
+const APP_VERSION = "tracky-v87";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
