@@ -78,7 +78,7 @@ function toast(msg, opts = {}) {
   t.append(document.createTextNode(msg));
   if (opts.undo || opts.action) {
     const b = document.createElement("button"); b.type = "button"; b.className = "toast-undo"; b.textContent = opts.action ? opts.action.label : "Rückgängig";
-    b.onclick = () => { t.remove(); opts.action ? opts.action.fn() : opts.undo(); };
+    b.onclick = () => { t.remove(); if (opts.undo) rowsMove({back: true}); opts.action ? opts.action.fn() : opts.undo(); };
     t.append(b); t.classList.add("has-undo");
   }
   document.body.append(t); setTimeout(() => t.remove(), opts.undo || opts.action ? 7000 : 2600);
@@ -86,8 +86,8 @@ function toast(msg, opts = {}) {
 /** Removes an item right away and offers to bring it back. */
 function removeWithUndo(arr, item, msg, onUndo = () => go(true)) {
   const i = arr.indexOf(item); if (i < 0) return;
-  arr.splice(i, 1); save(true);
-  toast(msg, {undo: () => { arr.splice(Math.min(i, arr.length), 0, item); save(true); onUndo(); toast("Wiederhergestellt"); }});
+  rowsMove({out: true}); arr.splice(i, 1); save(true);
+  toast(msg, {undo: () => { rowsMove({back: true}); arr.splice(Math.min(i, arr.length), 0, item); save(true); onUndo(); toast("Wiederhergestellt"); }});
 }
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
@@ -1411,7 +1411,7 @@ function tabLens(from) {
   if (from != null && from !== l._x && !reduced()) { const d = from - l._x; l.animate([{transform: `translateX(${d}px)`}, {transform: `translateX(${d * .45}px) scale(1.18,.9)`, offset: .45}, {transform: "none"}], {duration: 380, easing: "cubic-bezier(.3,.9,.3,1)"}); }
 }
 function renderNav() {
-  let grp = "";
+  let grp = ""; const nav0 = thumbRect($("#nav"));
   const NAVV = NAV.filter(n => !n[6]);
   $("#nav").innerHTML = NAVV.map(([k, label, icon, , g]) => (g !== grp ? `<div class="nav-group">${grp = g}</div>` : "") + `<a href="#${k}" ${route === k ? 'aria-current="page"' : ""}>${icon}<span>${label}</span></a>`).join("");
   const inBar = ["uebersicht", ...barKeys()].map(k => NAV.find(n => n[0] === k));
@@ -1420,7 +1420,7 @@ function renderNav() {
     `<a href="#" id="tab-more" ${inBar.some(n => n[0] === route) ? "" : 'aria-current="page"'}>${I.menu}<span>Mehr</span></a>`;
   $("#tab-more").onclick = e => { e.preventDefault(); menuDialog(); };
   $$("#tabbar a").forEach(holdTab);
-  tabLens(lens0);
+  tabLens(lens0); if (nav0) slideThumb($("#nav"), nav0);
   $$('#tabbar a[href^="#"]:not(#tab-more), #nav a[href^="#"]').forEach(a => a.addEventListener("click", e => {
     if (a.getAttribute("href") === "#" + route) { e.preventDefault(); if (scrollY > 0) window.scrollTo({top: 0, behavior: reduced() ? "auto" : "smooth"}); haptic(); return; }
     navTap = true; haptic();
@@ -2313,16 +2313,17 @@ function ovDialog(v) {
   const draw = () => {
     const L = ovLayout();
     openDlg(`<div class="dlg-h"><h2>Übersicht anpassen</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
-      <div class="dlg-b" style="gap:0"><p class="sub" style="margin:0 0 8px">Blöcke ein- oder ausblenden und mit den Pfeilen sortieren. Gilt auf allen deinen Geräten.</p>
-      ${L.map((x, i) => { const b = OV_BLOCKS.find(z => z[0] === x.k); return `<div class="plat-row" style="cursor:default"><span class="nm"><b>${b[1]}</b><small>${b[2]}</small></span>
+      <div class="dlg-b" style="gap:0"><p class="sub" style="margin:0 0 8px">Blöcke ein- oder ausblenden und durch Ziehen oder mit den Pfeilen sortieren. Gilt auf allen deinen Geräten.</p>
+      ${L.map((x, i) => { const b = OV_BLOCKS.find(z => z[0] === x.k); return `<div class="plat-row mv-row" data-mv="${x.k}" style="cursor:default">${GRIP}<span class="nm"><b>${b[1]}</b><small>${b[2]}</small></span>
         <span class="inl" style="gap:4px;flex:none"><button class="btn ghost sm icon" type="button" data-up="${i}" ${i === 0 ? "disabled" : ""} aria-label="${b[1]} nach oben">↑</button><button class="btn ghost sm icon" type="button" data-down="${i}" ${i === L.length - 1 ? "disabled" : ""} aria-label="${b[1]} nach unten">↓</button>
         <label class="switch" style="margin-left:6px"><input type="checkbox" role="switch" data-on="${i}" ${x.on ? "checked" : ""} aria-label="${b[1]} anzeigen"><span></span></label></span></div>`; }).join("")}
       </div>
       <div class="dlg-f"><button class="btn ghost" type="button" id="ov-reset">Standard</button><div class="r"><button class="btn primary" type="button" data-x>Fertig</button></div></div>`);
     const put = L2 => { DB.ui.ov = L2; save(true); applyOvLayout(v); };
+    dragRows($(".dlg-b", dlg), (a, b) => { put(moved(ovLayout(), a, b)); draw(); });
     $$("[data-on]", dlg).forEach(c => c.onchange = () => { const L2 = ovLayout(); L2[+c.dataset.on].on = c.checked; put(L2); });
-    $$("[data-up]", dlg).forEach(b => b.onclick = () => { const L2 = ovLayout(), i = +b.dataset.up; [L2[i - 1], L2[i]] = [L2[i], L2[i - 1]]; put(L2); draw(); });
-    $$("[data-down]", dlg).forEach(b => b.onclick = () => { const L2 = ovLayout(), i = +b.dataset.down; [L2[i + 1], L2[i]] = [L2[i], L2[i + 1]]; put(L2); draw(); });
+    $$("[data-up]", dlg).forEach(b => b.onclick = () => { const L2 = ovLayout(), i = +b.dataset.up; [L2[i - 1], L2[i]] = [L2[i], L2[i - 1]]; rowsMove({root: dlg}); put(L2); draw(); });
+    $$("[data-down]", dlg).forEach(b => b.onclick = () => { const L2 = ovLayout(), i = +b.dataset.down; [L2[i + 1], L2[i]] = [L2[i], L2[i + 1]]; rowsMove({root: dlg}); put(L2); draw(); });
     $("#ov-reset", dlg).onclick = () => { put([]); draw(); };
   };
   draw();
@@ -2351,13 +2352,13 @@ function collapseIntro(v) {
   p.id = "intro-" + route; p.hidden = !open;
   h1.insertAdjacentHTML("beforeend", `<button class="info-btn" type="button" aria-controls="${p.id}" aria-expanded="${open}" aria-label="Erklärung ${open ? "ausblenden" : "anzeigen"}" title="Erklärung">i</button>`);
   const b = $(".info-btn", h1);
-  b.onclick = () => { const o = p.hidden; p.hidden = !o; b.setAttribute("aria-expanded", o); b.setAttribute("aria-label", `Erklärung ${o ? "ausblenden" : "anzeigen"}`); store.set(k, o); };
+  b.onclick = () => { const o = p._grow ? p._open !== true : p.hidden; if (reduced()) p.hidden = !o; else if (o) { const h = p.hidden ? 0 : p.getBoundingClientRect().height; p._grow?.cancel(); p.hidden = false; const to = p.getBoundingClientRect().height; p._open = true; p.style.overflow = "hidden"; p._grow = p.animate([{height: h + "px", opacity: h / to}, {height: to + "px", opacity: 1}], {duration: 240, easing: EASE}); p._grow.onfinish = () => { p._grow = null; p.style.overflow = ""; }; } else growHeight(p, 0, () => { p.hidden = true; }); b.setAttribute("aria-expanded", o); b.setAttribute("aria-label", `Erklärung ${o ? "ausblenden" : "anzeigen"}`); store.set(k, o); };
 }
 function go(keep) {
   if (DB && applyBankLink()) keep = false;
   const h = location.hash.replace("#", ""), prev = route;
   route = NAV.some(n => n[0] === h) ? h : "uebersicht";
-  if (prev !== route) { scrollMem[prev] = scrollY; if (trail.at(-1) === route) trail.pop(); else if (NAV.some(n => n[0] === prev)) trail.push(prev); if (trail.length > 30) trail.shift(); }
+  let dir = swipeIn; if (prev !== route) { scrollMem[prev] = scrollY; const back = trail.at(-1) === route; dir ||= back ? -.5 : .5; if (back) trail.pop(); else if (NAV.some(n => n[0] === prev)) trail.push(prev); if (trail.length > 30) trail.shift(); }
   if (planNext || prev !== route) planTab = planNext || "ziele"; planNext = null;
   if (route !== "bewertung") editId = null;
   if (typeof dirtyView !== "undefined") dirtyView = false;
@@ -2373,7 +2374,7 @@ function go(keep) {
   overflowMenu(v);
   if (route === "uebersicht") applyOvLayout(v);
   issuesBar(); lottieSweep();
-  if (!keep && !reduced()) v.animate?.([{opacity: 0, transform: swipeIn ? `translateX(${swipeIn * 70}px)` : "translateY(6px)"}, {opacity: 1, transform: "none"}], {duration: 240, easing: "cubic-bezier(.2,.7,.2,1)"});   // no forced layout, unlike re-adding a CSS class
+  if (!keep && !reduced()) v.animate?.([{opacity: 0, transform: dir ? `translateX(${dir * 70}px)` : "translateY(6px)"}, {opacity: 1, transform: "none"}], {duration: 240, easing: "cubic-bezier(.2,.7,.2,1)"});   // no forced layout, unlike re-adding a CSS class
   paintPriv();
   $$("[data-search]").forEach(b => b.onclick = openSearch);
   if (!keep) window.scrollTo({top: navTap ? scrollMem[route] || 0 : 0, behavior: "instant"});
@@ -2893,10 +2894,11 @@ function paintPriv() {
   document.body.classList.toggle("privacy", PRIV);
   $$("[data-priv]").forEach(b => {
     const side = b.classList.contains("priv-side");
-    b.innerHTML = (PRIV ? I.eyeOff : I.eye) + (side ? `<span>${PRIV ? "Beträge einblenden" : "Beträge ausblenden"}</span>` : "");
+    morphEye(b, PRIV, paintPriv.was ?? PRIV); if (side) { $("span", b)?.remove(); b.insertAdjacentHTML("beforeend", `<span>${PRIV ? "Beträge einblenden" : "Beträge ausblenden"}</span>`); }
     b.title = PRIV ? "Beträge einblenden" : "Beträge ausblenden"; b.setAttribute("aria-label", b.title); b.setAttribute("aria-pressed", PRIV);
     b.onclick = togglePriv;
   });
+  paintPriv.was = PRIV;
 }
 const isPhone = () => window.matchMedia("(max-width: 760px)").matches || /iPhone|Android.*Mobile/.test(navigator.userAgent);
 /** On the phone, amounts start hidden every time Tracky is opened or unlocked (switch under Daten). */
@@ -4448,7 +4450,7 @@ function voucherEditDialog(v, done) {
     </div>
     <div class="dlg-f"><button class="btn danger" type="button" data-del>Entfernen</button><div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
   bindVCopy(dlg);
-  $("#ve-eye", dlg).onclick = () => { const i = $("#ve-l", dlg), on = i.type === "password"; i.type = on ? "text" : "password"; $("#ve-eye", dlg).innerHTML = on ? I.eyeOff : I.eye; };
+  $("#ve-eye", dlg).onclick = () => { const i = $("#ve-l", dlg), on = i.type === "password"; i.type = on ? "text" : "password"; morphEye($("#ve-eye", dlg), on, !on); };
   $("#ve", dlg).onsubmit = e => {
     e.preventDefault();
     v.label = $("#ve-l", dlg).value.trim();
@@ -4575,7 +4577,7 @@ function secretOf(key) {
 function bindSecrets(root) {
   $$("[data-reveal]", root).forEach(b => b.onclick = e => { e.stopPropagation();
     const el = $(`[data-sec="${b.dataset.reveal}"]`, root), on = el.classList.toggle("shown");
-    el.textContent = on ? secretOf(b.dataset.reveal) || "–" : "••••••••"; b.innerHTML = on ? I.eyeOff : I.eye; b.setAttribute("aria-label", on ? "Ausblenden" : "Einblenden");
+    el.textContent = on ? secretOf(b.dataset.reveal) || "–" : "••••••••"; morphEye(b, on, !on); b.setAttribute("aria-label", on ? "Ausblenden" : "Einblenden");
     clearTimeout(el._t); if (on) el._t = setTimeout(() => { if (el.isConnected && el.classList.contains("shown")) b.click(); }, 30000); });
   $$("[data-cp]", root).forEach(b => b.onclick = e => { e.stopPropagation(); const v = secretOf(b.dataset.cp); if (!v) return;
     copyText(v, null).then(ok => { if (!ok) return; copied(b); toast("Kopiert – ohne dass er angezeigt wurde"); }); });
@@ -4598,7 +4600,7 @@ function giftDialog(g, done) {
   let kind = x.kind || "digital";
   const paint = () => $$("#g-k button", dlg).forEach(b => b.setAttribute("aria-pressed", b.dataset.v === kind));
   $$("#g-k button", dlg).forEach(b => b.onclick = () => { kind = b.dataset.v; paint(); }); paint();
-  $$("[data-eye]", dlg).forEach(b => b.onclick = () => { const i = $("#" + b.dataset.eye, dlg), on = i.type === "password"; i.type = on ? "text" : "password"; b.innerHTML = on ? I.eyeOff : I.eye; });
+  $$("[data-eye]", dlg).forEach(b => b.onclick = () => { const i = $("#" + b.dataset.eye, dlg), on = i.type === "password"; i.type = on ? "text" : "password"; morphEye(b, on, !on); });
   $("[data-del]", dlg)?.addEventListener("click", () => { dlg.close(); removeWithUndo(giftcards(), g, `${g.shop} entfernt`, done); done(); });
   $("#gf", dlg).onsubmit = e => {
     e.preventDefault();
@@ -8144,19 +8146,147 @@ function categoryDialog(done) {
   const cats = DB.categories.map(c => ({...c}));
   const draw = () => {
     openDlg(`<form id="cf"><div class="dlg-h"><h2>Kategorien</h2><button class="btn ghost sm" type="button" data-x aria-label="Schließen">${I.x}</button></div>
-      <div class="dlg-b">${cats.map((c, i) => `<div style="display:flex;gap:8px;align-items:center">${catChip(c.key)}<input class="input" data-i="${i}" value="${esc(c.label)}" aria-label="Kategorie ${i + 1}">
+      <div class="dlg-b">${cats.map((c, i) => `<div class="mv-row" data-mv="${esc(c.key)}" style="display:flex;gap:8px;align-items:center">${GRIP}${catChip(c.key)}<input class="input" data-i="${i}" value="${esc(c.label)}" aria-label="Kategorie ${i + 1}">
         <button class="btn ghost sm" type="button" data-up="${i}" ${i ? "" : "disabled"} aria-label="Nach oben">↑</button>
         ${DB.accounts.some(a => a.cat === c.key) ? "" : `<button class="btn ghost sm danger" type="button" data-rm="${i}" aria-label="Entfernen">${I.x}</button>`}</div>`).join("")}
         <button class="btn sm" type="button" id="c-add" style="justify-self:start">${I.plus} Kategorie</button>
         <p class="hint" style="margin:0">Jede Kategorie hat eine feste Farbe und ein festes Symbol. Kategorien mit Konten können nicht entfernt werden.</p></div>
       <div class="dlg-f"><div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
     const sync = () => $$("input[data-i]", dlg).forEach(i => cats[+i.dataset.i].label = i.value);
-    $$("[data-up]", dlg).forEach(b => b.onclick = () => { sync(); const i = +b.dataset.up; [cats[i - 1], cats[i]] = [cats[i], cats[i - 1]]; draw(); });
+    $$("[data-up]", dlg).forEach(b => b.onclick = () => { sync(); rowsMove({root: dlg}); const i = +b.dataset.up; [cats[i - 1], cats[i]] = [cats[i], cats[i - 1]]; draw(); });
+    dragRows($(".dlg-b", dlg), (a, b) => { sync(); cats.splice(0, cats.length, ...moved(cats, a, b)); draw(); });
     $$("[data-rm]", dlg).forEach(b => b.onclick = () => { sync(); cats.splice(+b.dataset.rm, 1); draw(); });
     $("#c-add", dlg).onclick = () => { sync(); cats.push({key: "k" + uid(), label: "Neue Kategorie"}); draw(); };
     $("#cf", dlg).onsubmit = e => { e.preventDefault(); sync(); DB.categories = cats.filter(c => c.label.trim()).map(c => ({...c, label: c.label.trim()})); save(true); dlg.close(); toast("Kategorien gespeichert"); done(); };
   };
   draw();
+}
+
+/* ================= Motion: small movements that show what changed =================
+   Every one starts from where things are on screen right now, so changing your mind halfway turns it around at once.
+   With "Bewegung reduzieren" switched on, nothing here runs. */
+const EASE = "cubic-bezier(.2,.8,.2,1)";
+/* -- Lists: rows travel to their new place (sorting, filtering, deleting, undo) -- */
+const ROWS = ':is([role="button"][tabindex="0"],.plat-row,tr.click,.fr-mh,.gc,.mv-row)';
+function rowSnap(root) {
+  const m = new Map(), n = {};
+  $$(ROWS, root).forEach(el => { if (el.parentElement.closest(ROWS)) return; const r = el.getBoundingClientRect(); if (!r.height || r.bottom < -300 || r.top > innerHeight + 300) return;
+    const k = el.dataset.mv || el.className.split(" ")[0] + "|" + (el.classList.contains("fr-mh") && $("b", el) || el).textContent.replace(/\s+/g, " "), i = n[k] = (n[k] || 0) + 1; m.set(k + "#" + i, {el, r}); });
+  return m;
+}
+/** Call before the list changes; the rows are moved after it has been drawn again. out: removed rows leave to the left. back: returned rows come from there. */
+function rowsMove({root = $("#view"), out = false, back = false} = {}) {
+  if (reduced() || !root) return;
+  const old = rowSnap(root), at = route;
+  requestAnimationFrame(() => {
+    if (route !== at || !root.isConnected) return;
+    $$(ROWS, root).forEach(el => el.getAnimations().forEach(a => { if (a.id === "mv") a.cancel(); }));
+    const now = rowSnap(root), run = (el, kf, d) => { const a = el.animate(kf, {duration: d, easing: EASE}); a.id = "mv"; return a; };
+    now.forEach((x, k) => { const o = old.get(k);
+      if (o) { const dx = o.r.left - x.r.left, dy = o.r.top - x.r.top; if (Math.abs(dx) + Math.abs(dy) > 1) run(x.el, [{transform: `translate(${dx}px,${dy}px)`}, {transform: "none"}], 340); }
+      else run(x.el, back ? [{opacity: 0, transform: "translateX(-60px)"}, {opacity: 1, transform: "none"}] : [{opacity: 0}, {opacity: 1}], back ? 340 : 220); });
+    if (!out) return;
+    const gone = [...old].filter(([k, o]) => !now.has(k) && o.r.right > 20 && o.el.tagName !== "TR"); if (gone.length > 3) return;
+    gone.forEach(([, o]) => { const g = o.el.cloneNode(true); g.removeAttribute("id"); $$("[id]", g).forEach(e => e.removeAttribute("id")); g.setAttribute("aria-hidden", "true"); g.inert = true; g.classList.add("mv-ghost"); g.style.cssText += `;left:${o.r.left}px;top:${o.r.top}px;width:${o.r.width}px;height:${o.r.height}px;transform:none`;
+      document.body.append(g); const end = () => g.remove(); g.animate([{opacity: 1, transform: "none"}, {opacity: 0, transform: "translateX(-60px)"}], {duration: 240, easing: "ease-in", fill: "forwards"}).onfinish = end; setTimeout(end, 500); });
+  });
+}
+/* -- Highlight of a switch or menu: slides from the old choice to the new one -- */
+const chosen = box => $('[aria-pressed="true"],[aria-selected="true"],[aria-checked="true"],[aria-current="page"]', box);
+const thumbRect = box => ($(":scope > .thumb", box) || chosen(box))?.getBoundingClientRect();
+function slideThumb(box, from) {
+  const to = chosen(box); $(":scope > .thumb", box)?.remove(); if (!to || !from?.width || reduced()) return;
+  const b = box.getBoundingClientRect(), r = to.getBoundingClientRect(); if (!r.width || (Math.abs(r.left - from.left) < 1 && Math.abs(r.top - from.top) < 1)) return;
+  to.style.transition = "none"; const cs = getComputedStyle(to), bg = cs.backgroundColor, t = document.createElement("i"); t.className = "thumb"; t.setAttribute("aria-hidden", "true");
+  t.style.cssText = `left:${r.left - b.left - box.clientLeft + box.scrollLeft}px;top:${r.top - b.top - box.clientTop + box.scrollTop}px;width:${r.width}px;height:${r.height}px;border-radius:${cs.borderRadius};background:${bg};box-shadow:${cs.boxShadow}`;
+  box.append(t);
+  const o = {duration: 300, easing: EASE}; to.animate([{backgroundColor: "transparent", boxShadow: "none"}, {backgroundColor: "transparent", boxShadow: "none"}], o);
+  t.animate([{transformOrigin: "0 0", transform: `translate(${from.left - r.left}px,${from.top - r.top}px) scale(${from.width / r.width},${from.height / r.height})`}, {transformOrigin: "0 0", transform: "none"}], o).onfinish = () => t.remove();
+  requestAnimationFrame(() => to.style.transition = "");
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest?.(".seg button"), seg = b?.closest(".seg"); if (!b || reduced()) return;
+  const from = thumbRect(seg), was = chosen(seg); if (!from || was === b) return;
+  const id = seg.id, at = seg.getBoundingClientRect(), names = seg.textContent, inView = !!seg.closest("#view"); if (inView && !seg.closest("#hero-rng")) rowsMove();
+  requestAnimationFrame(() => { const s = seg.isConnected ? seg : id ? document.getElementById(id) : $$(".seg").filter(x => x.textContent === names).sort((x, y) => Math.abs(x.getBoundingClientRect().top - at.top) - Math.abs(y.getBoundingClientRect().top - at.top))[0]; if (s) slideThumb(s, from); });
+}, true);
+/* -- Opening in place: height grows from where it is; tapping again turns it around -- */
+function growHeight(el, open, finish) {
+  const h = el.getBoundingClientRect().height, a0 = el._grow; el._grow = null; a0?.cancel();
+  el._open = open; el.style.overflow = "hidden"; const to = open === true ? el.getBoundingClientRect().height : open;
+  const a = el._grow = el.animate([{height: h + "px"}, {height: to + "px"}], {duration: Math.min(360, 180 + Math.abs(to - h) * .35), easing: EASE});
+  a.onfinish = () => { el._grow = null; el.style.overflow = ""; finish(); };
+}
+document.addEventListener("click", e => {
+  const s = e.target.closest?.("summary"), d = s?.parentElement; if (!d?.matches("details") || e.defaultPrevented || reduced()) return;
+  e.preventDefault(); const open = d._grow ? d._open !== true : !d.open;
+  if (open) { const h = d.getBoundingClientRect().height, a0 = d._grow; d._grow = null; a0?.cancel(); d.open = true; const to = d.getBoundingClientRect().height; d._open = true; d.style.overflow = "hidden";
+    const a = d._grow = d.animate([{height: h + "px"}, {height: to + "px"}], {duration: 280, easing: EASE}); a.onfinish = () => { d._grow = null; d.style.overflow = ""; }; }
+  else { const cs = getComputedStyle(d), shut = s.getBoundingClientRect().height + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth); growHeight(d, shut, () => { d.open = false; }); }
+});
+/* -- Numbers count from the old value to the new one -- */
+const SHOWN = new Map();
+function rollNumber(el, from, to, final) {
+  const m = /[−-]?\d[\d.]*(?:,(\d+))?/.exec(final); if (!m) return;
+  const dec = m[1]?.length || 0, put = v => { const [i, f] = Math.abs(v).toFixed(dec).split("."); return final.slice(0, m.index) + i.replace(/\B(?=(\d{3})+$)/g, ".") + (f ? "," + f : "") + final.slice(m.index + m[0].length); };
+  const t0 = performance.now(), step = t => { if (!el.isConnected || PRIV) { el._roll = false; if (el.isConnected) el.textContent = final; return; } const p = Math.min(1, Math.max(0, t - t0) / 450), v = from + (to - from) * (1 - (1 - p) ** 3);
+    SHOWN.set(el._key, {v, sign: final.slice(0, m.index)}); if (p < 1) { el.textContent = put(v); requestAnimationFrame(step); } else { el.textContent = final; el._roll = false; } };
+  el._roll = true; el.setAttribute("aria-label", final); step(t0);
+}
+function watchNumbers() {
+  if (reduced()) return;
+  $$("#view .kpis .kpi").forEach(k => { const el = $(".v", k); if (!el || el._roll || el.childElementCount) return;
+    const s = el.textContent; if (el._seen === s) return; el._seen = s; const m = /\d[\d.]*(?:,\d+)?/.exec(s); if (!m || PRIV) return;
+    const key = route + "|" + $(".eyebrow", k)?.textContent, v = +m[0].replace(/\./g, "").replace(",", "."), sign = s.slice(0, m.index), old = SHOWN.get(key); el._key = key; SHOWN.set(key, {v, sign});
+    if (old && old.v !== v && old.sign === sign && !/\d/.test(s.slice(m.index + m[0].length))) rollNumber(el, old.v, v, s); });
+}
+new MutationObserver(watchNumbers).observe($("#view"), {childList: true, subtree: true});
+/* -- Months: later ones come from the right, earlier ones from the left -- */
+document.addEventListener("click", e => {
+  const b = e.target.closest?.(".month-nav button"), nav = b?.parentElement; if (!b || b.disabled || reduced()) return;
+  const dir = /-prev$/.test(b.id) ? -1 : /-next$/.test(b.id) ? 1 : 0; if (!dir) return;
+  requestAnimationFrame(() => [$("b", nav), nav.nextElementSibling].forEach(el => el?.animate([{opacity: .2, transform: `translateX(${dir * 28}px)`}, {opacity: 1, transform: "none"}], {duration: 240, easing: EASE})));
+}, true);
+/* -- Eye: the stroke is drawn across instead of swapping the picture -- */
+const EYE = I.eye.replace('class="ic"', 'class="ic eye-m"').replace("</svg>", '<path class="eye-x" pathLength="1" d="m3 3 18 18"/></svg>');
+function morphEye(b, off, was = off) {
+  let s = $(".eye-m", b);
+  if (!s) { $("svg", b)?.remove(); b.insertAdjacentHTML("afterbegin", EYE); s = $(".eye-m", b); s.classList.toggle("off", was); if (was !== off) s.getBoundingClientRect(); }
+  s.classList.toggle("off", off);
+}
+/* -- Drag to reorder: the others make room while you drag. handle = .grip; the arrows keep working -- */
+function dragRows(box, onDrop) {
+  const rows = $$(":scope > .mv-row", box);
+  rows.forEach((row, i) => { const g = $(".grip", row); if (!g) return;
+    g.onpointerdown = e => {
+      if (e.button) return; e.preventDefault(); try { g.setPointerCapture(e.pointerId); } catch {}
+      const R = rows.map(r => { const b = r.getBoundingClientRect(); return {t: b.top, h: b.height}; }), gap = rows.length > 1 ? R[1].t - R[0].t - R[0].h : 0, y0 = e.clientY, s0 = box.scrollTop; let to = i, dy = 0;
+      box.classList.add("dragging"); row.classList.add("drag"); haptic();
+      const move = ev => { dy = ev.clientY - y0 + box.scrollTop - s0; row.style.transform = `translateY(${dy}px)`;
+        const mid = R[i].t + R[i].h / 2 + dy, n = rows.filter((_, j) => j !== i && R[j].t + R[j].h / 2 < mid).length; if (n !== to) { to = n; haptic(); }
+        rows.forEach((r, j) => { if (j !== i) r.style.transform = j > i && j <= to ? `translateY(${-R[i].h - gap}px)` : j < i && j >= to ? `translateY(${R[i].h + gap}px)` : ""; }); };
+      const end = ev => { g.onpointermove = g.onpointerup = g.onpointercancel = null; const drop = ev.type === "pointerup" && to !== i;
+        const clear = () => { rows.forEach(r => { r.style.transition = "none"; r.style.transform = ""; }); row.classList.remove("drag"); box.classList.remove("dragging"); requestAnimationFrame(() => rows.forEach(r => r.style.transition = "")); };
+        if (drop) { rowsMove({root: dlg}); clear(); onDrop(i, to); } else { row.classList.remove("drag"); rows.forEach(r => r.style.transform = ""); setTimeout(clear, 240); } };
+      g.onpointermove = move; g.onpointerup = g.onpointercancel = end;
+    }; });
+}
+const GRIP = `<span class="grip" aria-hidden="true" title="Ziehen zum Sortieren">${svg('<path d="M5 9h14M5 15h14"/>')}</span>`;
+const moved = (a, from, to) => { const b = [...a]; b.splice(to, 0, b.splice(from, 1)[0]); return b; };
+/* -- Mouse only: main buttons lean towards the pointer, and a soft light follows it -- */
+if (matchMedia("(hover:hover) and (pointer:fine)").matches) {
+  let spot = null, raf = 0, last = null; const lean = new Set();
+  const step = () => { raf = 0; const {x, y} = last;
+    if (reduced()) return;
+    if (!spot) { spot = document.createElement("div"); spot.className = "spot"; spot.setAttribute("aria-hidden", "true"); document.body.append(spot); }
+    spot.style.transform = `translate(${x}px,${y}px)`; spot.classList.add("on");
+    const near = new Set();
+    $$(".btn.primary", dlg.open ? dlg : $("#view")).forEach(b => { const r = b.getBoundingClientRect(); if (!r.width) return; const [ox, oy] = b._lean || [0, 0], l = r.left - ox, t = r.top - oy;
+      if (Math.max(l - x, x - l - r.width, t - y, y - t - r.height) > 36) return;
+      const c = (v, m) => Math.max(-m, Math.min(m, v)), p = [c((x - l - r.width / 2) * .12, 5), c((y - t - r.height / 2) * .18, 4)]; near.add(b); lean.add(b); b._lean = p; b.style.translate = `${p[0].toFixed(1)}px ${p[1].toFixed(1)}px`; });
+    lean.forEach(b => { if (!near.has(b)) { b.style.translate = ""; b._lean = null; lean.delete(b); } }); };
+  document.addEventListener("pointermove", e => { if (e.pointerType !== "mouse") return; last = {x: e.clientX, y: e.clientY}; raf ||= requestAnimationFrame(step); }, {passive: true});
+  document.documentElement.addEventListener("pointerleave", () => { spot?.classList.remove("on"); lean.forEach(b => { b.style.translate = ""; b._lean = null; }); lean.clear(); });
 }
 
 /* ================= Theme & boot ================= */
@@ -8174,7 +8304,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v87";
+const APP_VERSION = "tracky-v88";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
