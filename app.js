@@ -238,7 +238,7 @@ function migrate() {
   if (inc.settings.serviceCap == null) inc.settings.serviceCap = 0.89;
   inc.settings.employer ??= "";
   inc.settings.sourceDomains ||= {};
-  inc.settings.sources ||= {}; inc.settings.sources.cashback ||= []; inc.settings.sources.zinsen ||= []; inc.settings.sources.sonstiges ||= []; inc.settings.sources.geschenk ||= [];
+  inc.settings.sources ||= {}; inc.settings.sources.cashback ||= []; inc.settings.sources.zinsen ||= []; inc.settings.sources.sonstiges ||= []; inc.settings.sources.geschenk ||= []; inc.settings.sources.dividende ||= [];
   DB.transfers ||= [];
   DB.sport ||= {}; DB.sport.sessions ||= []; DB.sport.goals ||= {}; ["subs", "shoes", "races", "challenges"].forEach(k => DB.sport[k] ||= []);
   DB.version = 2;
@@ -1623,7 +1623,7 @@ function swipeRow(el, onRemove) {
 function incDue(M = todayISO().slice(0, 7)) {
   const P1 = shiftMonth(M, -1), P2 = shiftMonth(M, -2), by = new Map();
   DB.income.entries.forEach(e => {
-    if (!INC_TYPES[e.type] || e.type === "geschenk" || /^Bonus:/.test(e.note || "")) return;
+    if (!INC_TYPES[e.type] || ONE_OFF.has(e.type) || /^Bonus:/.test(e.note || "")) return;
     const k = e.type + "|" + (e.source || "").trim().toLowerCase(), r = by.get(k) || {type: e.type, source: (e.source || "").trim(), months: new Set(), last: null};
     r.months.add(monthOf(e.date)); if (!r.last || e.date > r.last.date) r.last = e; by.set(k, r);
   });
@@ -1671,6 +1671,7 @@ const quickActs = () => [
     ["bewertung", I.plusCircle, "Neue Bewertung", "Monatsabschluss", () => { dlg.close(); location.hash = "#bewertung"; }],
     ["gehalt", I.briefcase, "Gehalt", DB.income.settings.employer || "Einkommen", () => entryDialog("gehalt", null, () => go(true))],
     ["zinsen", I.landmark, "Zinsen", "Einkommen", () => entryDialog("zinsen", null, () => go(true))],
+    ["dividende", I.trendingUp, "Dividende", "Aktien & ETFs", () => entryDialog("dividende", null, () => go(true))],
     ["cashback", I.percent, "Cashback", "Einkommen", () => entryDialog("cashback", null, () => go(true))],
     ["geschenk", I.gift, "Geschenk", "Geld geschenkt bekommen", () => entryDialog("geschenk", null, () => go(true))],
     ["sonstiges", I.coins, "Sonstiges", "Bonus, Verkauf …", () => entryDialog("sonstiges", null, () => go(true))],
@@ -2396,6 +2397,7 @@ function searchItems() {
   add("Aktionen", "Gehalt erfassen", DB.income.settings.employer || "Einkommen", I.briefcase, after(() => entryDialog("gehalt", null, () => go())), "lohn");
   add("Aktionen", "Cashback erfassen", "Einkommen", I.percent, after(() => entryDialog("cashback", null, () => go())));
   add("Aktionen", "Zinsen erfassen", "Einkommen", I.landmark, after(() => entryDialog("zinsen", null, () => go())));
+  add("Aktionen", "Dividende erfassen", "Einkommen", I.trendingUp, after(() => entryDialog("dividende", null, () => go())), "ausschüttung aktie etf");
   add("Aktionen", "Geschenk erfassen", "Einkommen", I.gift, after(() => entryDialog("geschenk", null, () => go())), "geld geschenkt bekommen geburtstag weihnachten");
   add("Aktionen", "Lauf erfassen", "Sport", SPI.run, after(() => sportDialog("run", null)), "laufen joggen run");
   add("Aktionen", "Gym-Einheit erfassen", "Sport", SPI.gym, after(() => sportDialog("gym", null)), "fitness training krafttraining");
@@ -3488,9 +3490,12 @@ const INC_TYPES = {
   deal: {label: "Willhaben-Deals", icon: "tag", color: "var(--cat-edelmetalle)"},
   cashback: {label: "Cashback", icon: "percent", color: "var(--cat-guthaben)"},
   zinsen: {label: "Zinsen", icon: "landmark", color: "var(--cat-krypto)"},
+  dividende: {label: "Dividende", icon: "trendingUp", color: "#64748B"},
   geschenk: {label: "Geschenk", icon: "gift", color: "var(--cat-bargeld)"},
   sonstiges: {label: "Sonstiges", icon: "coins", color: "var(--cat-sachwerte)"},
 };
+/** Comes now and then: never reported as missing next month. */
+const ONE_OFF = new Set(["geschenk", "dividende"]);
 const BRAND_LOGO = {lieferando: "lieferando.at"};
 const typeIc = t => `<span class="type-ic ${BRAND_LOGO[t] ? "brand" : ""}" style="--tc:${INC_TYPES[t].color}" aria-hidden="true">${I[INC_TYPES[t].icon]}${BRAND_LOGO[t] ? `<img src="${favicon(BRAND_LOGO[t])}" alt="" loading="lazy" referrerpolicy="no-referrer" onload="this.classList.add('ok')" onerror="this.remove()">` : ""}</span>`;
 /** Lieferando logo for navigation and buttons (16px, falls back to the cutlery icon). */
@@ -3702,14 +3707,14 @@ function incCompare(el, inM, inP, M, prevM) {
   };
   const pzOf = (pdv, p) => running && p > .004 ? pdv / p : null;
   /** Not there yet, but last month it only came later: say when, instead of "noch nichts". */
-  const due = r => running && r.type !== "geschenk" && Math.abs(r.cur) < .005 && r.prev > .004 && r.pd < .005 && r.pday > dayN ? `<span class="muted icmp-due">kommt ~${r.pday}.</span>` : "";
+  const due = r => running && !ONE_OFF.has(r.type) && Math.abs(r.cur) < .005 && r.prev > .004 && r.pd < .005 && r.pday > dayN ? `<span class="muted icmp-due">kommt ~${r.pday}.</span>` : "";
   const label = (c, p) => { const r = share(c, p);
     return r == null ? (c > 0 ? `<span class="chip pos">neu</span>` : "") : Math.abs(c) < .005 ? `<span class="muted">noch nichts</span>` : `<b class="num ${r >= 1 ? "pos" : ""}">${fmtPs.format(r)}</b>`; };
   const delta = (c, p) => p > .004 || c ? `<span class="num ${cls(c - p)}">${sEur0(c - p)}</span>` : "";
   if (!R.length) { el.innerHTML = `<div class="card-h"><h2 class="inl">${I.chartColumn}Vergleich mit ${pm}</h2></div><div class="card-b"><p class="muted" style="margin:0">In ${monthLabel(M)} und ${monthLabel(prevM)} ist noch kein Einkommen erfasst.</p></div>`; return; }
   // forecast: what's here + what came last month after this day (salary on the 28th, interest at month end …)
-  const fc = cur + R.reduce((t, r) => t + (r.type === "geschenk" || r.cur >= r.prev ? 0 : Math.max(0, Math.min(r.prev - r.pd, r.prev - r.cur))), 0);
-  const later = R.filter(r => r.type !== "geschenk" && r.prev - r.pd > .004 && r.cur < r.prev - .004).sort((a, b) => (b.prev - b.pd) - (a.prev - a.pd)).slice(0, 2);
+  const fc = cur + R.reduce((t, r) => t + (ONE_OFF.has(r.type) || r.cur >= r.prev ? 0 : Math.max(0, Math.min(r.prev - r.pd, r.prev - r.cur))), 0);
+  const later = R.filter(r => !ONE_OFF.has(r.type) && r.prev - r.pd > .004 && r.cur < r.prev - .004).sort((a, b) => (b.prev - b.pd) - (a.prev - a.pd)).slice(0, 2);
   const hint = prev <= .004 ? "" : cur >= prev ? `Vormonat schon übertroffen – ${eur0(cur - prev)} mehr als im ${pm}.`
     : running && dayN < dim ? `${cur >= pd - .5 ? `Im Plan: am ${dayN}. hattest du im ${pm} erst ${eur0(pd)}.` : `Am ${dayN}. warst du im ${pm} bei ${eur0(pd)} – jetzt ${eur0(pd - cur)} weniger.`}${later.length ? ` Später kam noch ${later.map(r => `${esc(r.name)} (~${r.pday}.)`).join(" und ")}.` : ""} Erwartet zum Monatsende etwa <b class="num">${eur0(fc)}</b>.`
     : `Noch ${eur0(prev - cur)} bis zum Stand vom ${pm}.`;
@@ -3726,9 +3731,9 @@ function incCompare(el, inM, inP, M, prevM) {
 VIEWS.einkommen = v => {
   const items = incomeItems();
   incMonth ||= store.get("inc-month", null) || todayISO().slice(0, 7);
-  v.innerHTML = `<div class="head cat-head" style="--cc:#10B981"><div class="cat-art" data-lottie="hdincome" aria-hidden="true"><span class="lt-fb">💶</span></div><div><h1>Einkommen</h1><p>Was du im Monat verdient hast und woher: Gehalt, Lieferando-Bestellungen, Cashback, Willhaben-Deals, Zinsen, Geschenke und Sonstiges.</p></div>
+  v.innerHTML = `<div class="head cat-head" style="--cc:#10B981"><div class="cat-art" data-lottie="hdincome" aria-hidden="true"><span class="lt-fb">💶</span></div><div><h1>Einkommen</h1><p>Was du im Monat verdient hast und woher: Gehalt, Lieferando-Bestellungen, Cashback, Willhaben-Deals, Zinsen, Dividenden, Geschenke und Sonstiges.</p></div>
       <div class="quick">
-        ${byUsed([["order", "lieferando", lfIcon(), "Lieferando"], ["monat", "", I.calendarDays, "Monat erfassen"], ["gehalt", "gehalt", I.briefcase, "Gehalt"], ["cashback", "cashback", I.percent, "Cashback"], ["zinsen", "zinsen", I.landmark, "Zinsen"], ["deal", "deal", I.tag, "Deal"], ["geschenk", "geschenk", I.gift, "Geschenk"], ["sonstiges", "sonstiges", I.plus, "Sonstiges"]])
+        ${byUsed([["order", "lieferando", lfIcon(), "Lieferando"], ["monat", "", I.calendarDays, "Monat erfassen"], ["gehalt", "gehalt", I.briefcase, "Gehalt"], ["cashback", "cashback", I.percent, "Cashback"], ["zinsen", "zinsen", I.landmark, "Zinsen"], ["dividende", "dividende", I.trendingUp, "Dividende"], ["deal", "deal", I.tag, "Deal"], ["geschenk", "geschenk", I.gift, "Geschenk"], ["sonstiges", "sonstiges", I.plus, "Sonstiges"]])
           .map(([u, k, ic, l], i) => `<button class="btn${i ? "" : " primary"}" type="button" data-use="${u}" ${k ? `data-new="${k}"` : 'id="inc-month"'}>${ic} ${l}</button>`).join("")}
       </div></div>
     <div class="month-nav"><button class="btn icon sm" type="button" id="m-prev" aria-label="Vormonat">${I.chevLeft}</button><b id="m-label"></b><button class="btn icon sm" type="button" id="m-next" aria-label="Nächster Monat">${I.chevRight}</button><button class="btn ghost sm" type="button" id="m-now">Aktueller Monat</button></div>
@@ -3757,7 +3762,7 @@ VIEWS.einkommen = v => {
     $("#m-label").textContent = monthLabel(M); $("#inc-ml").textContent = monthLabel(M).split(" ")[0];
     store.set("inc-month", M);
     $("#inc-kpis").innerHTML = kpi("Einkommen gesamt", eur0(tot), ptot ? `<span class="${cls(tot - ptot)}">${sEur0(tot - ptot)}</span> <span class="muted">ggü. ${monthLabel(prevM).split(" ")[0]}</span>` : '<span class="muted">im ausgewählten Monat</span>', I.banknote) +
-      kpi("Gehalt", eur0(sal), `<span class="muted">${inM.filter(x => x.type === "gehalt").length} Eingang${inM.filter(x => x.type === "gehalt").length === 1 ? "" : "e"}</span>`, I.briefcase) +
+      kpi("Gehalt", eur0(sal), `<span class="muted">${inM.filter(x => x.type === "gehalt").length} ${inM.filter(x => x.type === "gehalt").length === 1 ? "Eingang" : "Eingänge"}</span>`, I.briefcase) +
       kpi("Nebeneinkünfte", eur0(tot - sal), `<span class="muted">${tot ? fmtPs.format((tot - sal) / tot) : "–"} vom Einkommen</span>`, I.coins) +
       kpi("Ø pro Monat", filled.length ? eur0(filled.reduce((a, b) => a + b, 0) / filled.length) : "–", `<span class="muted">aus ${filled.length} Monat${filled.length === 1 ? "" : "en"} mit Einträgen</span>`, I.chartColumn);
     if (M === todayISO().slice(0, 7)) drawIncDue($("#inc-due"), render, h => `<div class="card-h"><h2 class="inl">${I.coins}Schnell buchen</h2><span class="muted" style="font-size:12.5px">kam im ${monthLabel(prevM).split(" ")[0]}, fehlt noch</span></div><div class="card-b">${h}</div>`); else { $("#inc-due").hidden = true; $("#inc-due").innerHTML = ""; }
@@ -3837,27 +3842,30 @@ const uniqVals = arr => [...new Set(arr.filter(Boolean))].sort((a, b) => a.local
 const defaultDate = () => { const t = todayISO(); return incMonth && monthOf(t) !== incMonth ? incMonth + "-01" : t; };
 function entryDialog(type, e, done, pre = {}) {
   const isNew = !e, t = INC_TYPES[type], S_ = DB.income.settings;
-  const isSal = type === "gehalt", isGift = type === "geschenk", swap = !isNew && {geschenk: "sonstiges", sonstiges: "geschenk"}[type];
+  const isSal = type === "gehalt", isGift = type === "geschenk", isDiv = type === "dividende", swaps = isNew ? [] : {geschenk: ["sonstiges"], sonstiges: ["dividende", "geschenk"], zinsen: ["dividende"], dividende: ["zinsen", "sonstiges"]}[type] || [];
+  /* dividends: the shares and funds you own are offered right away */
+  const owned = isDiv ? [...new Set(DB.accounts.filter(a => a.cat === "wertpapiere" && !a.archived).flatMap(a => a.holdings.map(h => (h.name || h.symbol || "").trim())).filter(Boolean))] : [];
+  const options = () => { const l = recentSources(type), have = new Set(l.map(x => x.name.toLowerCase())); return [...l, ...owned.filter(n => !have.has(n.toLowerCase())).map(name => ({name, n: 0, last: "", own: true}))]; };
   const employer = e?.source || S_.employer || lastEntry("gehalt")?.source || "";
   const prevSrc = pre.source ?? (isSal ? employer : e ? e.source || "" : lastEntry(type)?.source || "");
   const prevAmt = pre.amount ?? (e ? e.amount : isSal ? lastEntry("gehalt", employer)?.amount : null);
-  const chips = isSal ? [] : recentSources(type).slice(0, 8);
+  const chips = isSal ? [] : options().slice(0, 8);
   openDlg(`<form id="ef"><div class="dlg-h"><h2 class="inl">${typeIc(type)}${isNew ? t.label + " erfassen" : t.label + " bearbeiten"}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
     <div class="dlg-b">
       ${isSal && employer ? `<div class="split" id="e-emp"><span class="with-logo">${sourceLogo(employer)}<b>${esc(employer)}</b></span><button class="btn ghost sm" type="button" id="e-emp-ch">Ändern</button></div>` : ""}
-      <div class="field" id="e-src-f" ${isSal && employer ? "hidden" : ""}><label for="e-s">${isSal ? "Arbeitgeber" : isGift ? 'Von wem? <span class="muted">(optional)</span>' : "Quelle"}</label>
+      <div class="field" id="e-src-f" ${isSal && employer ? "hidden" : ""}><label for="e-s">${isSal ? "Arbeitgeber" : isGift ? 'Von wem? <span class="muted">(optional)</span>' : isDiv ? 'Aktie oder ETF <span class="muted">(optional)</span>' : "Quelle"}</label>
         <div class="combo"><input class="input" id="e-s" value="${esc(prevSrc)}" placeholder="${isSal ? "Name des Arbeitgebers" : isGift ? "z. B. Oma" : "Auswählen oder neu eingeben"}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="e-sl"><div class="combo-list" id="e-sl" role="listbox" hidden></div></div>
         ${chips.length ? `<div class="actions" style="margin-top:4px">${chips.map(c => `<button type="button" class="btn sm src-chip" data-src="${esc(c.name)}" aria-pressed="${c.name === prevSrc}">${sourceLogo(c.name)}${esc(c.name)}</button>`).join("")}</div>` : ""}</div>
       <div class="row2"><div class="field"><label for="e-a">Betrag</label><input class="input n" id="e-a" inputmode="decimal" required value="${prevAmt != null ? fmtN.format(prevAmt) : ""}" placeholder="0,00">
           <span class="hint" id="e-last"></span></div>
         <div class="field"><label for="e-d">Datum</label><input class="input" type="date" id="e-d" required value="${e?.date || defaultDate()}"></div></div>
       <div class="field"><label for="e-n">Notiz (optional)</label><input class="input" id="e-n" value="${esc(e?.note || "")}" placeholder="${isSal ? "z. B. inkl. Prämie" : isGift ? "z. B. Weihnachten, Geburtstag" : ""}"></div>
-      ${swap ? `<button class="btn ghost sm" type="button" id="e-swap" style="justify-self:start">${I[INC_TYPES[swap].icon]} Zu „${INC_TYPES[swap].label}“ verschieben</button>` : ""}
+      ${swaps.length ? `<div class="actions">${swaps.map(k => `<button class="btn ghost sm" type="button" data-swap="${k}">${I[INC_TYPES[k].icon]} Zu „${INC_TYPES[k].label}“ verschieben</button>`).join("")}</div>` : ""}
     </div>
     <div class="dlg-f">${!isNew ? '<button class="btn danger" type="button" data-del>Löschen</button>' : isSal ? "<span></span>" : '<button class="btn" type="button" id="e-next">Speichern & nächster</button>'}<div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
   const src = $("#e-s", dlg), amt = $("#e-a", dlg);
   const showLast = () => { const l = !isSal && src.value.trim() ? lastEntry(type, src.value.trim()) : null; $("#e-last", dlg).textContent = l ? `Zuletzt ${eur(l.amount)} am ${fmtDate(l.date)}` : ""; };
-  comboBox(src, $("#e-sl", dlg), () => recentSources(type).map(r => ({name: r.name, sub: r.n ? `${r.n}× · zuletzt ${fmtDate(r.last)}` : "gespeichert", logo: sourceLogo(r.name)})), () => { syncChips(); showLast(); amt.focus(); }, isSal ? "Arbeitgeber" : isGift ? "neue Person" : "neue Quelle", !chips.length);
+  comboBox(src, $("#e-sl", dlg), () => options().map(r => ({name: r.name, sub: r.n ? `${r.n}× · zuletzt ${fmtDate(r.last)}` : r.own ? "im Depot" : "gespeichert", logo: sourceLogo(r.name)})), () => { syncChips(); showLast(); amt.focus(); }, isSal ? "Arbeitgeber" : isGift ? "neue Person" : isDiv ? "neue Aktie" : "neue Quelle", !chips.length);
   const syncChips = () => $$(".src-chip", dlg).forEach(c => c.setAttribute("aria-pressed", c.dataset.src === src.value.trim()));
   /** Picking a source on a new entry: take its last amount (selected, so typing replaces it). */
   const fillLast = () => { if (!isNew || isSal) return; const l = src.value.trim() ? lastEntry(type, src.value.trim()) : null; if (l && (!amt.value.trim() || amt.dataset.auto)) { amt.value = fmtN.format(l.amount); amt.dataset.auto = "1"; } };
@@ -3867,14 +3875,14 @@ function entryDialog(type, e, done, pre = {}) {
   $("#e-emp-ch", dlg)?.addEventListener("click", () => { $("#e-emp", dlg).hidden = true; $("#e-src-f", dlg).hidden = false; src.focus(); src.select(); });
   showLast();
   $("[data-del]", dlg)?.addEventListener("click", () => { dlg.close(); removeWithUndo(DB.income.entries, e, "Eintrag gelöscht", done); done(); });
-  $("#e-swap", dlg)?.addEventListener("click", () => {
+  $$("[data-swap]", dlg).forEach(b => b.onclick = () => { const swap = b.dataset.swap;
     e.type = swap; rememberSource(swap, e.source); save(true); dlg.close(); done();
     toast(`Zählt jetzt als ${INC_TYPES[swap].label}`, {undo: () => { e.type = type; save(true); done(); }});
   });
   const commit = keepOpen => {
     const a = parseNum(amt.value), d = $("#e-d", dlg).value, so = src.value.trim();
     if (!okNum(a) || !a || !d) { amt.setAttribute("aria-invalid", "true"); amt.focus(); return; }
-    if (!so && !isSal && !isGift && type !== "sonstiges") { src.setAttribute("aria-invalid", "true"); src.focus(); return; }
+    if (!so && !isSal && !isGift && !isDiv && type !== "sonstiges") { src.setAttribute("aria-invalid", "true"); src.focus(); return; }
     const rec = {type, date: d, amount: round2(a), source: so, note: $("#e-n", dlg).value.trim()};
     if (isNew) DB.income.entries.push({id: "i" + uid(), ...rec}); else Object.assign(e, rec);
     if (isSal && so) S_.employer = so; rememberSource(type, so);
@@ -7083,7 +7091,7 @@ function saveGoalDialog(after = () => go(true)) {
     <div class="dlg-b"><div class="field"><label for="sg-g">So viel will ich jeden Monat zurücklegen</label><input class="input n goal-amt-in" id="sg-g" inputmode="decimal" value="${n(g0)}">
         <div class="sp-chips">${[200, 300, 500, 1000].map(a => `<button type="button" data-sgg="${a}">${n(a)} €</button>`).join("")}</div></div>
       <div class="row2"><div class="field"><label for="sg-a">Dauerauftrag / Sparplan</label><input class="input n" id="sg-a" inputmode="decimal" placeholder="0" value="${c?.auto ? n(c.auto) : ""}"></div><div class="field"><label for="sg-d">läuft am (Tag)</label><input class="input n" id="sg-d" inputmode="numeric" value="${c?.day || 1}"></div></div>
-      <div class="split"><span><b>Nebeneinkommen mitzählen</b><br><small class="muted">Zinsen, Cashback, Deals, Lieferando, Geschenke und Sonstiges. Gehalt zählt nie automatisch.</small></span><label class="switch"><input type="checkbox" role="switch" id="sg-i" ${c?.inc === false ? "" : "checked"} aria-label="Nebeneinkommen mitzählen"><span></span></label></div>
+      <div class="split"><span><b>Nebeneinkommen mitzählen</b><br><small class="muted">Zinsen, Dividenden, Cashback, Deals, Lieferando, Geschenke und Sonstiges. Gehalt zählt nie automatisch.</small></span><label class="switch"><input type="checkbox" role="switch" id="sg-i" ${c?.inc === false ? "" : "checked"} aria-label="Nebeneinkommen mitzählen"><span></span></label></div>
       <p class="hint" style="margin:0">Der Dauerauftrag zählt ab seinem Tag von selbst. Kursgewinne zählen nicht.</p></div>
     <div class="dlg-f">${c ? `<button class="btn ghost danger" type="button" id="sg-x">Ziel entfernen</button>` : ""}<div class="r"><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
   $$("[data-sgg]", dlg).forEach(b => b.onclick = () => { $("#sg-g", dlg).value = n(b.dataset.sgg); haptic(); });
@@ -7391,7 +7399,7 @@ VIEWS.daten = v => {
   applyTheme();
   drawSyncCard(); drawLockCard();
   const drawSources = () => {
-    const st = DB.income.settings, groups = [["gehalt", st.employer ? [st.employer] : []], ["zinsen", knownSources("zinsen").map(x => x.name)], ["cashback", knownSources("cashback").map(x => x.name)], ["geschenk", knownSources("geschenk").map(x => x.name)], ["sonstiges", knownSources("sonstiges").map(x => x.name)]];
+    const st = DB.income.settings, groups = [["gehalt", st.employer ? [st.employer] : []], ["zinsen", knownSources("zinsen").map(x => x.name)], ["cashback", knownSources("cashback").map(x => x.name)], ["dividende", knownSources("dividende").map(x => x.name)], ["geschenk", knownSources("geschenk").map(x => x.name)], ["sonstiges", knownSources("sonstiges").map(x => x.name)]];
     $("#src-list").innerHTML = groups.filter(([, l]) => l.length).map(([ty, list]) => `<div class="eyebrow inl" style="gap:8px;margin:10px 0 6px">${typeIc(ty)}${INC_TYPES[ty].label}</div>` +
       list.map(nm => `<div class="m-row" style="grid-template-columns:minmax(0,1fr) minmax(110px,40%) 36px"><span class="with-logo" data-logo="${esc(nm)}">${sourceLogo(nm)}<span>${esc(nm)}</span></span>
         <input class="input sm" data-dom="${esc(nm)}" value="${esc(st.sourceDomains[nm] || "")}" placeholder="${esc(decodeURIComponent((sourceLogo(nm).match(/domain=([^&"]+)/) || [])[1] || "") || "z. B. firma.at")}" aria-label="Webseite ${esc(nm)}" spellcheck="false" autocomplete="off">
@@ -8304,7 +8312,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v88";
+const APP_VERSION = "tracky-v89";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
