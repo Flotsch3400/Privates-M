@@ -4018,7 +4018,7 @@ function orderDialog(o, done) {
     if (selV && !vouchers().some(v => v.id === selV)) selV = null;
     const cur = R.find(x => x.v.id === selV), sel = selV && !cur ? vouchers().find(v => v.id === selV) : null;
     if (cur && !manualV) { $("#o-v", dlg).value = fmtN.format(cur.covered); $("#o-p", dlg).value = ((cur.v.discount || 0) * 100).toLocaleString("de-DE", {maximumFractionDigits: 2}); }
-    const opt = x => `<button type="button" class="v-opt ${x.v.id === selV ? "on" : ""}" data-vsel="${x.v.id}"><b class="num">${eur(x.bal)}</b><small>${x.v.label ? "Code ••••" : "ohne Code"}${x === R[0] ? " · Empfehlung" : ""}</small></button>`;
+    const opt = x => `<button type="button" class="v-opt ${x.v.id === selV ? "on" : ""}" data-vsel="${x.v.id}"><b class="num">${eur(x.bal)}</b><small>${x.v.label ? esc(maskCode(x.v.label)) : "ohne Code"}${x === R[0] ? " · Empfehlung" : ""}</small></button>`;
     el.innerHTML = !(B > 0) ? `<div class="v-head">${I.tag} Gutschein</div><p class="hint" style="margin:0">Trag die Beträge ein – dann schlägt Tracky den passendsten Gutschein vor.</p>`
       : !R.length && !sel ? `<div class="v-head">${I.tag} Gutschein</div><p class="hint" style="margin:0">Kein Gutschein mit Guthaben mehr – neue legst du auf der Lieferando-Seite unter „Gutscheine“ an.</p>`
       : `<div class="v-head">${I.tag} ${cur ? `<b>${esc(vName(cur.v))}</b> <span class="muted">(noch ${eur(cur.bal)})</span> ${vCopyBtn(cur.v, true)}` : sel ? `<b>${esc(vName(sel))}</b> <span class="neg">kein Guthaben mehr</span>` : "Kein Gutschein aus der Liste"}</div>
@@ -4069,13 +4069,16 @@ function orderDialog(o, done) {
     if (new Set(r.participants.map(p => p.code)).size !== r.participants.length) return;
     r.total = c.B;
     const vu = selV && vouchers().find(v => v.id === selV);
-    if (vu) r.voucherId = vu.id; else if (o) delete o.voucherId;
+    // a voucher that is new on this order is only booked once you say so; one that was booked already simply follows
+    const kept = vu && o?.voucherId === vu.id, ask = vu && !kept ? vu : !vu && isNew && r.voucher > 0 ? rankVouchers(r.voucher)[0]?.v : null;
+    if (kept) r.voucherId = vu.id; else if (o) delete o.voucherId;
     let rec = o;
     if (isNew) { rec = {id: "o" + uid(), ...r}; DB.income.orders.push(rec); } else { delete o.own; Object.assign(o, r); }
     DB.income.settings.discount = r.discount; DB.income.settings.serviceRate = r.serviceRate; DB.income.settings.serviceCap = r.serviceCap;
     incMonth = monthOf(r.date); save(true); done();
-    if (vu) setTimeout(() => toast(`${vName(vu)}: ${eur(orderCalc(rec).V)} eingelöst · noch ${eur(vBal(vu))} drauf`), rec.participants.length ? 400 : 0);
-    if (rec.participants.length) messagesDialog(rec, done); else { dlg.close(); if (!vu) toast(`Bestellung gespeichert · Gewinn ${eur(c.profit)}`); }
+    const next = said => { if (rec.participants.length) messagesDialog(rec, done); else dlg.close();
+      if (said) setTimeout(said, rec.participants.length ? 400 : 0); else if (!rec.participants.length) toast(`Bestellung gespeichert · Gewinn ${eur(orderCalc(rec).profit)}`); };
+    if (ask) voucherAsk(rec, ask, done, next, !!vu); else next(kept ? () => voucherSaid(rec, vu) : null);
   };
   $(isNew ? "#o-r" : "#o-e", dlg).focus();
 }
@@ -4378,13 +4381,39 @@ function messagesDialog(o, done) {
 const vouchers = () => DB.income.vouchers || (DB.income.vouchers = []);
 const vUsed = (v, exceptOrder) => DB.income.orders.filter(o => o.voucherId === v.id && o.id !== exceptOrder).reduce((t, o) => t + (orderCalc(o).V || 0), 0);
 const vBal = (v, exceptOrder) => Math.max(0, round2(v.start - vUsed(v, exceptOrder)));
+/** "ABCD••••7890": first and last four characters; short codes show fewer, so most of the code always stays hidden. */
+const maskCode = c => { const s = String(c || "").trim(), k = Math.min(4, Math.floor(s.length / 3)); return s ? s.slice(0, k) + "••••" + (k ? s.slice(-k) : "") : ""; };
 const vName = v => `Gutschein ${eurPlain(v.start)}`;   // never shows the code
 /** Small button that copies the voucher code with one tap (nothing to copy → no button). */
-const vCopyBtn = (v, big) => v.label ? `<button type="button" class="v-copy ${big ? "big" : ""}" data-vcopy="${esc(v.id)}" title="Code kopieren" aria-label="Code ${esc(v.label)} kopieren">${I.copy || "⧉"}${big ? " Code kopieren" : ""}</button>` : "";
+const vCopyBtn = (v, big) => v.label ? `<button type="button" class="v-copy ${big ? "big" : ""}" data-vcopy="${esc(v.id)}" title="Code kopieren" aria-label="Code ${esc(maskCode(v.label))} kopieren">${I.copy || "⧉"}${big ? " Code kopieren" : ""}</button>` : "";
 function bindVCopy(root) {
   $$("[data-vcopy]", root).forEach(b => b.onclick = e => { e.stopPropagation(); e.preventDefault(); const v = vouchers().find(x => x.id === b.dataset.vcopy); if (!v) return;
     copyText(v.label, null).then(ok => { if (!ok) return; copied(b); toast("Code kopiert – bei Lieferando einfügen"); }); });
   $$("[data-vcopy]", root).forEach(b => b.addEventListener("keydown", e => e.stopPropagation()));
+}
+const voucherSaid = (o, v) => toast(`${vName(v)}: ${eur(orderCalc(o).V)} eingelöst · ${vBal(v) < .01 ? "aufgebraucht" : `noch ${eur(vBal(v))} drauf`}`);
+/** Right after ordering: mark the voucher as used, with the amount that was really taken off. The order itself is already saved. */
+function voucherAsk(o, v0, done, next, keepDiscount) {
+  const c = orderCalc(o), L = [v0, ...vouchers().filter(x => x !== v0 && vBal(x) >= .01 && !(x.expires && daysUntil(x.expires) < 0))]; let v = v0, own = false, answered = false;
+  const most = () => round2(Math.min(vBal(v), c.B)), first = () => round2(Math.min(most(), c.V || c.B));
+  openDlg(`<form id="vq"><div class="dlg-h"><h2>Gutschein als verwendet markieren?</h2><button class="btn ghost sm icon" type="button" id="vq-x" aria-label="Schließen">${I.x}</button></div>
+    <div class="dlg-b">${L.length > 1 ? `<div class="v-opts" role="group" aria-label="Welcher Gutschein?">${L.slice(0, 6).map(x => `<button type="button" class="v-opt" data-vq="${esc(x.id)}"><b class="num">${eur(vBal(x))}</b><small>${x.label ? esc(maskCode(x.label)) : "ohne Code"}</small></button>`).join("")}</div>` : `<p style="margin:0"><b>${esc(vName(v))}</b>${v.label ? ` <span class="mono muted">${esc(maskCode(v.label))}</span>` : ""}</p>`}
+      <div class="field"><label for="vq-a">Verwendeter Betrag</label><input class="input n" id="vq-a" inputmode="decimal" value="${fmtN.format(first())}" required><span class="hint" id="vq-h" aria-live="polite"></span></div></div>
+    <div class="dlg-f"><button class="btn" type="button" id="vq-no">Noch nicht</button><div class="r"><button class="btn primary" type="submit">Ja, abbuchen</button></div></div></form>`);
+  const A = $("#vq-a", dlg), H = $("#vq-h", dlg), amount = () => { const a = parseNum(A.value); return okNum(a) && a > 0 ? round2(a) : null; };
+  const paint = () => { const a = amount(), left = a == null ? null : round2(vBal(v) - a);
+    $$("[data-vq]", dlg).forEach(b => { b.classList.toggle("on", b.dataset.vq === v.id); b.setAttribute("aria-pressed", b.dataset.vq === v.id); });
+    H.textContent = a == null ? "" : left < 0 ? `Auf dem Gutschein sind nur ${eur(vBal(v))}.` : a > round2(c.B) ? `Die Bestellung kostet nur ${eur(c.B)}.` : left < .01 ? "Danach ist er aufgebraucht." : `Danach sind noch ${eur(left)} drauf.`; };
+  $$("[data-vq]", dlg).forEach(b => b.onclick = () => { v = L.find(x => x.id === b.dataset.vq); if (!own) A.value = fmtN.format(round2(Math.min(most(), v === v0 ? first() : c.B))); paint(); });
+  A.addEventListener("input", () => { own = true; A.removeAttribute("aria-invalid"); paint(); });
+  const later = () => toast("Bestellung gespeichert, Gutschein nicht abgebucht", {action: {label: "Abbuchen", fn: () => voucherAsk(o, v, done, said => { dlg.close(); said?.(); })}});
+  const gone = () => { if (!answered) { answered = true; later(); } };
+  const answer = said => { answered = true; dlg.removeEventListener("close", gone); next(said); };
+  dlg.addEventListener("close", gone, {once: true});
+  $("#vq-no", dlg).onclick = $("#vq-x", dlg).onclick = () => answer(later);
+  $("#vq", dlg).onsubmit = e => { e.preventDefault(); if (answered) return; const a = amount(); if (a == null || a > most()) { A.setAttribute("aria-invalid", "true"); A.focus(); paint(); return; }
+    Object.assign(o, {voucherId: v.id, voucher: a, ...(keepDiscount && v === v0 ? {} : {discount: v.discount || 0})}); save(true); done(); answer(() => voucherSaid(o, v)); };
+  paint();
 }
 /** Ranks the vouchers for an order total: exact fit first; rather a smaller one that covers nearly everything than cutting into a big one; avoid crumbs. */
 function rankVouchers(total, exceptOrder) {
@@ -4450,18 +4479,17 @@ function voucherEditDialog(v, done) {
   openDlg(`<form id="ve"><div class="dlg-h"><h2>${esc(vName(v))}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
     <div class="dlg-b">
       <div class="v-big"><span class="muted">Restguthaben</span><b class="num">${eur(bal)}</b><span class="muted">von ${eur(v.start)} beim Anlegen</span></div>
-      <div class="row2"><div class="field"><label for="ve-l">Gutscheincode</label><div class="inl" style="gap:6px"><input class="input mono" id="ve-l" type="password" value="${esc(v.label || "")}" placeholder="optional" spellcheck="false" autocomplete="off" style="flex:1"><button type="button" class="gc-b" id="ve-eye" aria-label="Code einblenden">${I.eye}</button>${vCopyBtn(v)}</div></div>
-        <div class="field"><label for="ve-p">Gekauft mit Rabatt (%)</label><input class="input n" id="ve-p" inputmode="decimal" value="${((v.discount || 0) * 100).toLocaleString("de-DE", {maximumFractionDigits: 2})}"></div></div>
+      <div class="field"><label for="ve-l">Gutscheincode</label><div class="inl" style="gap:6px">${codeField("ve-l", v.label, "optional")}${v.label ? `<button type="button" class="gc-b" data-cp="lf:${esc(v.id)}" aria-label="Code kopieren" title="Kopieren">${I.copy}</button>` : ""}</div></div>
+      <div class="field"><label for="ve-p">Gekauft mit Rabatt (%)</label><input class="input n" id="ve-p" inputmode="decimal" value="${((v.discount || 0) * 100).toLocaleString("de-DE", {maximumFractionDigits: 2})}"></div>
       <div class="row2"><div class="field"><label for="ve-b">Restguthaben korrigieren</label><input class="input n" id="ve-b" inputmode="decimal" value="${fmtN.format(bal)}"><span class="hint">Falls es nicht mit Lieferando übereinstimmt.</span></div>
         <div class="field"><label for="ve-x">Gültig bis</label><input class="input" type="date" id="ve-x" value="${esc(v.expires || "")}"></div></div>
       ${uses.length ? `<div><div class="eyebrow" style="margin-bottom:6px">Eingelöst bei</div>${uses.map(o => `<div class="plat-row" style="cursor:default"><span class="nm with-logo">${restLogo(o.restaurant || "Lieferando")}<span><b>${esc(o.restaurant || "Lieferando")}</b><small>${fmtDay(o.date)}</small></span></span><span class="num neg">−${eur(orderCalc(o).V)}</span></div>`).join("")}</div>` : '<p class="hint" style="margin:0">Noch nicht eingelöst.</p>'}
     </div>
     <div class="dlg-f"><button class="btn danger" type="button" data-del>Entfernen</button><div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
-  bindVCopy(dlg);
-  $("#ve-eye", dlg).onclick = () => { const i = $("#ve-l", dlg), on = i.type === "password"; i.type = on ? "text" : "password"; morphEye($("#ve-eye", dlg), on, !on); };
+  growCode($("#ve-l", dlg)); bindSecrets(dlg);
   $("#ve", dlg).onsubmit = e => {
     e.preventDefault();
-    v.label = $("#ve-l", dlg).value.trim();
+    v.label = codeVal($("#ve-l", dlg));
     const ex = $("#ve-x", dlg).value; if (ex) v.expires = ex; else delete v.expires;
     const p = parseNum($("#ve-p", dlg).value); if (okNum(p)) v.discount = p / 100;
     const nb = parseNum($("#ve-b", dlg).value); if (okNum(nb) && Math.abs(nb - bal) >= .005) v.start = round2(v.start + nb - bal);
@@ -4475,9 +4503,9 @@ function drawVouchers(root, done) {
   root.innerHTML = !L.length ? `<div class="v-empty"><p class="sub" style="margin:0">Leg deine Lieferando-Gutscheine an – Tracky schlägt dann bei jeder Bestellung den passendsten vor und bucht ihn ab.</p><button class="btn primary" type="button" data-vadd>${I.plus} Gutschein</button></div>` : `
     <div class="v-sum"><div><span class="eyebrow">Guthaben gesamt</span><b class="num">${eur(sum)}</b><small class="muted">${open.length} Gutschein${open.length === 1 ? "" : "e"} · gekauft für ${eur(paid)}</small></div>
       <div class="v-try"><label for="v-try">Welcher passt für …</label><div class="inl" style="gap:6px"><input class="input n" id="v-try" inputmode="decimal" placeholder="Betrag €" style="width:110px"></div><div class="hint" id="v-tryres"></div></div></div>
-    <div class="v-list">${open.map(x => `<div class="v-chip" role="button" tabindex="0" data-v="${x.v.id}" aria-label="${esc(vName(x.v))}: noch ${eur(x.bal)} – öffnen">${vCopyBtn(x.v)}<span class="v-amt num">${eur(x.bal)}</span><span class="v-meta ${x.v.label ? "mono" : ""}">${x.v.label ? "Code ••••••" : "ohne Code"} · ${Math.round((x.v.discount || 0) * 100)} %</span>${x.v.expires ? `<span class="v-meta">${expiryChip(x.v.expires)}</span>` : ""}<span class="v-bar"><i style="width:${Math.min(100, x.bal / (x.v.start || x.bal) * 100)}%"></i></span></div>`).join("")}
+    <div class="v-list">${open.map(x => `<div class="v-chip" role="button" tabindex="0" data-v="${x.v.id}" aria-label="${esc(vName(x.v))}: noch ${eur(x.bal)} – öffnen">${vCopyBtn(x.v)}<span class="v-amt num">${eur(x.bal)}</span><span class="v-meta ${x.v.label ? "mono" : ""}">${x.v.label ? esc(maskCode(x.v.label)) : "ohne Code"} · ${Math.round((x.v.discount || 0) * 100)} %</span>${x.v.expires ? `<span class="v-meta">${expiryChip(x.v.expires)}</span>` : ""}<span class="v-bar"><i style="width:${Math.min(100, x.bal / (x.v.start || x.bal) * 100)}%"></i></span></div>`).join("")}
       <button type="button" class="v-chip v-add" data-vadd>${I.plus}<span>Hinzufügen</span></button></div>
-    ${empty.length ? `<details class="v-more"><summary>Aufgebraucht (${empty.length})</summary><div class="v-list" style="margin-top:8px">${empty.map(x => `<button type="button" class="v-chip done" data-v="${x.v.id}"><span class="v-amt num">${eur(x.v.start)}</span><span class="v-meta">${x.v.label ? "Code ••••" : "ohne Code"} · aufgebraucht</span></button>`).join("")}</div></details>` : ""}`;
+    ${empty.length ? `<details class="v-more"><summary>Aufgebraucht (${empty.length})</summary><div class="v-list" style="margin-top:8px">${empty.map(x => `<button type="button" class="v-chip done" data-v="${x.v.id}"><span class="v-amt num">${eur(x.v.start)}</span><span class="v-meta">${x.v.label ? esc(maskCode(x.v.label)) : "ohne Code"} · aufgebraucht</span></button>`).join("")}</div></details>` : ""}`;
   $$("[data-vadd]", root).forEach(b => b.onclick = () => voucherAddDialog(done));
   $$("[data-v]", root).forEach(b => { b.onclick = () => voucherEditDialog(vouchers().find(v => v.id === b.dataset.v), done); b.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); b.click(); } }; });
   bindVCopy(root);
@@ -4575,20 +4603,29 @@ const GIFT_SHOPS = {"amazon": "amazon.de", "ikea": "ikea.com", "zalando": "zalan
 const giftDomain = g => g.domain || GIFT_SHOPS[byLongest(GIFT_SHOPS).find(k => hasWord(g.shop, k))] || guessDomain(g.shop || "") || "";
 const giftcards = () => DB.giftcards || (DB.giftcards = []);
 const giftActive = g => !g.redeemed && (+g.amount || 0) > .004 && !(g.expires && daysUntil(g.expires) < 0);
+/** Code field that grows with its content, so even a long code is readable to the last character. */
+const codeField = (id, val, ph) => `<textarea class="input mono code-in" id="${id}" rows="1" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="${ph}">${esc(val || "")}</textarea>`;
+function growCode(t) {
+  const fit = () => { t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; };
+  t.addEventListener("input", fit); t.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); t.form?.requestSubmit(); } }); fit();
+}
+const codeVal = t => t.value.replace(/\s*\n\s*/g, " ").trim();
 /** Masked secret with eye (shows it for 30 s) and copy (works without showing it). */
-const secretRow = (label, kind, id) => `<div class="gc-sec"><span class="gc-sl">${label}</span><span class="gc-code mono" data-sec="${kind}:${id}">••••••••</span>
+const secretRow = (label, kind, id) => `<div class="gc-sec"><span class="gc-sl">${label}</span><span class="gc-code mono" data-sec="${kind}:${id}">${esc(secretMask(kind + ":" + id))}</span>
   <button type="button" class="gc-b" data-reveal="${kind}:${id}" aria-label="${label} einblenden" title="Einblenden">${I.eye}</button><button type="button" class="gc-b" data-cp="${kind}:${id}" aria-label="${label} kopieren" title="Kopieren">${I.copy}</button></div>`;
 function secretOf(key) {
   const [kind, id] = key.split(":"), g = kind === "lf" ? vouchers().find(v => v.id === id) : giftcards().find(x => x.id === id.replace(/^pin-/, ""));
   return kind === "lf" ? g?.label : id.startsWith("pin-") ? g?.pin : g?.code;
 }
+/** What is shown while hidden: ends of the code; a PIN stays fully hidden. */
+const secretMask = key => /^gc:pin-/.test(key) ? "••••••••" : maskCode(secretOf(key)) || "••••••••";
 function bindSecrets(root) {
   $$("[data-reveal]", root).forEach(b => b.onclick = e => { e.stopPropagation();
     const el = $(`[data-sec="${b.dataset.reveal}"]`, root), on = el.classList.toggle("shown");
-    el.textContent = on ? secretOf(b.dataset.reveal) || "–" : "••••••••"; morphEye(b, on, !on); b.setAttribute("aria-label", on ? "Ausblenden" : "Einblenden");
+    el.textContent = on ? secretOf(b.dataset.reveal) || "–" : secretMask(b.dataset.reveal); morphEye(b, on, !on); b.setAttribute("aria-label", on ? "Ausblenden" : "Einblenden");
     clearTimeout(el._t); if (on) el._t = setTimeout(() => { if (el.isConnected && el.classList.contains("shown")) b.click(); }, 30000); });
   $$("[data-cp]", root).forEach(b => b.onclick = e => { e.stopPropagation(); const v = secretOf(b.dataset.cp); if (!v) return;
-    copyText(v, null).then(ok => { if (!ok) return; copied(b); toast("Kopiert – ohne dass er angezeigt wurde"); }); });
+    copyText(v, null).then(ok => { if (!ok) return; copied(b); toast(/^gc:pin-/.test(b.dataset.cp) ? "PIN kopiert" : "Code kopiert"); }); });
 }
 function giftDialog(g, done) {
   const isNew = !g, x = g ? {...g} : {kind: "digital"};
@@ -4599,12 +4636,13 @@ function giftDialog(g, done) {
         <div class="field"><span class="lbl">Art</span><div class="seg" id="g-k"><button type="button" data-v="digital">Digital</button><button type="button" data-v="physisch">Physisch</button></div></div></div>
       <div class="row2"><div class="field"><label for="g-a">Betrag / Restwert</label><input class="input n" id="g-a" inputmode="decimal" value="${x.amount != null ? fmtN.format(x.amount) : ""}" placeholder="0,00" required></div>
         <div class="field"><label for="g-x">Gültig bis</label><input class="input" type="date" id="g-x" value="${esc(x.expires || "")}"></div></div>
-      <div class="row2"><div class="field"><label for="g-c">Gutscheincode</label><div class="inl" style="gap:6px"><input class="input mono" id="g-c" type="${isNew ? "text" : "password"}" value="${esc(x.code || "")}" autocomplete="off" spellcheck="false" placeholder="optional" style="flex:1"><button type="button" class="gc-b" data-eye="g-c" aria-label="Code einblenden">${I.eye}</button></div></div>
-        <div class="field"><label for="g-p">PIN (optional)</label><div class="inl" style="gap:6px"><input class="input mono" id="g-p" type="${isNew ? "text" : "password"}" value="${esc(x.pin || "")}" autocomplete="off" spellcheck="false" inputmode="numeric" style="flex:1"><button type="button" class="gc-b" data-eye="g-p" aria-label="PIN einblenden">${I.eye}</button></div></div></div>
+      <div class="field"><label for="g-c">Gutscheincode</label><div class="inl" style="gap:6px">${codeField("g-c", x.code, "optional")}${x.code ? `<button type="button" class="gc-b" data-cp="gc:${esc(x.id)}" aria-label="Code kopieren" title="Kopieren">${I.copy}</button>` : ""}</div></div>
+      <div class="field"><label for="g-p">PIN (optional)</label><div class="inl" style="gap:6px"><input class="input mono" id="g-p" type="${isNew ? "text" : "password"}" value="${esc(x.pin || "")}" autocomplete="off" spellcheck="false" inputmode="numeric" style="flex:1"><button type="button" class="gc-b" data-eye="g-p" aria-label="PIN einblenden">${I.eye}</button></div></div>
       <div class="field"><label for="g-n">Notiz</label><input class="input" id="g-n" value="${esc(x.note || "")}" placeholder="z. B. Geburtstag von Oma, liegt in der Schublade"></div>
       ${!isNew ? `<label class="check"><input type="checkbox" role="switch" class="sw" id="g-r" ${x.redeemed ? "checked" : ""}> Komplett eingelöst</label>` : ""}
       <div class="hint" id="g-msg" aria-live="polite"></div></div>
     <div class="dlg-f">${!isNew ? '<button class="btn danger" type="button" data-del>Entfernen</button>' : ""}<div class="r"><button class="btn" type="button" data-x>Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
+  growCode($("#g-c", dlg)); bindSecrets(dlg);
   let kind = x.kind || "digital";
   const paint = () => $$("#g-k button", dlg).forEach(b => b.setAttribute("aria-pressed", b.dataset.v === kind));
   $$("#g-k button", dlg).forEach(b => b.onclick = () => { kind = b.dataset.v; paint(); }); paint();
@@ -4614,7 +4652,7 @@ function giftDialog(g, done) {
     e.preventDefault();
     const a = parseNum($("#g-a", dlg).value), shop = $("#g-s", dlg).value.trim();
     if (!shop || !okNum(a) || a < 0) { $("#g-msg", dlg).innerHTML = '<span class="neg">Bitte Shop und Betrag angeben.</span>'; return; }
-    const rec = {shop, kind, amount: round2(a), code: $("#g-c", dlg).value.trim(), pin: $("#g-p", dlg).value.trim(), expires: $("#g-x", dlg).value || "", note: $("#g-n", dlg).value.trim(), redeemed: !!$("#g-r", dlg)?.checked};
+    const rec = {shop, kind, amount: round2(a), code: codeVal($("#g-c", dlg)), pin: $("#g-p", dlg).value.trim(), expires: $("#g-x", dlg).value || "", note: $("#g-n", dlg).value.trim(), redeemed: !!$("#g-r", dlg)?.checked};
     if (isNew) giftcards().push({id: "g" + uid(), added: todayISO(), ...rec}); else Object.assign(g, rec);
     save(true); dlg.close(); toast(isNew ? `${shop}-Gutschein gespeichert` : "Gutschein gespeichert"); done();
   };
@@ -4622,7 +4660,7 @@ function giftDialog(g, done) {
 }
 let gcFilter = "alle", gcSort = "ablauf";
 VIEWS.gutscheine = v => {
-  v.innerHTML = `<div class="head"><div><h1>Gutscheine</h1><p>Alle Gutscheine an einem Ort – digital oder physisch, mit Restwert und Ablaufdatum. Codes bleiben verborgen, bis du sie einblendest; kopieren geht auch verborgen.</p></div>
+  v.innerHTML = `<div class="head"><div><h1>Gutscheine</h1><p>Alle Gutscheine an einem Ort – digital oder physisch, mit Restwert und Ablaufdatum. Von Codes siehst du nur Anfang und Ende. Das Auge oder ein Tipp auf den Gutschein zeigt den ganzen Code.</p></div>
       <div class="actions"><button class="btn primary" type="button" id="gc-add">${I.plus} Gutschein</button></div></div>
     <section class="kpis" id="gc-kpis"></section>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><div class="seg" id="gc-f"><button type="button" data-v="alle">Alle</button><button type="button" data-v="digital">Digital</button><button type="button" data-v="physisch">Physisch</button><button type="button" data-v="lieferando">Lieferando</button></div>
@@ -8312,7 +8350,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v89";
+const APP_VERSION = "tracky-v90";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));

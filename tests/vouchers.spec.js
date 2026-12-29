@@ -54,6 +54,7 @@ test("Bestellung: empfohlener Gutschein wird vorgeschlagen, abgebucht, bei Ände
   await expect(page.locator("#o-v")).toHaveValue("14,00");
   await expect(page.locator("#o-p")).toHaveValue("15");
   await page.click('#of button[type="submit"]');
+  await expect(page.locator("#vq")).toBeVisible(); await expect(page.locator("#vq-a")).toHaveValue("14,00"); await page.click('#vq [type="submit"]');
   await expect(page.locator(".toast")).toContainText("Gutschein 14,00");
   const st = () => page.evaluate(() => DB.income.vouchers.map(v => [v.id, vBal(v)]));
   expect(await st()).toEqual([["g50", 50], ["g14", 0]]);
@@ -64,7 +65,7 @@ test("Bestellung: empfohlener Gutschein wird vorgeschlagen, abgebucht, bei Ände
   await expect(page.locator('#o-vp .v-opt.on')).toContainText("14,00");
   await page.click('#o-vp [data-vsel="g50"]');
   await expect(page.locator("#o-v")).toHaveValue("15,00");
-  await page.click('#of button[type="submit"]');
+  await page.click('#of button[type="submit"]'); await page.click('#vq [type="submit"]');
   expect(await st()).toEqual([["g50", 35], ["g14", 14]]);
   // delete the order → refund
   await page.keyboard.press("Escape");
@@ -110,4 +111,41 @@ test("Codes sind nirgends im Klartext zu sehen, bis man sie einblendet", async (
   expect(await page.locator("#view").innerText()).not.toContain("GEHEIM-LF-14");
   await page.click("#lf-new"); await page.fill("#o-e", "7"); await page.locator('.p-row [data-f="code"]').first().fill("AA"); await page.locator('.p-row [data-f="food"]').first().fill("8");
   expect(await page.locator("dialog").innerText()).not.toContain("GEHEIM-LF-14");
+});
+
+const LONG = "ABCD-1234-EFGH-5678-IJKL-9012-MNOP-3456";
+const order = async (page, own) => { await page.click("#lf-new"); await page.fill("#o-r", "Testpizza"); await page.fill("#o-e", own); await page.click('#of button[type="submit"]'); };
+
+test("Nach dem Bestellen wird gefragt: Betrag anpassen, ablehnen und später abbuchen", async ({page}) => {
+  const errors = await openWithDemo(page);
+  await page.evaluate(L => { DB.income.settings.serviceRate = 0; DB.income.vouchers = [{id: "a", label: L, start: 50, discount: .1}, {id: "b", label: "", start: 30, discount: .2}]; save(true); }, LONG);
+  await page.goto("./#lieferando"); const bal = () => page.evaluate(() => DB.income.vouchers.map(v => vBal(v)));
+  await order(page, "20"); await expect(page.locator("#vq-a")).toHaveValue("20,00"); expect(await bal()).toEqual([50, 30]);          // nothing taken yet
+  if (process.env.SHOT) { await page.waitForTimeout(500); await page.screenshot({path: `${process.env.SHOT}/v-${test.info().project.name}-1.png`}); }
+  await page.fill("#vq-a", "99"); await expect(page.locator("#vq-h")).toContainText("nur"); await page.click('#vq [type="submit"]'); await expect(page.locator("#vq")).toBeVisible();
+  await page.fill("#vq-a", "12,5"); await expect(page.locator("#vq-h")).toContainText("17,50"); await page.click('#vq [type="submit"]'); await expect(page.locator("dialog[open]")).toHaveCount(0);
+  expect(await bal()).toEqual([50, 17.5]); expect(await page.evaluate(() => [DB.income.orders.length, DB.income.orders[0].voucher, DB.income.orders[0].discount])).toEqual([1, 12.5, .2]);
+  // not yet → saved without booking, the notice still offers it
+  await order(page, "10"); await page.click("#vq-no"); expect(await bal()).toEqual([50, 17.5]); expect(await page.evaluate(() => DB.income.orders.length)).toBe(2);
+  await page.locator(".toast button").click(); await page.click('[data-vq="a"]'); await page.click('#vq [type="submit"]'); expect(await bal()).toEqual([40, 17.5]); await expect(page.locator("dialog[open]")).toHaveCount(0);
+  // closing the question loses nothing either
+  await order(page, "5"); await expect(page.locator("#vq")).toBeVisible(); await page.keyboard.press("Escape"); await expect(page.locator(".toast")).toContainText("nicht abgebucht"); expect(await page.evaluate(() => DB.income.orders.length)).toBe(3); expect(await bal()).toEqual([40, 17.5]);
+  // "ohne" → no question
+  await page.waitForTimeout(400); await page.click("#lf-new"); await page.fill("#o-e", "5"); await page.click('#o-vp [data-vsel=""]'); await page.click('#of button[type="submit"]'); await expect(page.locator("dialog[open]")).toHaveCount(0); expect(await bal()).toEqual([40, 17.5]);
+  expect(errors).toEqual([]);
+});
+
+test("Gutscheincode: Anfang und Ende immer sichtbar, geöffnet in voller Länge", async ({page}) => {
+  const errors = await openWithDemo(page);
+  await page.evaluate(L => { DB.income.vouchers = [{id: "a", label: L, start: 50, discount: .1}]; DB.giftcards = [{id: "g", shop: "Ikea", kind: "digital", amount: 20, code: L, pin: "4711"}]; save(true); location.hash = "#gutscheine"; }, LONG);
+  expect(await page.evaluate(() => ["", "AB", "ABCD", "ABCDEFGH", "ABCDEFGHIJKL"].map(maskCode))).toEqual(["", "••••", "A••••D", "AB••••GH", "ABCD••••IJKL"]);
+  const codes = page.locator(".gc-code"); await expect(codes.first()).toHaveText("ABCD••••3456"); expect(await page.locator("#view").innerText()).not.toContain("1234-EFGH"); expect(await page.locator("#view").innerText()).not.toContain("4711");
+  const whole = sel => page.evaluate(s => { const e = document.querySelector(s); return e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 3; }, sel);
+  await page.locator('[data-reveal="gc:g"]').click(); await expect(page.locator('[data-sec="gc:g"]')).toHaveText(LONG); expect(await whole('[data-sec="gc:g"]')).toBe(true);
+  if (process.env.SHOT) { await page.waitForTimeout(500); await page.screenshot({path: `${process.env.SHOT}/v-${test.info().project.name}-2.png`}); }
+  await page.locator('[data-gc="lf:a"] .gc-amt').click(); await expect(page.locator("#ve-l")).toHaveValue(LONG); expect(await whole("#ve-l")).toBe(true);
+  if (process.env.SHOT) { await page.waitForTimeout(500); await page.screenshot({path: `${process.env.SHOT}/v-${test.info().project.name}-3.png`}); }
+  await page.click('#ve [type="submit"]'); expect(await page.evaluate(() => DB.income.vouchers[0].label)).toBe(LONG); await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await page.locator('[data-gc="gc:g"] .gc-amt').click(); await expect(page.locator("#g-c")).toHaveValue(LONG); expect(await whole("#g-c")).toBe(true); await page.keyboard.press("Escape");
+  await page.evaluate(() => { location.hash = "#lieferando"; }); await expect(page.locator("#lf-vouchers .v-chip").first()).toContainText("ABCD••••3456"); expect(errors).toEqual([]);
 });

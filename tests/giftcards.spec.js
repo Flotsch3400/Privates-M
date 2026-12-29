@@ -27,13 +27,13 @@ test("Gutscheine-Tab: anlegen, Code verborgen, einblenden, verborgen kopieren, A
   // copy while hidden
   await first.locator("[data-cp]").click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("AMZN-SECRET-123");
-  await expect(first.locator(".gc-code")).toHaveText("••••••••");
+  await expect(first.locator(".gc-code")).toHaveText("AMZN••••-123");
   await expect(page.locator("dialog[open]")).toHaveCount(0);                              // card did not open
   // reveal, hide again
   await first.locator("[data-reveal]").click();
   await expect(first.locator(".gc-code")).toHaveText("AMZN-SECRET-123");
   await first.locator("[data-reveal]").click();
-  await expect(first.locator(".gc-code")).toHaveText("••••••••");
+  await expect(first.locator(".gc-code")).toHaveText("AMZN••••-123");
   // filters
   await page.click('#gc-f [data-v="physisch"]');
   await expect(page.locator(".gc")).toHaveCount(1);

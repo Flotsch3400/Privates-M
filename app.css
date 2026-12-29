@@ -2281,3 +2281,9 @@ input.sw.sw[type=checkbox]:focus-visible{outline:2px solid var(--brand);outline-
   .head .actions>.btn.icon[aria-label]:is(:hover,:focus-visible)::after,.hero .btn.icon[aria-label]:is(:hover,:focus-visible)::after{max-width:170px;opacity:1;margin-left:8px}
 }
 @media (prefers-reduced-motion:reduce){.spot{display:none}}
+
+/* ================= Voucher codes (v90) ================= */
+.gc-code{letter-spacing:.02em}
+.gc-sec:has(.gc-code.shown){flex-wrap:wrap}.gc-sec:has(.gc-code.shown) .gc-sl{flex:1}
+.gc-code.shown{order:3;flex:1 0 100%;padding:2px 4px 6px 0;overflow:visible;white-space:normal;overflow-wrap:anywhere;font-size:16px;line-height:1.45}
+textarea.input.code-in{flex:1;min-width:0;min-height:44px;height:auto;padding-block:10px;resize:none;overflow:hidden;font-size:16px;line-height:1.45;overflow-wrap:anywhere;word-break:break-all}
