@@ -182,6 +182,7 @@ const NAV = [
   ["gratis", "Gratis", I.sparkles, "Gratis", "Vermögen", false],
   ["planung", "Ziele & Planung", I.target, "Ziele", "Vermögen", false],
   ["sport", "Sport", `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>`, "Sport", "Leben", false],
+  ["freunde", "Freunde", I.users, "Freunde", "Leben", false],
   ["zuletzt", "Zuletzt", I.clock, "Zuletzt", "Leben", false],
   ["bewertung", "Neue Bewertung", I.plusCircle, "Bewerten", "Verwalten", false],
   ["verlauf", "Verlauf", I.history, "Verlauf", "Verwalten", false],
@@ -190,8 +191,8 @@ const NAV = [
 ];
 
 /* "Mehr" on the phone: coloured tiles in groups. The bar below holds the overview plus three pages of your choice. */
-const TILE_GROUPS = [["Vermögen", ["uebersicht", "konten", "aktien", "krypto", "edelmetalle", "planung"]], ["Alltag", ["einkommen", "ausgaben", "lieferando", "gutscheine", "gratis", "sport", "zuletzt"]], ["Verwalten", ["bewertung", "verlauf", "daten"]]];
-const TILE_C = {uebersicht: "#059669", konten: "#2563EB", aktien: "#EA580C", krypto: "#B7791F", edelmetalle: "#A16207", planung: "#DB2777", einkommen: "#16A34A", ausgaben: "#B45309", lieferando: "#FF8000", gutscheine: "#7C3AED", gratis: "#0891B2", sport: "#4D7C0F", zuletzt: "#0D9488", bewertung: "#059669", verlauf: "#64748B", daten: "#475569"};
+const TILE_GROUPS = [["Vermögen", ["uebersicht", "konten", "aktien", "krypto", "edelmetalle", "planung"]], ["Alltag", ["einkommen", "ausgaben", "lieferando", "gutscheine", "gratis", "sport", "freunde", "zuletzt"]], ["Verwalten", ["bewertung", "verlauf", "daten"]]];
+const TILE_C = {uebersicht: "#059669", konten: "#2563EB", aktien: "#EA580C", krypto: "#B7791F", edelmetalle: "#A16207", planung: "#DB2777", einkommen: "#16A34A", ausgaben: "#B45309", lieferando: "#FF8000", gutscheine: "#7C3AED", gratis: "#0891B2", sport: "#4D7C0F", freunde: "#4F46E5", zuletzt: "#0D9488", bewertung: "#059669", verlauf: "#64748B", daten: "#475569"};
 const BAR_DEF = ["konten", "einkommen", "lieferando"];
 const barKeys = () => { const k = String(DB?.ui?.bar || "").split(",").filter((x, i, a) => x !== "uebersicht" && a.indexOf(x) === i && NAV.some(n => n[0] === x && !n[6])); return k.length === 3 ? k : BAR_DEF; };
 
@@ -232,7 +233,7 @@ function migrate() {
   p.budget ||= {income: 0, expenses: 0}; p.cashflows ||= []; p.locks ||= [];
   const inc = DB.income ||= {};
   inc.entries ||= []; inc.orders ||= []; inc.deals ||= []; inc.settings ||= {}; inc.vouchers ||= [];
-  DB.giftcards ||= []; DB.freebies ||= []; DB.lasts ||= []; DB.spends ||= []; DB.spendRec ||= [];
+  DB.giftcards ||= []; DB.freebies ||= []; DB.lasts ||= []; DB.meets ||= []; DB.spends ||= []; DB.spendRec ||= [];
   if (inc.settings.discount == null) inc.settings.discount = 0.1;
   if (inc.settings.serviceRate == null) inc.settings.serviceRate = 0.025;
   if (inc.settings.serviceCap == null) inc.settings.serviceCap = 0.89;
@@ -343,7 +344,7 @@ function mergeStates(base, mine, theirs, newer) {
   once(d => d.income?.entries, (d, l) => { d.income = {...d.income, entries: l}; }, (x, y) => eqv({...x, id: 0}, {...y, id: 0}));
   return {data: JSON.parse(JSON.stringify(data)), conflicts, doubles};
 }
-const MERGE_AREA = {accounts: "Konto", snapshots: "Bewertung", categories: "Kategorie", income: "Einkommen", plan: "Planung", sport: "Sport", giftcards: "Gutschein", freebies: "Gratis", lasts: "Zuletzt", spends: "Ausgabe", spendRec: "Fixe Ausgabe", transfers: "Umbuchung", ui: "Ansicht"};
+const MERGE_AREA = {accounts: "Konto", snapshots: "Bewertung", categories: "Kategorie", income: "Einkommen", plan: "Planung", sport: "Sport", giftcards: "Gutschein", freebies: "Gratis", lasts: "Zuletzt", meets: "Treffen", spends: "Ausgabe", spendRec: "Fixe Ausgabe", transfers: "Umbuchung", ui: "Ansicht"};
 const MERGE_FIELD = {goal: "Sparziel", auto: "Dauerauftrag", bar: "Untere Leiste", amount: "Betrag", value: "Wert", date: "Datum", source: "Quelle", note: "Notiz", name: "Name", qty: "Menge", min: "Dauer (min)", km: "Kilometer", shop: "Shop", item: "Was", expires: "Gültig bis", type: "Art", cost: "Einstand", target: "Ziel", provider: "Plattform", cat: "Kategorie", expenses: "Ausgaben", income: "Einnahmen", restaurant: "Restaurant", participants: "Teilnehmer", hide: "Ausgeblendet", hidden: "Ausgeblendet"};
 /** One line per field that was changed on both devices: what counts now and what it replaced. */
 function mergeRow(c, newer, here, there) {
@@ -1458,7 +1459,7 @@ function barDialog(slot = 0) {
 const narrow = () => matchMedia("(max-width: 760px)").matches;
 /* ---------- hold a tab for its shortcuts ---------- */
 const HOLD = {ausgaben: ["ausgabe", "ausgabeimport"], uebersicht: ["ausgabe", "bewertung", "rueckblick", "umbuchung"], konten: ["plattform", "position", "umbuchung", "import"], aktien: ["position", "import"], krypto: ["position"], edelmetalle: ["position"], einkommen: ["gehalt", "zinsen", "cashback", "geschenk"],
-  lieferando: ["order"], gutscheine: ["gutschein"], gratis: ["gratis"], planung: ["sparen"], sport: ["sport", "stoppuhr"], zuletzt: ["zuletzt"], verlauf: ["bewertung", "rueckblick"], daten: ["suche", "leiste"], bewertung: ["bewertung"], mehr: ["suche", "leiste", "privat"]};
+  lieferando: ["order"], gutscheine: ["gutschein"], gratis: ["gratis"], planung: ["sparen"], sport: ["sport", "stoppuhr"], freunde: ["treffen"], zuletzt: ["zuletzt"], verlauf: ["bewertung", "rueckblick"], daten: ["suche", "leiste"], bewertung: ["bewertung"], mehr: ["suche", "leiste", "privat"]};
 function holdMenu(a) {
   const k = a.id === "tab-more" ? "mehr" : a.getAttribute("href").slice(1);
   const all = [...quickActs(), ["ausgabeimport", I.paste, "Mehrere einfügen", "", () => spendImport(() => go(true))], ["gutschein", I.gift, "Gutschein", "", () => giftDialog(null, () => go(true))], ["suche", I.search, "Suchen", "", openSearch], ["leiste", I.pencil, "Leiste anpassen", "", () => barDialog()], ["privat", PRIV ? I.eye : I.eyeOff, PRIV ? "Beträge zeigen" : "Beträge ausblenden", "", () => $(".mobile-top [data-priv]").click()]];
@@ -1659,7 +1660,7 @@ function usedAt() {
   const t = todayISO(), at = {}, put = (k, d) => { if (d && d <= t && d > (at[k] || "")) at[k] = d; }, all = (k, l) => (l || []).forEach(x => put(k, x.date));
   DB.income.entries.forEach(e => { if (!/^Bonus:/.test(e.note || "")) put(e.type, e.date); });
   DB.income.deals.forEach(d => put("deal", d.sellDate || d.buyDate));
-  all("order", DB.income.orders); all("gratis", DB.freebies); all("ausgabe", DB.spends); all("sparen", DB.plan.saves); all("sport", spSessions()); all("umbuchung", DB.transfers); all("bewertung", DB.snapshots); (DB.lasts || []).forEach(x => all("zuletzt", x.log));
+  all("order", DB.income.orders); all("gratis", DB.freebies); all("ausgabe", DB.spends); all("sparen", DB.plan.saves); all("sport", spSessions()); all("treffen", DB.meets); all("umbuchung", DB.transfers); all("bewertung", DB.snapshots); (DB.lasts || []).forEach(x => all("zuletzt", x.log));
   Object.entries(store.get("used", {})).forEach(([k, d]) => { if (d > (at[k] || "")) at[k] = d; });
   return at;
 }
@@ -1677,6 +1678,7 @@ const quickActs = () => [
     ["sonstiges", I.coins, "Sonstiges", "Bonus, Verkauf …", () => entryDialog("sonstiges", null, () => go(true))],
     ["sparen", SAVE_IC, "Gespart", "Für dein Monatsziel", () => saveAddDialog(() => go(true))],
     ["gratis", I.sparkles, "Gratis", "Kaffee, Essen, Probe …", () => freeDialog(null, () => go(true))],
+    ["treffen", I.users, "Treffen", "Freunde gesehen", () => meetDialog(null, () => go(true))],
     ["zuletzt", I.clock, "Zuletzt", "Friseur, Zahnarzt …", () => { dlg.close(); location.hash = "#zuletzt"; }],
     ["order", lfIcon(), "Lieferando", "Gruppenbestellung", () => orderDialog(null, () => go(true))],
     ["sport", SPI.run, "Sport", "Lauf, Gym, Schwimmen, Sauna", () => sportDialog(spSessions()[0]?.type || "run", null)],
@@ -2414,6 +2416,8 @@ function searchItems() {
   add("Aktionen", "Monat erfassen", "Gehalt, Zinsen und Cashback auf einmal", I.calendarDays, after(() => monthDialog(() => go())));
   add("Aktionen", "Haltefrist oder Bonus eintragen", "Geld oder Token eine Zeit lang halten", I.lockIc, after(() => lockDialog(null, () => { openPlan("ziele"); })), "haltefrist bonus sperrfrist vesting lock robinhood token halten");
   lasts().forEach(x => add("Zuletzt", x.name, x.log.length ? `Zuletzt ${agoTxt(lastInfo(x).days)}` : "Noch kein Datum", `<span>${lastIc(x.icon)}</span>`, after(() => lastDialog(x, () => go(true))), "wie lang her termin"));
+  add("Aktionen", "Treffen eintragen", "Wen du getroffen hast", I.users, after(() => meetDialog(null, () => go(true))), "freunde verabredung gesehen");
+  friendStats().forEach(f => add("Freunde", f.name, f.last ? `Zuletzt ${agoTxt(-daysUntil(f.last))}` : "geplant", I.user, after(() => friendDialog(f.name, () => go(true))), "treffen gesehen"));
   add("Aktionen", "Fürs Sparziel eintragen", "Betrag, den du zurückgelegt hast", SAVE_IC, after(() => saveAddDialog(() => go(true))), "sparen gespart monatsziel sparziel");
   add("Aktionen", "Untere Leiste anpassen", "Welche Seiten am Handy unten stehen", I.menu, after(() => barDialog()), "navigation tabs menü");
   [["Finanzielle Freiheit", "freiheit", "fire rente entnahme"], ["Prognose & Budget", "planung", "vorschau"], ["Soll-Aufteilung", "planung", "allokation ziel prozent"], ["Einzahlungen & echte Rendite", "planung", "xirr"], ["Meilensteine", "ziele", ""]].forEach(([l, t, k]) => add("Seiten", l, "Ziele & Planung", I.target, after(() => openPlan(t)), k));
@@ -5069,6 +5073,126 @@ VIEWS.zuletzt = v => {
   render();
 };
 
+/* ================= Freunde =================
+   DB.meets = [{id, date, who: [name, …], what, note}]. Friends are simply the names used; counts are days, so two entries on one day count once. */
+const meets = () => DB.meets || (DB.meets = []);
+const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const MEET_WHAT = ["Essen", "Kaffee", "Fortgehen", "Sport", "Kino", "Zuhause"];
+const FRIEND_C = ["#4F46E5", "#0F766E", "#B45309", "#BE185D", "#1D4ED8", "#4D7C0F", "#7C3AED", "#B91C1C", "#0E7490", "#475569"];
+/** Every friend with days met since `from`; the colour follows the order in which you first met, so it stays the same. */
+function friendStats(from = "") {
+  const t = todayISO(), m = new Map();
+  [...meets()].sort((a, b) => a.date.localeCompare(b.date)).forEach(x => x.who.forEach(n => {
+    const k = n.toLowerCase(), f = m.get(k) || {name: n, c: FRIEND_C[m.size % FRIEND_C.length], days: new Set(), last: null, next: null}; m.set(k, f);
+    if (x.date > t) f.next ||= x.date; else { f.last = x.date; if (x.date >= from) f.days.add(x.date); } }));
+  return [...m.values()].map(f => ({...f, n: f.days.size})).sort((a, b) => b.n - a.n || (b.last || "").localeCompare(a.last || "") || a.name.localeCompare(b.name));
+}
+const friendShort = n => { const w = n.trim().split(/\s+/); return w.length > 1 ? [...w[0]][0].toUpperCase() + [...w.at(-1)][0].toUpperCase() : [...w[0]].slice(0, 2).join("").replace(/^./u, c => c.toUpperCase()); };
+const friendAv = f => `<span class="fd-av" style="--c:${f.c}" aria-hidden="true">${esc(friendShort(f.name))}</span>`;
+const nameList = l => l.length < 2 ? l.join("") : l.slice(0, -1).join(", ") + " und " + l.at(-1);
+/** "Bernd, anna und Cem" → names, spelled as already known, each once. */
+function parseNames(txt, have = []) {
+  const known = friendStats().map(f => f.name), out = [...have];
+  txt.split(/[,;\n&+]|\s+und\s+/i).map(n => n.trim().replace(/\s+/g, " ").slice(0, 40)).filter(Boolean).forEach(n => { if (!out.some(o => sameName(o, n))) out.push(known.find(k => sameName(k, n)) || n); });
+  return out;
+}
+function meetDialog(x, done, pre = {}) {
+  const d = x || {date: todayISO(), who: [], what: "", note: "", ...pre}; let who = [...d.who], names = [...new Set([...d.who, ...friendStats().sort((a, b) => (b.last || "").localeCompare(a.last || "")).map(f => f.name)])];
+  openDlg(`<form id="mt"><div class="dlg-h"><h2>${x ? "Treffen bearbeiten" : "Wen triffst du?"}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+    <div class="dlg-b">
+      <div class="fd-pick" id="mt-p" role="group" aria-label="Freunde"></div>
+      <div class="field"><label for="mt-n">${names.length ? "Jemand anderer" : "Name"}</label><div class="inl" style="gap:8px"><input class="input" id="mt-n" autocomplete="off" autocapitalize="words" enterkeyhint="done" maxlength="120" placeholder="z. B. Bernd" style="flex:1;min-width:0"><button class="btn" type="button" id="mt-a">Hinzufügen</button></div></div>
+      <div class="field"><label for="mt-d">Wann?</label><div class="inl" style="gap:8px"><input class="input" type="date" id="mt-d" value="${d.date}" required style="flex:1;min-width:0"><button class="btn" type="button" data-mtd="0">Heute</button><button class="btn" type="button" data-mtd="-1">Gestern</button></div></div>
+      <div class="field"><label for="mt-w">Was? <span class="muted">(optional)</span></label><input class="input" id="mt-w" value="${esc(d.what || "")}" maxlength="60" autocomplete="off" placeholder="z. B. Abendessen"><div class="fd-pick">${MEET_WHAT.map(w => `<button type="button" data-mtw="${w}">${w}</button>`).join("")}</div></div>
+      <div class="field"><label for="mt-o">Notiz <span class="muted">(optional)</span></label><input class="input" id="mt-o" value="${esc(d.note || "")}" maxlength="200" autocomplete="off"></div>
+    </div>
+    <div class="dlg-f">${x ? `<button class="btn ghost danger" type="button" id="mt-x">Löschen</button>` : "<span></span>"}<div class="r"><button class="btn primary" type="submit">Speichern</button></div></div></form>`);
+  const N = $("#mt-n", dlg), D = $("#mt-d", dlg), W = $("#mt-w", dlg);
+  const paint = () => {
+    $("#mt-p", dlg).innerHTML = names.map((n, i) => `<button type="button" data-mtf="${i}" aria-pressed="${who.some(w => sameName(w, n))}">${esc(n)}</button>`).join(""); $("#mt-p", dlg).hidden = !names.length;
+    $$("[data-mtf]", dlg).forEach(b => b.onclick = () => { const n = names[+b.dataset.mtf]; who = who.some(w => sameName(w, n)) ? who.filter(w => !sameName(w, n)) : [...who, n]; N.removeAttribute("aria-invalid"); b.setAttribute("aria-pressed", who.includes(n)); });
+    $$("[data-mtd]", dlg).forEach(b => b.setAttribute("aria-pressed", D.value === addDays(todayISO(), +b.dataset.mtd)));
+    $$("[data-mtw]", dlg).forEach(b => b.setAttribute("aria-pressed", sameName(W.value, b.dataset.mtw)));
+  };
+  const take = () => { if (!N.value.trim()) return; who = parseNames(N.value, who); names = [...names, ...who.filter(w => !names.some(n => sameName(n, w)))]; N.value = ""; N.removeAttribute("aria-invalid"); paint(); };
+  $("#mt-a", dlg).onclick = () => { take(); N.focus(); };
+  N.onkeydown = e => { if (e.key === "Enter" && N.value.trim()) { e.preventDefault(); take(); } };
+  $$("[data-mtd]", dlg).forEach(b => b.onclick = () => { D.value = addDays(todayISO(), +b.dataset.mtd); paint(); });
+  $$("[data-mtw]", dlg).forEach(b => b.onclick = () => { W.value = sameName(W.value, b.dataset.mtw) ? "" : b.dataset.mtw; paint(); });
+  D.oninput = W.oninput = paint; paint();
+  $("#mt-x", dlg)?.addEventListener("click", () => { dlg.close(); removeWithUndo(meets(), x, "Treffen gelöscht", done); done(); });
+  $("#mt", dlg).onsubmit = e => {
+    e.preventDefault(); take();
+    if (!who.length) { N.setAttribute("aria-invalid", "true"); N.focus(); return; }
+    if (!D.value) { D.setAttribute("aria-invalid", "true"); return; }
+    const rec = {date: D.value, who, what: W.value.trim(), note: $("#mt-o", dlg).value.trim()};
+    if (x) Object.assign(x, rec); else meets().push({id: "m" + uid(), ...rec});
+    save(true); haptic(); dlg.close(); done(); toast(x ? "Gespeichert" : `${rec.date > todayISO() ? "Geplant" : "Eingetragen"}: ${nameList(who)}`);
+  };
+}
+const meetRow = (x, C) => `<button type="button" class="fd-row" data-meet="${esc(x.id)}"><span class="fd-avs">${x.who.slice(0, 3).map(n => friendAv(C.get(n.toLowerCase()))).join("")}</span><span class="fd-t"><b>${esc(nameList(x.who))}</b><small>${[WEEKDAYS[parseD(x.date).getDay()].slice(0, 2) + ", " + fmtDate(x.date), x.date > todayISO() && "geplant", x.what && esc(x.what), x.note && esc(x.note)].filter(Boolean).join(" · ")}</small></span>${I.chev}</button>`;
+const friendMap = () => new Map(friendStats().map(f => [f.name.toLowerCase(), f]));
+const bindMeets = (root, done) => $$("[data-meet]", root).forEach(b => b.onclick = () => meetDialog(meets().find(m => m.id === b.dataset.meet), done));
+/** A day in the calendar: free → enter a meeting there; otherwise what happened that day. */
+function meetDay(iso, done) {
+  const L = meets().filter(m => m.date === iso); if (!L.length) return meetDialog(null, done, {date: iso});
+  if (L.length === 1) return meetDialog(L[0], done);
+  openDlg(`<div class="dlg-h"><h2>${fmtDate(iso)}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div><div class="dlg-b">${L.map(m => meetRow(m, friendMap())).join("")}</div>
+    <div class="dlg-f"><span></span><div class="r"><button class="btn primary" type="button" id="md-n">${I.plus} Treffen</button></div></div>`);
+  bindMeets(dlg, done); $("#md-n", dlg).onclick = () => meetDialog(null, done, {date: iso});
+}
+function friendDialog(name, done) {
+  const f = friendStats().find(z => sameName(z.name, name)); if (!f) return;
+  const days = [...f.days].sort(), Y = todayISO().slice(0, 4), avg = days.length > 2 ? Math.round((parseD(days.at(-1)) - parseD(days[0])) / 864e5 / (days.length - 1)) : null, C = friendMap();
+  const L = meets().filter(m => m.who.some(w => sameName(w, name))).sort((a, b) => b.date.localeCompare(a.date));
+  openDlg(`<form id="fd"><div class="dlg-h"><h2>${esc(f.name)}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div>
+    <div class="dlg-b"><div class="sp-calsum" style="margin:0"><span><b class="num">${f.n}</b>× gesehen</span><span><b class="num">${days.filter(z => z.startsWith(Y)).length}</b>× in ${Y}</span>${avg ? `<span>alle <b class="num">${avg}</b> Tage</span>` : ""}</div>
+      <p class="sub" style="margin:0">${[f.last && `Zuletzt ${agoTxt(-daysUntil(f.last))}`, f.next && `geplant am ${fmtDate(f.next)}`].filter(Boolean).join(", ")}</p>
+      <div>${L.slice(0, 12).map(m => meetRow(m, C)).join("")}${L.length > 12 ? `<p class="hint">und ${L.length - 12} weitere</p>` : ""}</div>
+      <div class="field"><label for="fd-n">Name ändern</label><div class="inl" style="gap:8px"><input class="input" id="fd-n" value="${esc(f.name)}" maxlength="40" autocomplete="off" style="flex:1;min-width:0"><button class="btn" type="submit">Ändern</button></div><span class="hint">Gibt es den neuen Namen schon, werden beide zusammengelegt.</span></div></div>
+    <div class="dlg-f"><span></span><div class="r"><button class="btn primary" type="button" id="fd-m">${I.plus} Treffen</button></div></div></form>`);
+  bindMeets(dlg, done); $("#fd-m", dlg).onclick = () => meetDialog(null, done, {who: [f.name]});
+  $("#fd", dlg).onsubmit = e => { e.preventDefault(); const raw = $("#fd-n", dlg).value.trim().replace(/\s+/g, " "); if (!raw) { $("#fd-n", dlg).setAttribute("aria-invalid", "true"); return; }
+    const to = friendStats().find(z => !sameName(z.name, name) && sameName(z.name, raw))?.name || raw, old = meets().map(m => [m, m.who]);
+    old.forEach(([m, w]) => { if (w.some(n => sameName(n, name))) m.who = w.map(n => sameName(n, name) ? to : n).filter((n, i, a) => a.findIndex(o => sameName(o, n)) === i); });
+    save(true); dlg.close(); done(); toast(`${name} heißt jetzt ${to}`, {undo: () => { old.forEach(([m, w]) => { m.who = w; }); save(true); done(); }}); };
+}
+let fdCalM = null, fdShown = 20;
+VIEWS.freunde = v => {
+  const render = () => {
+    const t = todayISO(), Y = t.slice(0, 4), C = friendMap(), L = [...meets()].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)), past = L.filter(m => m.date <= t), by = L.reduce((o, m) => { (o[m.date] ||= []).push(m); return o; }, {});
+    const names = iso => [...new Map((by[iso] || []).flatMap(m => m.who).map(n => [n.toLowerCase(), n])).values()], days = pre => new Set(past.filter(m => m.date.startsWith(pre)).map(m => m.date)).size;
+    const today = names(t), per = store.get("fd-per", "y"), R = friendStats(per === "y" ? Y + "-01-01" : per === "12" ? addDays(addMonths(t, -12), 1) : "").filter(f => f.n), top = friendStats(Y + "-01-01")[0];
+    const quick = friendStats(addDays(t, -180)).filter(f => f.last || f.next).slice(0, 8), mode = store.get("fd-cal", "m"), cur = t.slice(0, 7); fdCalM ||= cur;
+    const cell = iso => { const N = names(iso), F = N.map(n => C.get(n.toLowerCase())), fut = iso > t;
+      return `<button type="button" class="sp-cd fd-cd ${N.length ? fut ? "plan" : "on" : fut ? "later" : ""} ${iso === t ? "today" : ""}" data-day="${iso}"${N.length ? ` style="--c:${F[0].c}"` : ""} aria-label="${esc(fmtDate(iso))}: ${N.length ? esc(nameList(N)) + (fut ? ", geplant" : "") : "niemand"}" title="${esc(N.join(", "))}"><span class="dn">${+iso.slice(8)}</span>${N.length ? `<span class="ci">${esc(friendShort(N[0]))}</span>` : ""}${N.length > 1 ? `<b class="x2">+${N.length - 1}</b>` : ""}</button>`; };
+    const sum = from => { const P = past.filter(m => from(m.date)); return `<div class="sp-calsum"><span><b class="num">${new Set(P.map(m => m.date)).size}</b> Tage mit Freunden</span><span><b class="num">${new Set(P.flatMap(m => m.who.map(n => n.toLowerCase()))).size}</b> verschiedene Leute</span></div>`; };
+    const cal = mode === "y" ? calYearGrid(iso => { const N = names(iso); return N.length ? {c: C.get(N[0].toLowerCase()).c, a: 1, t: nameList(N)} : null; }) + sum(d => d >= addDays(weekStart(t), -364)) : mode === "90" ? cal90Grid(cell) + sum(d => d >= addDays(t, -89)) : calMonthGrid(fdCalM, cell) + sum(d => d.startsWith(fdCalM));
+    const M12 = Array.from({length: 12}, (_, i) => shiftMonth(cur, i - 11)).map(m => ({m, n: days(m)})), mx = Math.max(1, ...M12.map(x => x.n)), first = [cur, ...L.map(m => m.date.slice(0, 7))].sort()[0], shown = L.slice(0, fdShown);
+    v.innerHTML = `<div class="head"><div><h1>Freunde</h1><p>${today.length ? `Heute mit ${esc(nameList(today))}` : past[0] ? `Zuletzt ${agoTxt(-daysUntil(past[0].date))} mit ${esc(nameList(past[0].who))}` : "Wen hast du getroffen?"}</p></div><div class="actions"><button class="btn primary" type="button" id="fd-new">${I.plus} Treffen</button></div></div>
+      ${!L.length ? `<div class="card empty"><b>Trag dein erstes Treffen ein</b><p class="sub" style="margin:6px 0 0">Danach reicht ein Tipp auf den Namen. Tracky zeigt dir, wen du am öftesten siehst und wann du wen zuletzt getroffen hast.</p></div>` : `
+      <section class="card"><div class="card-h"><h2>Heute getroffen</h2><span class="muted" style="font-size:12.5px">ein Tipp genügt</span></div><div class="card-b"><div class="fd-pick">${quick.map(f => `<button type="button" data-fdq="${esc(f.name)}" aria-pressed="${today.some(n => sameName(n, f.name))}">${esc(f.name)}</button>`).join("")}<button type="button" id="fd-other">${I.plus} Andere</button></div></div></section>
+      <section class="kpis">${kpi("Dieser Monat", String(days(cur)), "Tage mit Freunden")}${kpi("Dieses Jahr", String(days(Y)), "Tage mit Freunden")}${kpi("Am öftesten", top?.n ? esc(top.name) : "–", top?.n ? `${top.n}× in ${Y}` : `noch niemand in ${Y}`)}</section>`}
+      <section class="card" id="fd-cal"><div class="card-h"><h2>Kalender</h2><div class="sp-calbar">${mode === "m" ? `<div class="sp-calnav"><button type="button" class="btn ghost sm icon" data-calm="-1" aria-label="Voriger Monat" ${fdCalM <= first ? "disabled" : ""}>‹</button><b>${esc(monthLabel(fdCalM))}</b><button type="button" class="btn ghost sm icon" data-calm="1" aria-label="Nächster Monat" ${fdCalM >= shiftMonth(cur, 12) ? "disabled" : ""}>›</button></div>` : ""}
+        <div class="seg" id="fd-mode">${[["m", "Monat"], ["90", "90 Tage"], ["y", "Jahr"]].map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${mode === k}">${l}</button>`).join("")}</div></div></div><div class="card-b">${cal}</div></section>
+      ${L.length ? `<section class="grid-2"><div class="card"><div class="card-h"><h2>Am öftesten gesehen</h2><div class="seg" id="fd-per">${[["y", Y], ["12", "12 Monate"], ["all", "Gesamt"]].map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${per === k}">${l}</button>`).join("")}</div></div>
+          <div class="card-b" id="fd-rank">${R.map(f => `<button type="button" class="fd-row" data-friend="${esc(f.name)}">${friendAv(f)}<span class="fd-t"><b>${esc(f.name)}</b><i class="fd-bar" style="--w:${(f.n / R[0].n * 100).toFixed(1)}%"></i><small>zuletzt ${agoTxt(-daysUntil(f.last))}</small></span><b class="num">${f.n}×</b></button>`).join("") || `<p class="muted" style="margin:0">In diesem Zeitraum hast du noch kein Treffen eingetragen.</p>`}</div></div>
+        <div class="card"><div class="card-h"><h2>Tage pro Monat</h2></div><div class="card-b"><div class="fr-cols fd-mon">${M12.map(x => `<div class="fr-col" title="${esc(monthLabel(x.m))}: ${x.n}"><small class="num">${x.n || ""}</small><div class="fr-cb"><i style="height:${x.n / mx * 100}%"></i></div><small>${esc(parseD(x.m + "-01").toLocaleDateString(LOCALE, {month: "short"}).slice(0, 3))}</small></div>`).join("")}</div></div></div></section>
+      <section class="card"><div class="card-h"><h2>Alle Treffen</h2></div><div class="card-b" id="fd-list">${shown.map(m => meetRow(m, C)).join("")}${L.length > fdShown ? `<button class="btn" type="button" id="fd-more" style="margin-top:12px">Mehr anzeigen</button>` : ""}</div></section>` : ""}`;
+    collapseIntro(v); bindMeets(v, render);
+    $("#fd-new", v).onclick = () => meetDialog(null, render); $("#fd-other", v)?.addEventListener("click", () => meetDialog(null, render)); $("#fd-more", v)?.addEventListener("click", () => { fdShown += 40; render(); });
+    $$("[data-day]", v).forEach(b => b.onclick = () => meetDay(b.dataset.day, render)); $$("[data-friend]", v).forEach(b => b.onclick = () => friendDialog(b.dataset.friend, render));
+    $$("[data-calm]", v).forEach(b => b.onclick = () => { fdCalM = shiftMonth(fdCalM, +b.dataset.calm); render(); });
+    $$("#fd-mode button", v).forEach(b => b.onclick = () => { store.set("fd-cal", b.dataset.v); render(); }); $$("#fd-per button", v).forEach(b => b.onclick = () => { store.set("fd-per", b.dataset.v); render(); });
+    $$("[data-fdq]", v).forEach(b => b.onclick = () => { const n = b.dataset.fdq; if (today.some(z => sameName(z, n))) return meetDay(t, render);
+      // several taps in a row are one meeting, as long as nothing else was noted for it
+      const m = meets().find(z => z.date === t && !z.what && !z.note), rec = m || {id: "m" + uid(), date: t, who: [], what: "", note: ""}, was = rec.who; rec.who = [...was, n]; if (!m) meets().push(rec);
+      save(true); haptic(); render(); toast(`${n}: heute eingetragen`, {undo: () => { rec.who = rec.who.filter(z => z !== n); if (!rec.who.length) DB.meets = meets().filter(z => z !== rec); save(true); render(); }}); });
+    const heat = $(".sp-heat-wrap", v); if (heat) heat.scrollLeft = heat.scrollWidth;
+  };
+  render();
+};
+
 VIEWS.gratis = v => {
   v.innerHTML = `<div class="head"><div><h1>Gratis</h1><p>Gratis-Kaffee, Essen über die App, Proben, Prämien: alles, was du bekommen hast, ohne zu zahlen. Zählt <b>nicht</b> zum Vermögen und nicht zum Einkommen – nur damit du siehst, was so zusammenkommt.</p></div>
       <div class="actions"><button class="btn primary" type="button" id="fr-add">${I.plus} Gratis-Sache</button></div></div>
@@ -5781,33 +5905,40 @@ function spCalCell(iso, L, units, today, small) {
 }
 const spCalSummary = (L, units) => { const days = new Set(L.filter(isTrain).map(s => s.date)).size, U = L.filter(s => units.has(s)).length, km = L.filter(s => s.type === "run").reduce((t, s) => t + (+s.km || 0), 0), min = L.filter(isTrain).reduce((t, s) => t + (+s.min || 0), 0), sa = L.filter(s => s.type === "sauna").length;
   return `<div class="sp-calsum"><span><b class="num">${days}</b> Sporttage</span><span><b class="num">${U}</b> Einheiten</span>${km ? `<span><b class="num">${fmtKm(km)}</b> km</span>` : ""}<span><b class="num">${fmtHours(min)}</b> h</span>${sa ? `<span><b class="num">${sa}</b>× Sauna</span>` : ""}</div>`; };
-function spCalMonth(st, M) {
-  const today = todayISO(), first = M + "-01", lead = (parseD(first).getDay() + 6) % 7, n = new Date(+M.slice(0, 4), +M.slice(5, 7), 0).getDate(), by = spByDay(st.all, st.unit);
+/** Calendar layouts, one box per day; cell(iso, small) draws the box. Shared by Sport and Freunde. */
+function calMonthGrid(M, cell) {
+  const first = M + "-01", lead = (parseD(first).getDay() + 6) % 7, n = new Date(+M.slice(0, 4), +M.slice(5, 7), 0).getDate();
   let cells = `<span class="pad"></span>`.repeat(lead);
-  for (let i = 1; i <= n; i++) { const iso = `${M}-${String(i).padStart(2, "0")}`; cells += spCalCell(iso, by[iso], st.unit, today); }
-  return `<div class="sp-cal"><div class="sp-calw">${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map(d => `<span>${d}</span>`).join("")}</div><div class="sp-calg">${cells}</div></div>${spCalSummary(st.all.filter(s => s.date.startsWith(M)), st.unit)}`;
+  for (let i = 1; i <= n; i++) { const iso = `${M}-${String(i).padStart(2, "0")}`; cells += cell(iso); }
+  return `<div class="sp-cal"><div class="sp-calw">${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map(d => `<span>${d}</span>`).join("")}</div><div class="sp-calg">${cells}</div></div>`;
 }
-function spCal90(st) {
-  const today = todayISO(), from = addDays(today, -89), start = weekStart(from), by = spByDay(st.all, st.unit); let rows = "";
+function spCalMonth(st, M) { const by = spByDay(st.all, st.unit), t = todayISO(); return calMonthGrid(M, d => spCalCell(d, by[d], st.unit, t)) + spCalSummary(st.all.filter(s => s.date.startsWith(M)), st.unit); }
+function spCal90(st) { const by = spByDay(st.all, st.unit), t = todayISO(), from = addDays(t, -89); return cal90Grid(d => spCalCell(d, by[d], st.unit, t, true)) + spCalSummary(st.all.filter(s => s.date >= from), st.unit); }
+function cal90Grid(cell) {
+  const today = todayISO(), from = addDays(today, -89), start = weekStart(from); let rows = "";
   for (let w = start; w <= today; w = addDays(w, 7)) {
     const days = Array.from({length: 7}, (_, i) => addDays(w, i)), newM = days.find(d => d.endsWith("-01") && d >= from) || (w === start ? from : null);
-    rows += `<div class="sp-c90r"><span class="ml">${newM ? esc(parseD(newM).toLocaleDateString(LOCALE, {month: "short"}).replace(".", "")) : ""}</span>${days.map(d => d < from ? `<span class="pad"></span>` : spCalCell(d, by[d], st.unit, today, true)).join("")}</div>`;
+    rows += `<div class="sp-c90r"><span class="ml">${newM ? esc(parseD(newM).toLocaleDateString(LOCALE, {month: "short"}).replace(".", "")) : ""}</span>${days.map(d => d < from ? `<span class="pad"></span>` : cell(d)).join("")}</div>`;
   }
-  return `<div class="sp-cal c90"><div class="sp-calw"><span></span>${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map(d => `<span>${d}</span>`).join("")}</div>${rows}</div>${spCalSummary(st.all.filter(s => s.date >= from), st.unit)}`;
+  return `<div class="sp-cal c90"><div class="sp-calw"><span></span>${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map(d => `<span>${d}</span>`).join("")}</div>${rows}</div>`;
 }
 function spHeatmap(st) {
-  const today = todayISO(), start = addDays(weekStart(today), -52 * 7), by = spByDay(st.all, st.unit);
+  const by = spByDay(st.all, st.unit), from = addDays(weekStart(todayISO()), -52 * 7);
+  return calYearGrid(iso => { const L = by[iso]; if (!L) return null; const min = L.reduce((t, s) => t + (+s.min || 0), 0); return {c: spVis(L[0]).c, a: Math.min(1, .35 + min / 120), t: L.map(spTitle).join(", ") + " · " + fmtDur(min)}; }) + spCalSummary(st.all.filter(s => s.date >= from), st.unit);
+}
+function calYearGrid(cell) {
+  const today = todayISO(), start = addDays(weekStart(today), -52 * 7);
   let cols = "", months = "", lastM = "";
   for (let w = 0; w < 53; w++) {
     const ws = addDays(start, w * 7), m = ws.slice(0, 7);
     months += `<span style="grid-column:${w + 1}">${m !== lastM && parseD(ws).getDate() <= 7 ? esc(parseD(ws).toLocaleDateString(LOCALE, {month: "short"}).replace(".", "")) : ""}</span>`; if (parseD(ws).getDate() <= 7) lastM = m;
     for (let d = 0; d < 7; d++) {
       const iso = addDays(ws, d); if (iso > today) { cols += `<i class="fut" style="grid-column:${w + 1};grid-row:${d + 1}"></i>`; continue; }
-      const L = by[iso], min = L ? L.reduce((t, s) => t + (+s.min || 0), 0) : 0, a = L ? Math.min(1, .35 + min / 120) : 0, t = L ? spVis(L[0]) : SPORT.run;
-      cols += `<i data-day="${iso}" style="grid-column:${w + 1};grid-row:${d + 1}${L ? `;--c:${t.c};--a:${a.toFixed(2)}` : ""}" class="${L ? "on" : ""} ${iso === today ? "today" : ""}" title="${esc(fmtDate(iso))}${L ? " · " + esc(L.map(spTitle).join(", ")) + " · " + fmtDur(min) : " · frei"}"></i>`;
+      const x = cell(iso);
+      cols += `<i data-day="${iso}" style="grid-column:${w + 1};grid-row:${d + 1}${x ? `;--c:${x.c};--a:${x.a.toFixed(2)}` : ""}" class="${x ? "on" : ""} ${iso === today ? "today" : ""}" title="${esc(fmtDate(iso))}${x ? " · " + esc(x.t) : " · frei"}"></i>`;
     }
   }
-  return `<div class="sp-heat-wrap"><div class="sp-heat-in"><div class="sp-heat-m">${months}</div><div class="sp-heat-row"><div class="sp-heat-d"><span>Mo</span><span></span><span>Mi</span><span></span><span>Fr</span><span></span><span>So</span></div><div class="sp-heat">${cols}</div></div></div></div>${spCalSummary(st.all.filter(s => s.date >= start), st.unit)}`;
+  return `<div class="sp-heat-wrap"><div class="sp-heat-in"><div class="sp-heat-m">${months}</div><div class="sp-heat-row"><div class="sp-heat-d"><span>Mo</span><span></span><span>Mi</span><span></span><span>Fr</span><span></span><span>So</span></div><div class="sp-heat">${cols}</div></div></div></div>`;
 }
 function spWeekBars(st, goal) {
   const W = Array.from({length: 12}, (_, i) => addDays(weekStart(todayISO()), -(11 - i) * 7));
@@ -8350,7 +8481,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v90";
+const APP_VERSION = "tracky-v91";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));
