@@ -5,7 +5,7 @@ test("Schlichter Look: keine Großbuchstaben, keine Zierverläufe, keine Kästen
   test.setTimeout(90000);
   await offline(context);
   const errors = await openWithDemo(page, "uebersicht");
-  for (const p of ["uebersicht", "konten", "aktien", "krypto", "edelmetalle", "einkommen", "ausgaben", "lieferando", "gutscheine", "gratis", "planung", "sport", "freunde", "zuletzt", "verlauf", "daten"]) {
+  for (const p of ["uebersicht", "konten", "aktien", "krypto", "edelmetalle", "einkommen", "ausgaben", "lieferando", "gutscheine", "gratis", "planung", "sport", "gutes", "freunde", "zuletzt", "verlauf", "daten"]) {
     await page.goto("./#" + p);
     await expect(page.locator("#view h1, #view .hero, #view .card").first()).toBeVisible();
     const bad = await page.evaluate(() => [...document.querySelectorAll("body *")].filter(e => e.checkVisibility()).flatMap(e => {
@@ -31,7 +31,7 @@ test("Drei Rundungen, ganz rund nur für Tippbares, Status und Balken", async ({
   test.setTimeout(90000);
   await offline(context);
   const errors = await openWithDemo(page, "uebersicht");
-  for (const p of ["uebersicht", "konten", "aktien", "einkommen", "ausgaben", "lieferando", "gutscheine", "gratis", "planung", "sport", "freunde", "zuletzt", "verlauf", "daten"]) {
+  for (const p of ["uebersicht", "konten", "aktien", "einkommen", "ausgaben", "lieferando", "gutscheine", "gratis", "planung", "sport", "gutes", "freunde", "zuletzt", "verlauf", "daten"]) {
     await page.goto("./#" + p);
     await expect(page.locator("#view h1, #view .hero, #view .card").first()).toBeVisible();
     const odd = await page.evaluate(() => [...document.querySelectorAll("#view *, nav *")].filter(e => e.checkVisibility()).flatMap(e => {

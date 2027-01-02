@@ -176,7 +176,7 @@ test("Lieferando-Story: Monat, Jahr oder Gesamt wählbar", async ({page}) => {
   const errors = await openWithDemo(page);
   await page.evaluate(() => { const d = todayISO(), y = d.slice(0, 4), prev = String(+y - 1);
     const o = (id, date) => ({id, date, restaurant: "Testpizza", own: 12, fee: 2, serviceRate: .025, serviceCap: .89, discount: .1, participants: [{code: "AA", food: 14}]});
-    DB.income.orders = [o("y1", d), o("y2", y + "-01-15"), o("y3", y + "-02-15"), o("p1", prev + "-06-15")]; save(true); });
+    DB.income.orders = [o("y1", d), ...["03", "06", "09"].filter(m => m !== d.slice(5, 7)).slice(0, 2).map((m, i) => o("y" + (i + 2), `${y}-${m}-15`)), o("p1", prev + "-06-15")]; save(true); });
   await page.goto("./#lieferando");
   await page.click("#lf-story");
   const hero = page.locator("#story .st-hero");

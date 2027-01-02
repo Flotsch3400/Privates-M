@@ -182,6 +182,7 @@ const NAV = [
   ["gratis", "Gratis", I.sparkles, "Gratis", "Vermögen", false],
   ["planung", "Ziele & Planung", I.target, "Ziele", "Vermögen", false],
   ["sport", "Sport", `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>`, "Sport", "Leben", false],
+  ["gutes", "Gutes", I.sun, "Gutes", "Leben", false],
   ["freunde", "Freunde", I.users, "Freunde", "Leben", false],
   ["zuletzt", "Zuletzt", I.clock, "Zuletzt", "Leben", false],
   ["bewertung", "Neue Bewertung", I.plusCircle, "Bewerten", "Verwalten", false],
@@ -191,8 +192,8 @@ const NAV = [
 ];
 
 /* "Mehr" on the phone: coloured tiles in groups. The bar below holds the overview plus three pages of your choice. */
-const TILE_GROUPS = [["Vermögen", ["uebersicht", "konten", "aktien", "krypto", "edelmetalle", "planung"]], ["Alltag", ["einkommen", "ausgaben", "lieferando", "gutscheine", "gratis", "sport", "freunde", "zuletzt"]], ["Verwalten", ["bewertung", "verlauf", "daten"]]];
-const TILE_C = {uebersicht: "#059669", konten: "#2563EB", aktien: "#EA580C", krypto: "#B7791F", edelmetalle: "#A16207", planung: "#DB2777", einkommen: "#16A34A", ausgaben: "#B45309", lieferando: "#FF8000", gutscheine: "#7C3AED", gratis: "#0891B2", sport: "#4D7C0F", freunde: "#4F46E5", zuletzt: "#0D9488", bewertung: "#059669", verlauf: "#64748B", daten: "#475569"};
+const TILE_GROUPS = [["Vermögen", ["uebersicht", "konten", "aktien", "krypto", "edelmetalle", "planung"]], ["Alltag", ["einkommen", "ausgaben", "lieferando", "gutscheine", "gratis", "sport", "gutes", "freunde", "zuletzt"]], ["Verwalten", ["bewertung", "verlauf", "daten"]]];
+const TILE_C = {uebersicht: "#059669", konten: "#2563EB", aktien: "#EA580C", krypto: "#B7791F", edelmetalle: "#A16207", planung: "#DB2777", einkommen: "#16A34A", ausgaben: "#B45309", lieferando: "#FF8000", gutscheine: "#7C3AED", gratis: "#0891B2", sport: "#4D7C0F", gutes: "#CA8A04", freunde: "#4F46E5", zuletzt: "#0D9488", bewertung: "#059669", verlauf: "#64748B", daten: "#475569"};
 const BAR_DEF = ["konten", "einkommen", "lieferando"];
 const barKeys = () => { const k = String(DB?.ui?.bar || "").split(",").filter((x, i, a) => x !== "uebersicht" && a.indexOf(x) === i && NAV.some(n => n[0] === x && !n[6])); return k.length === 3 ? k : BAR_DEF; };
 
@@ -233,7 +234,7 @@ function migrate() {
   p.budget ||= {income: 0, expenses: 0}; p.cashflows ||= []; p.locks ||= [];
   const inc = DB.income ||= {};
   inc.entries ||= []; inc.orders ||= []; inc.deals ||= []; inc.settings ||= {}; inc.vouchers ||= [];
-  DB.giftcards ||= []; DB.freebies ||= []; DB.lasts ||= []; DB.meets ||= []; DB.spends ||= []; DB.spendRec ||= [];
+  DB.giftcards ||= []; DB.freebies ||= []; DB.lasts ||= []; DB.meets ||= []; DB.good ||= []; DB.spends ||= []; DB.spendRec ||= [];
   if (inc.settings.discount == null) inc.settings.discount = 0.1;
   if (inc.settings.serviceRate == null) inc.settings.serviceRate = 0.025;
   if (inc.settings.serviceCap == null) inc.settings.serviceCap = 0.89;
@@ -344,7 +345,7 @@ function mergeStates(base, mine, theirs, newer) {
   once(d => d.income?.entries, (d, l) => { d.income = {...d.income, entries: l}; }, (x, y) => eqv({...x, id: 0}, {...y, id: 0}));
   return {data: JSON.parse(JSON.stringify(data)), conflicts, doubles};
 }
-const MERGE_AREA = {accounts: "Konto", snapshots: "Bewertung", categories: "Kategorie", income: "Einkommen", plan: "Planung", sport: "Sport", giftcards: "Gutschein", freebies: "Gratis", lasts: "Zuletzt", meets: "Treffen", spends: "Ausgabe", spendRec: "Fixe Ausgabe", transfers: "Umbuchung", ui: "Ansicht"};
+const MERGE_AREA = {accounts: "Konto", snapshots: "Bewertung", categories: "Kategorie", income: "Einkommen", plan: "Planung", sport: "Sport", giftcards: "Gutschein", freebies: "Gratis", lasts: "Zuletzt", meets: "Treffen", good: "Gutes", spends: "Ausgabe", spendRec: "Fixe Ausgabe", transfers: "Umbuchung", ui: "Ansicht"};
 const MERGE_FIELD = {goal: "Sparziel", auto: "Dauerauftrag", bar: "Untere Leiste", amount: "Betrag", value: "Wert", date: "Datum", source: "Quelle", note: "Notiz", name: "Name", qty: "Menge", min: "Dauer (min)", km: "Kilometer", shop: "Shop", item: "Was", expires: "Gültig bis", type: "Art", cost: "Einstand", target: "Ziel", provider: "Plattform", cat: "Kategorie", expenses: "Ausgaben", income: "Einnahmen", restaurant: "Restaurant", participants: "Teilnehmer", hide: "Ausgeblendet", hidden: "Ausgeblendet"};
 /** One line per field that was changed on both devices: what counts now and what it replaced. */
 function mergeRow(c, newer, here, there) {
@@ -2416,6 +2417,7 @@ function searchItems() {
   add("Aktionen", "Monat erfassen", "Gehalt, Zinsen und Cashback auf einmal", I.calendarDays, after(() => monthDialog(() => go())));
   add("Aktionen", "Haltefrist oder Bonus eintragen", "Geld oder Token eine Zeit lang halten", I.lockIc, after(() => lockDialog(null, () => { openPlan("ziele"); })), "haltefrist bonus sperrfrist vesting lock robinhood token halten");
   lasts().forEach(x => add("Zuletzt", x.name, x.log.length ? `Zuletzt ${agoTxt(lastInfo(x).days)}` : "Noch kein Datum", `<span>${lastIc(x.icon)}</span>`, after(() => lastDialog(x, () => go(true))), "wie lang her termin"));
+  add("Aktionen", "Etwas Gutes lesen", "Deine Karte für heute", I.sun, after(() => { location.hash = "#gutes"; }), "positiv glücklich motivation mut aufmuntern gutes");
   add("Aktionen", "Treffen eintragen", "Wen du getroffen hast", I.users, after(() => meetDialog(null, () => go(true))), "freunde verabredung gesehen");
   friendStats().forEach(f => add("Freunde", f.name, f.last ? `Zuletzt ${agoTxt(-daysUntil(f.last))}` : "geplant", I.user, after(() => friendDialog(f.name, () => go(true))), "treffen gesehen"));
   add("Aktionen", "Fürs Sparziel eintragen", "Betrag, den du zurückgelegt hast", SAVE_IC, after(() => saveAddDialog(() => go(true))), "sparen gespart monatsziel sparziel");
@@ -5069,6 +5071,114 @@ VIEWS.zuletzt = v => {
     $$("[data-la]", v).forEach(c => { const x = lasts().find(z => z.id === c.dataset.la);
       $("[data-laopen]", c).onclick = () => lastDialog(x, render);
       const b = $("[data-ladone]", c); if (b) b.onclick = () => lastDone(x, todayISO(), "", () => render(x.id)); });
+  };
+  render();
+};
+
+/* ================= Gutes =================
+   One card a day: a fact that is true and helps, where possible held against your own numbers.
+   DB.good = [{id: "g" + date, date, k?, big?, t?, s?, fav?, note?}] – what the card said that day is kept as it was.
+   Rules for facts: every figure has a source; a comparison with others is only offered when it really is in your favour. */
+const goods = () => DB.good || (DB.good = []);
+const GOOD_T = {geld: ["Geld", I.wallet], freunde: ["Freunde", I.users], liebe: ["Liebe", I.heart], weg: ["Mein Weg", I.target], sport: ["Sport", I.trendingUp]};
+const num0 = n => Math.round(n).toLocaleString("de-DE"), deNum = (n, d = 1) => n.toLocaleString("de-DE", {maximumFractionDigits: d});
+/** Your own numbers, looked up once per draw. */
+function goodFacts() {
+  const t = todayISO(), age = ageAt(t), nw = nwLive(), y1 = addMonths(t, -12), S0 = DB.snapshots[0], Sy = snapAtOrBefore(y1), past = meets().filter(m => m.date <= t && m.date > y1);
+  const inc = incomeItems().filter(x => x.date > y1 && x.date <= t).reduce((a, x) => a + x.amount, 0), gain = Sy ? nw - total(Sy) : 0, keep = inc > 0 && Sy ? gain / inc : 0;
+  const F = friendStats(addDays(y1, 1)).filter(f => f.n), fDays = new Set(past.map(m => m.date)).size, far = friendStats().filter(f => f.last).sort((a, b) => a.last.localeCompare(b.last))[0];
+  const st = spStats(spList().filter(x => x.date > y1 && x.date <= t)), w4 = spList().filter(x => x.date > addDays(t, -28) && x.date <= t), endu = w4.filter(x => isTrain(x) && x.type !== "gym").reduce((a, x) => a + (+x.min || 0), 0) / 4, gym4 = w4.filter(x => x.type === "gym").length / 4, sk = spStreak();
+  const goal = goalsSorted().find(g => g.amount > nw), G = goal && nw > 0 ? goalCalc(goal, nw) : null, lived = DB.plan.birth ? -daysUntil(DB.plan.birth) : 0, months = new Set(DB.snapshots.map(x => x.date.slice(0, 7))).size;
+  const free = freebies().filter(x => x.date > y1).reduce((a, x) => a + (+x.value || 0), 0), old = goods().filter(g => g.note && g.date <= addDays(t, -14)).sort((a, b) => a.date.localeCompare(b.date)), mem = old.length ? old[Math.abs(daysUntil("2026-01-01")) % old.length] : null;
+  const L = [], add = (ok, c) => { if (ok) L.push(c); };
+  // --- money
+  add(age != null && age < 35 && nw > 13400, {k: "nw-age", o: "geld", me: 1, big: [nw / 13400, "x"], t: "So viel wie ein typischer junger Haushalt", s: `Die Hälfte der Haushalte unter 35 in Österreich besitzt weniger als rund € 13.400. Du hast ${eur0(nw)}. Wenn es sich anders anfühlt: Man sieht, was andere ausgeben, nicht, was sie haben.`, bars: [["Du", nw], ["Die Mitte, unter 35", 13400]], src: ["Haushaltsbefragung HFCS 2023, über myfinancetools.io", "https://myfinancetools.io/insights/austria/wealth/net-worth-by-age/"]});
+  add(nw > 125000, {k: "nw-all", o: "geld", me: 1, big: [nw, "eur"], t: "Mehr als die Hälfte aller Haushalte in Österreich", s: "In der Mitte liegen alle Haushalte zusammen bei rund € 125.000. Da sind auch die dabei, die schon 40 Jahre gearbeitet und ein Haus abbezahlt haben.", bars: [["Du", nw], ["Die Mitte, alle Alter", 125000]], src: ["Haushaltsbefragung HFCS 2023, über creditanstalt.co.at", "https://creditanstalt.co.at/2026/06/03/vermoegensklassen-oesterreich/"]});
+  add(keep >= .15 && keep <= 1, {k: "keep", o: "geld", me: 1, big: [keep * 100, "pct"], t: "So viel von deinem Einkommen ist geblieben", s: "Um so viel ist dein Vermögen in 12 Monaten gewachsen, gemessen am Einkommen. Kursgewinne sind bei dir mitgezählt. Die Sparquote in Österreich lag 2025 bei 9,9 %.", bars: [["Du", keep * 100, "%"], ["Österreich", 9.9, "%"]], src: ["Statistik Austria, März 2026", "https://www.statistik.at/fileadmin/announcement/2026/03/20260331Sparquote2025EN.pdf"]});
+  add(allHoldings().length > 0, {k: "invest", o: "geld", me: 1, big: [31, "pct"], t: "Nur so viele in Österreich besitzen Wertpapiere", s: "Und du bist dabei. Den Schritt, den die meisten vor sich herschieben, hast du schon gemacht.", dots: 31, src: ["Aktienbarometer 2026", "https://www.wienerborse.at/uploads/u/cms/files/presse/aktienbarometer-2026.pdf"]});
+  add(gain > 0, {k: "gain", o: "geld", me: 1, big: [gain, "eur"], t: "Mehr als vor einem Jahr", s: `Das sind ${eur0(gain / 365)} am Tag, auch an denen, an denen du das Gefühl hattest, es geht nichts weiter.`});
+  add(G && G.prog >= .01 && G.prog < 1, {k: "goal", o: "geld", me: 1, big: [G ? G.prog * 100 : 0, "pct"], t: `Davon hast du schon: ${goal ? goal.name || goalAutoName(goal.amount) : ""}`, s: `${eur0(nw)} sind geschafft.${G && G.n >= 12 ? ` Und es bleiben noch ${durL(G.n)}.` : ""} Ein hohes Ziel heißt, dass du dir etwas zutraust. Dein Wert hängt nicht daran, wann du es erreichst.`});
+  add(S0 && nw > total(S0) && S0.date < y1, {k: "since", o: "geld", me: 1, big: [S0 ? nw - total(S0) : 0, "eur"], t: `Dazugekommen seit ${S0 ? monthLabel(S0.date.slice(0, 7)) : ""}`, s: "Da hast du angefangen, aufzuschreiben, was du hast. Schau ruhig einmal zurück statt nur nach vorn."});
+  add(age != null && age < 50, {k: "time", o: "geld", me: 1, big: [1000 * Math.pow(1.05, 65 - age), "eur"], t: "Das werden € 1.000, bis du 65 bist", s: `Bei 5 % im Jahr, ohne dass du noch einen Euro drauflegst. Ein Rechenbeispiel, keine Garantie. Aber ${65 - age} Jahre Zeit sind etwas, das man mit Geld nicht nachkaufen kann.`});
+  add(free >= 10, {k: "free", o: "geld", me: 1, big: [free, "eur"], t: "In einem Jahr einfach geschenkt bekommen", s: "So viel Gratis-Sachen hast du eingetragen. Kleinigkeiten zählen auch."});
+  // --- friends
+  add(1, {k: "paradox", o: "freunde", big: [1991, "year"], t: "Deine Freunde haben mehr Freunde als du", s: "Das gilt für fast alle und ist reine Statistik: Wer viele Leute kennt, taucht auch in vielen Freundeskreisen auf. Der Soziologe Scott Feld hat das 1991 gezeigt. Der Vergleich ist also von Anfang an schief, es liegt nicht an dir.", src: ["Feld, American Journal of Sociology, 1991", "https://en.wikipedia.org/wiki/Friendship_paradox"]});
+  add(1, {k: "reach", o: "freunde", big: [5900, "n"], t: "Menschen, ein Ergebnis: Melden kommt besser an, als man glaubt", s: `In Versuchen haben Leute durchgehend unterschätzt, wie sehr sich andere über eine Nachricht freuen. ${far && daysUntil(far.last) < -13 ? `${far.name} hast du ${agoTxt(-daysUntil(far.last))} zuletzt gesehen. Ein „Na, wie geht’s?“ reicht.` : "Schreib heute jemandem ein „Na, wie geht’s?“. Mehr braucht es nicht."}`, src: ["Liu u. a., 2022", "https://www.apa.org/news/press/releases/2022/07/friends-enjoy-being-reached"]});
+  add(1, {k: "liking", o: "freunde", big: [5, "n"], t: "Studien, in denen es immer gleich war: Man mag dich mehr, als du denkst", s: "Nach Gesprächen haben Menschen regelmäßig unterschätzt, wie sympathisch das Gegenüber sie fand. Unter Mitbewohnern im Studentenheim hielt das monatelang an.", src: ["Boothby u. a., Psychological Science, 2018", "https://journals.sagepub.com/doi/abs/10.1177/0956797618783714"]});
+  add(1, {k: "five", o: "freunde", big: [5, "n"], t: "Mehr Leute hat kaum jemand im engsten Kreis", s: `Der Anthropologe Robin Dunbar kommt auf höchstens rund fünf, bei Handydaten waren es im Schnitt sogar nur etwa vier. Es geht also um eine Handvoll, nicht um viele.${F.length >= 5 ? ` Du hast in 12 Monaten ${F.length} verschiedene Leute getroffen.` : ""}`, src: ["Dunbar, MIT Technology Review, 2016", "https://www.technologyreview.com/2016/04/29/160438/your-brain-limits-you-to-just-five-bffs/amp/"]});
+  add(1, {k: "lonely", o: "freunde", big: [28, "pct"], t: "Haben sich im letzten Monat zumindest gelegentlich einsam gefühlt", s: "Mehr als jeder vierte Mensch in Österreich. Man sieht es nur niemandem an. Wenn es dir auch manchmal so geht, stimmt mit dir alles.", dots: 28, src: ["Statistik Austria, Dezember 2025", "https://www.statistik.at/fileadmin/announcement/2025/12/20251223EinsamkeitinOEsterreich.pdf"]});
+  add(1, {k: "hours", o: "freunde", big: [200, "n"], t: "Stunden, bis aus Bekannten enge Freunde werden", s: "Für eine lockere Freundschaft sind es rund 50. Freundschaft ist also vor allem gemeinsame Zeit und kein Talent, das man hat oder nicht. Jeder Abend zählt mit.", src: ["Jeffrey Hall, University of Kansas, 2018", "https://news.ku.edu/news/article/2018/03/06/study-reveals-number-hours-it-takes-make-friend"]});
+  add(1, {k: "hidden", o: "freunde", big: null, t: "Anderen geht es öfter schlecht, als du siehst", s: "Menschen unterschätzen, wie oft andere traurig oder niedergeschlagen sind, sogar bei guten Freunden. Schlechte Momente passieren meist daheim, und draußen lächelt man. Du vergleichst dein Innen mit ihrem Außen.", src: ["Jordan u. a., 2011", "https://pubmed.ncbi.nlm.nih.gov/21177878/"]});
+  add(fDays >= 3, {k: "fdays", o: "freunde", me: 1, big: [fDays, "n"], t: "Tage mit Freunden in den letzten 12 Monaten", s: `Dabei waren ${F.length} verschiedene Leute. Das sind die, die du eingetragen hast, vergessene Treffen kommen noch dazu.`});
+  add(F[0]?.n >= 3, {k: "ftop", o: "freunde", me: 1, big: [F[0]?.n || 0, "x"], t: `${F[0]?.name || ""} und du`, s: "So oft habt ihr euch in 12 Monaten gesehen. Niemand verbringt so viel Zeit mit jemandem, der ihm egal ist."});
+  // --- love
+  add(age != null && age < 31, {k: "marry", o: "liebe", me: 1, big: [33.5, "dec"], t: "So alt sind Männer in Österreich bei der ersten Hochzeit", s: `Frauen sind im Schnitt 31,5. Du bist ${age}. Es gibt keinen Zug, der abgefahren ist.`, bars: [["Du", age, ""], ["Frauen", 31.5, ""], ["Männer", 33.5, ""]], src: ["Statistik Austria für 2023, über Statista", "https://de.statista.com/statistik/daten/studie/594407/umfrage/heiratsalter-von-maennern-und-frauen-in-oesterreich"]});
+  add(age != null && age < 30, {k: "single", o: "liebe", me: 1, big: [44, "pct"], t: "Der 18- bis 29-Jährigen in Österreich sind Single", s: "Fast jeder Zweite in deinem Alter. Das sind auch alle, die du noch kennenlernen kannst.", dots: 44, src: ["Parship-Umfrage in Österreich", "https://www.salzburg24.at/news/oesterreich/28-prozent-der-menschen-in-oesterreich-sind-singles-art-283515"]});
+  add(1, {k: "online", o: "liebe", big: [39, "pct"], t: "Der Paare haben sich online kennengelernt", s: "2009 waren es noch 22 %. Die Zahl kommt aus den USA von 2017. Ein einziger Mensch reicht, und die Wege dorthin sind mehr geworden.", dots: 39, src: ["Rosenfeld u. a., Stanford, 2019", "https://news.stanford.edu/stories/2019/08/online-dating-popular-way-u-s-couples-meet"]});
+  add(1, {k: "loveself", o: "liebe", big: null, t: "Beim Kennenlernen bist du dein strengster Kritiker", s: "Nach einem Gespräch denkt man an den einen dummen Satz. Das Gegenüber meistens nicht: In Studien fanden die anderen einen durchgehend sympathischer, als man selbst vermutet hat.", src: ["Boothby u. a., Psychological Science, 2018", "https://journals.sagepub.com/doi/abs/10.1177/0956797618783714"]});
+  // --- my way
+  add(1, {k: "founder", o: "weg", big: [45, "n"], t: "So alt waren die erfolgreichsten Gründer im Schnitt", s: `Nicht 22 in einer Garage. Untersucht wurden die am schnellsten wachsenden Firmen der USA, und Erfahrung hat geholfen.${age != null && age < 44 ? ` Bis dahin hast du noch ${45 - age} Jahre.` : ""}`, src: ["Azoulay u. a., 2020", "https://www.nber.org/papers/w24489"]});
+  add(1, {k: "history", o: "weg", big: [19000, "n"], t: "Befragte, ein Irrtum: Jetzt bin ich fertig", s: "In jedem Alter sagten die Leute, sie hätten sich in zehn Jahren stark verändert, und glaubten, ab jetzt ändert sich kaum mehr etwas. Wenn du gerade nicht weißt, wohin: Das ist ein Zwischenstand.", src: ["Quoidbach u. a., Science, 2013", "https://en.wikipedia.org/wiki/End-of-history_illusion"]});
+  add(1, {k: "kind", o: "weg", big: null, t: "Nett zu dir sein macht dich nicht faul", s: "Nach einer verpatzten Prüfung lernten die länger weiter, die mit sich selbst nachsichtig umgehen sollten. Sich fertigzumachen hilft also nicht einmal der Leistung.", src: ["Breines und Chen, 2012", "https://pubmed.ncbi.nlm.nih.gov/22645164/"]});
+  add(1, {k: "spot", o: "weg", big: null, t: "Kaum jemand hat es bemerkt", s: "Studierende mussten mit einem peinlichen T-Shirt in einen Raum. Sie glaubten, viel mehr Leute hätten es gesehen, als es wirklich waren. Was dir unangenehm ist, ist den anderen meist gar nicht aufgefallen.", src: ["Gilovich u. a., 2000", "https://pubmed.ncbi.nlm.nih.gov/10707330/"]});
+  add(1, {k: "thanks", o: "weg", big: null, t: "Aufschreiben, was gut war, wirkt", s: "Wer regelmäßig notierte, wofür er dankbar ist, war in Versuchen zufriedener als die Vergleichsgruppen. Unten ist Platz für einen Satz. Tracky holt ihn später wieder hervor.", src: ["Emmons und McCullough, 2003", "https://pubmed.ncbi.nlm.nih.gov/12585811/"]});
+  add(lived > 0, {k: "days", o: "weg", me: 1, big: [lived, "n"], t: "Tage hast du bisher geschafft", s: "Auch jeden einzelnen, von dem du dachtest, er hört nie auf. Deine Quote steht bei 100 %."});
+  add(months >= 3, {k: "track", o: "weg", me: 1, big: [months, "n"], t: "Monate, in denen du drangeblieben bist", s: "So oft hast du dich hingesetzt und ehrlich aufgeschrieben, wo du stehst. Wer verloren ist, macht so etwas nicht."});
+  add(mem, {k: "mem", o: "weg", me: 1, big: null, t: mem ? `Das hast du am ${fmtDate(mem.date)} notiert` : "", s: mem ? `„${mem.note}“` : ""});
+  // --- sport
+  add(endu >= 150 && gym4 >= 2, {k: "who2", o: "sport", me: 1, big: [23.6, "dec%"], t: "Schaffen Ausdauer und Kraft wie empfohlen", s: "So viele sind es bei den 18- bis 64-Jährigen in Österreich. Du warst in den letzten vier Wochen einer davon.", dots: 24, src: ["50 Tage Bewegung, OTS, 2026", "https://www.ots.at/presseaussendung/OTS_20260907_OTS0076/50-tage-bewegung-2026-kostenlose-bewegungsangebote-in-ganz-oesterreich-starten-im-september"]});
+  add(endu >= 150 && gym4 < 2, {k: "who1", o: "sport", me: 1, big: [endu, "n"], t: "Minuten Ausdauer pro Woche", s: "Empfohlen sind 150, und mehr als die Hälfte der Erwachsenen in Österreich kommt nicht hin. Du schon.", bars: [["Du", endu, "min"], ["Empfohlen", 150, "min"]], src: ["50 Tage Bewegung, OTS, 2026", "https://www.ots.at/presseaussendung/OTS_20260907_OTS0076/50-tage-bewegung-2026-kostenlose-bewegungsangebote-in-ganz-oesterreich-starten-im-september"]});
+  add(st.n >= 5, {k: "units", o: "sport", me: 1, big: [st.n, "n"], t: "Einheiten in 12 Monaten", s: `Zusammen ${fmtHours(st.min)} Stunden. Zu jeder davon musstest du dich erst aufraffen, und du hast es gemacht.`});
+  add(sk.cur >= 2, {k: "streak", o: "sport", me: 1, big: [sk.cur, "n"], t: "Wochen in Folge dein Sportziel erreicht", s: "Das ist kein Zufall mehr, das bist du."});
+  add(1, {k: "move", o: "sport", big: [30.7, "dec%"], t: "Trainieren ihre Muskeln so oft wie empfohlen", s: "Zweimal in der Woche genügt dafür schon. Wer überhaupt ins Gym geht, ist also schon weiter als die meisten in Österreich.", dots: 31, src: ["50 Tage Bewegung, OTS, 2026", "https://www.ots.at/presseaussendung/OTS_20260907_OTS0076/50-tage-bewegung-2026-kostenlose-bewegungsangebote-in-ganz-oesterreich-starten-im-september"]});
+  return L;
+}
+/** Today's card: not shown yet before shown long ago, another topic than last time, own numbers and studies in turn. */
+function goodPick(topic, skip = []) {
+  const t = todayISO(), H = goods().filter(g => g.k && g.date < t).sort((a, b) => b.date.localeCompare(a.date)), all = goodFacts(), L = all.filter(f => (!topic || f.o === topic) && !skip.includes(f.k)), b = DB.plan.birth;
+  if (!topic && b && b.slice(5) === t.slice(5)) return {k: "birthday", o: "weg", big: [ageAt(t), "n"], t: "Alles Gute zum Geburtstag!", s: "Heute gibt es keine Statistik. Lass dich feiern und mach etwas, das nur für dich ist."};
+  const hash = k => [...(t + k)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7), last = all.find(f => f.k === H[0]?.k);
+  const score = f => { const i = H.findIndex(g => g.k === f.k); return (i < 0 ? 1e4 : i * 10) + (last && f.o !== last.o ? 300 : 0) + (last && !!f.me !== !!last.me ? 40 : 0) + hash(f.k) % 30; };
+  return L.sort((a, b) => score(b) - score(a))[0] || null;
+}
+const goodBig = ([v, f]) => f === "eur" ? eur0(v) : f === "x" ? deNum(v, v < 10 ? 1 : 0) + "×" : f === "pct" ? num0(v) + " %" : f === "dec%" ? deNum(v) + " %" : f === "dec" ? deNum(v) : f === "year" ? String(Math.round(v)) : num0(v);
+/** Amounts inside a stored sentence disappear as well while amounts are hidden. */
+const goodTxt = x => PRIV ? x.replace(/€\s?-?[\d.,]*\d|[\d.,]*\d\s?€/g, MASK) : x;
+const goodBody = f => `${f.big ? `<div class="gd-big num" data-gb="${esc(JSON.stringify(f.big))}">${goodBig(f.big)}</div>` : ""}<h2>${esc(f.t)}</h2>
+  ${f.bars ? `<div class="gd-bars">${f.bars.map(([l, v, u], i) => `<div><span>${esc(l)}</span><i style="--w:${Math.max(1.5, v / Math.max(...f.bars.map(b => b[1])) * 100).toFixed(1)}%;--i:${i}" class="${i ? "" : "me"}"></i><b class="num">${u == null ? eur0(v) : deNum(v) + (u ? " " + u : "")}</b></div>`).join("")}</div>` : ""}
+  ${f.dots ? `<div class="gd-dots" role="img" aria-label="${f.dots} von 100">${Array.from({length: 100}, (_, i) => `<i style="--i:${i}" class="${i < f.dots ? "on" : ""}"></i>`).join("")}</div>` : ""}
+  <p>${esc(goodTxt(f.s))}</p>${f.src ? `<a class="gd-src" href="${esc(f.src[1])}" target="_blank" rel="noopener">${esc(f.src[0])}</a>` : ""}`;
+function goodAnim(root) {
+  $$("[data-gb]", root).forEach(el => { const b = JSON.parse(el.dataset.gb); if (reduced() || b[1] === "year" || (PRIV && b[1] === "eur")) return; const t0 = performance.now(), end = goodBig(b); el.style.minWidth = el.offsetWidth + "px";
+    const step = t => { const k = Math.min(1, (t - t0) / 1200), e = 1 - Math.pow(1 - k, 4); el.textContent = k < 1 ? goodBig([b[0] * e, b[1]]) : end; if (k < 1 && el.isConnected) requestAnimationFrame(step); }; requestAnimationFrame(step); });
+}
+const goodSun = `<svg class="gd-sun" viewBox="0 0 200 200" aria-hidden="true"><g class="gd-rays">${Array.from({length: 12}, (_, i) => `<path d="M100 14v22" transform="rotate(${i * 30} 100 100)"/>`).join("")}</g><circle cx="100" cy="100" r="46"/></svg>`;
+function goodMore(topic, seen = []) {
+  const f = goodPick(topic, seen) || goodPick(topic); if (!f) return; const S = [...seen, f.k], left = goodFacts().some(x => x.o === topic && !S.includes(x.k));
+  openDlg(`<div class="dlg-h"><h2>${GOOD_T[topic][0]}</h2><button class="btn ghost sm icon" type="button" data-x aria-label="Schließen">${I.x}</button></div><div class="dlg-b"><div class="gd-in go">${goodBody(f)}</div></div>
+    <div class="dlg-f"><span></span><div class="r"><button class="btn" type="button" data-x>Danke</button><button class="btn primary" type="button" id="gd-next">${left ? "Noch eins" : "Von vorn"}</button></div></div>`);
+  goodAnim(dlg); $("#gd-next", dlg).onclick = () => goodMore(topic, left ? S : []);
+}
+VIEWS.gutes = v => {
+  const render = (rise, allOld) => {
+    const t = todayISO(), day = goods().find(g => g.date === t), open = !!day?.k, live = open && goodFacts().find(f => f.k === day.k), card = open && {...day, src: live?.src, dots: live?.dots, bars: live?.bars && live.bars.map((b, i) => i || !day.me0 ? b : [b[0], day.me0, b[2]])};
+    const old = goods().filter(g => g.date < t && (g.k || g.note)).sort((a, b) => b.date.localeCompare(a.date)), favs = old.filter(g => g.fav), shown = allOld ? old : old.slice(0, 7);
+    v.innerHTML = `<div class="head"><div><h1>Gutes</h1><p>Jeden Tag eine Karte mit etwas, das stimmt und guttut.</p></div></div>
+      <section class="gd ${open ? "open" : ""} ${rise ? "rise" : ""}">${goodSun}${open ? `<div class="gd-in ${rise ? "go" : ""}" aria-live="polite">${goodBody(card)}<button type="button" class="gd-fav" id="gd-fav" aria-pressed="${!!day.fav}">${I.heart} ${day.fav ? "Gemerkt" : "Merken"}</button></div>`
+        : `<button type="button" class="gd-open" id="gd-open"><b>Heute für dich</b><span>Antippen und aufgehen lassen</span></button>`}</section>
+      <section class="card"><div class="card-h"><h2>Ich brauch grad was zu</h2></div><div class="card-b"><div class="fd-pick">${Object.entries(GOOD_T).map(([k, [l, ic]]) => `<button type="button" data-gt="${k}">${ic} ${l}</button>`).join("")}</div></div></section>
+      <section class="card"><div class="card-h"><h2>Was war heute gut?</h2></div><form class="card-b" id="gd-note"><div class="inl" style="gap:8px"><input class="input" id="gd-n" aria-label="Was war heute gut?" maxlength="200" autocomplete="off" placeholder="Ein Satz genügt" value="${esc(day?.note || "")}" style="flex:1;min-width:0"><button class="btn" type="submit">Speichern</button></div></form></section>
+      ${DB.plan.birth ? "" : `<section class="card"><div class="card-h"><h2>Wann hast du Geburtstag?</h2></div><form class="card-b" id="gd-birth"><div class="inl" style="gap:8px"><input class="input" type="date" id="gd-b" aria-label="Geburtsdatum" max="${t}" min="1920-01-01" required style="flex:1;min-width:0"><button class="btn" type="submit">Speichern</button></div><p class="hint" style="margin:8px 0 0">Damit vergleicht Tracky dich mit Leuten in deinem Alter. Es bleibt in deinen Daten.</p></form></section>`}
+      ${old.length ? `<section class="card"><div class="card-h"><h2>Bisher</h2>${favs.length ? `<span class="muted">${favs.length} gemerkt</span>` : ""}</div><div class="card-b">${shown.map(g => `<div class="gd-old"><span class="muted num">${fmtDS(g.date)}</span><span>${g.k ? `<b>${g.big ? esc(goodBig(g.big)) + " " : ""}${esc(g.t)}</b>` : ""}${g.note ? `<small>„${esc(g.note)}“</small>` : ""}</span>${g.k ? `<button type="button" class="btn ghost sm icon gd-h" data-gf="${esc(g.id)}" aria-pressed="${!!g.fav}" aria-label="Merken">${I.heart}</button>` : ""}</div>`).join("")}${old.length > shown.length ? `<button class="btn" type="button" id="gd-all" style="margin-top:12px">Alle anzeigen</button>` : ""}</div></section>` : ""}
+      <p class="hint gd-help">Wenn es einmal richtig schwer ist: Die Telefonseelsorge ist unter <a class="link" href="tel:142">142</a> rund um die Uhr und gratis da.</p>`;
+    collapseIntro(v); if (rise) goodAnim(v);
+    const rec = () => { let g = goods().find(z => z.date === t); if (!g) goods().push(g = {id: "g" + t, date: t}); return g; };
+    $("#gd-open", v)?.addEventListener("click", () => { const f = goodPick(); if (!f) return; const me = f.bars?.[0]?.[1]; Object.assign(rec(), {k: f.k, big: f.big, t: f.t, s: f.s}, me != null ? {me0: round2(me)} : {}); save(true); haptic(); render(true); });
+    const fav = g => { if (g.fav) delete g.fav; else g.fav = true; save(true); haptic(); render(false, allOld); };
+    $("#gd-fav", v)?.addEventListener("click", () => fav(day)); $$("[data-gf]", v).forEach(b => b.onclick = () => fav(goods().find(g => g.id === b.dataset.gf)));
+    $$("[data-gt]", v).forEach(b => b.onclick = () => goodMore(b.dataset.gt)); $("#gd-all", v)?.addEventListener("click", () => render(false, true));
+    $("#gd-note", v).onsubmit = e => { e.preventDefault(); const n = $("#gd-n", v).value.trim(), g = rec(); if (n) g.note = n; else delete g.note; if (!g.k && !g.note) DB.good = goods().filter(z => z !== g); save(true); haptic(); $("#gd-n", v).blur(); toast(n ? "Notiert. Das kommt später als Karte wieder." : "Notiz entfernt"); };
+    $("#gd-birth", v)?.addEventListener("submit", e => { e.preventDefault(); const b = $("#gd-b", v).value; if (!b || b >= t) return; DB.plan.birth = b; save(true); render(false, allOld); toast("Gespeichert"); });
   };
   render();
 };
@@ -8481,7 +8591,7 @@ function applyTheme() {
 applyTheme();
 /* Updates: an installed iPhone app is usually resumed, not reloaded – so Tracky checks version.json on start
    and whenever it comes back to the foreground, and reloads itself when a newer version is online. */
-const APP_VERSION = "tracky-v91";
+const APP_VERSION = "tracky-v92";
 let swReg = null;
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => swReg = r).catch(() => {}));

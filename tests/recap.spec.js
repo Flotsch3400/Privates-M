@@ -3,6 +3,7 @@ const {openWithDemo, openNotes} = require("./helpers");
 
 test("Monatsrückblick: Hinweis auf der Übersicht, durchtippen, schließen", async ({page}) => {
   const errors = await openWithDemo(page);
+  await page.evaluate(() => { store.set("recap-seen-y", "9999"); go(true); });                 // in January the yearly one would follow
   const M = await page.evaluate(() => recapDefault());
   expect(M < (await page.evaluate(() => todayISO())).slice(0, 7)).toBe(true);
   const banner = page.locator("#ov-notes [data-recap]");
